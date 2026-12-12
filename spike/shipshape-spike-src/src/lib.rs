@@ -64,6 +64,16 @@ impl Guest for Plugin {
             return Err(invalid("finish", format!(
                 "the spike stops with an error on purpose, after {} host calls", calls())));
         }
+        // Show the results: a note on the design and a line in the plugin log.
+        let text = summary(&entry, &result);
+        // The log takes at most 1024 bytes, so it gets the first line only.
+        let head = text.lines().next().unwrap_or_default();
+        craft::plugin::log::log(craft::plugin::log::Level::Info,
+                                &format!("{head}: done, {} host calls", calls()));
+        // A preview shows the note too; the app drops it with the rest of the preview.
+        if p["note"].as_bool().unwrap_or(true) {
+            show_note(&whole, &text)?;
+        }
         let end = limits::get();
         result["preview"] = json!(preview);
         result["budget"] = json!({
@@ -186,6 +196,50 @@ fn splits(hull: &str, whole: &Value, drafts: &[f64], finish: &str) -> Result<Val
         call("edit.restore_checkpoint", json!({"checkpoint": cp0}))?;
     }
     Ok(json!({"splits": drafts.len(), "volumes": volumes}))
+}
+
+// -- results on the design ------------------------------------------------------------------
+
+/// The first line of the spike's note. A later run replaces the note that starts with it.
+const NOTE_TITLE: &str = "Shipshape spike";
+
+/// The results as text for the note and the log.
+fn summary(entry: &str, result: &Value) -> String {
+    let mut out = String::new();
+    if entry == "splits" {
+        out.push_str(&format!("{NOTE_TITLE}: Many splits ({} cuts)\nDraft (mm)   Volume below (m³)\n",
+                              result["splits"]));
+        for v in result["volumes"].as_array().into_iter().flatten() {
+            out.push_str(&format!("{:9.1}   {:12.4}\n", num(&v[0]), num(&v[1]) * 1e-9));
+        }
+    } else {
+        out.push_str(&format!("{NOTE_TITLE}: Waterplanes\nDraft (mm)   Volume (m³)   BMt (m)   BMl (m)\n"));
+        for r in result["rows"].as_array().into_iter().flatten() {
+            out.push_str(&format!("{:9.1}   {:11.4}   {:7.3}   {:7.3}\n", num(&r["draft_mm"]),
+                                  num(&r["volume_mm3"]) * 1e-9, num(&r["bmt_mm"]) * 1e-3, num(&r["bml_mm"]) * 1e-3));
+        }
+    }
+    out.trim_end().to_string()
+}
+
+/// Put the text in a note above the hull, in place of the note of an earlier run.
+fn show_note(whole: &Value, text: &str) -> Result<(), PluginError> {
+    let notes = call("note.list", json!({}))?;
+    let old = notes["notes"].as_array().into_iter().flatten()
+        .find(|n| n["text"].as_str().is_some_and(|t| t.starts_with(NOTE_TITLE)))
+        .map(|n| n["id"].clone());
+    match old {
+        Some(id) => {
+            call("note.update", json!({"note": id, "text": text, "hidden": false}))?;
+        }
+        None => {
+            let lo = |k: usize| num(&whole["bbox"]["min"][k]);
+            let hi = |k: usize| num(&whole["bbox"]["max"][k]);
+            let anchor = [(lo(0) + hi(0)) / 2.0, (lo(1) + hi(1)) / 2.0, hi(2)];
+            call("note.add", json!({"anchor": anchor, "text": text}))?;
+        }
+    }
+    Ok(())
 }
 
 // -- commands -------------------------------------------------------------------------------
