@@ -1,0 +1,36 @@
+from __future__ import annotations
+
+import csv
+import json
+
+import pytest
+
+from shipshape.cad import Cad
+from shipshape.cli import _range, main
+
+
+def test_range():
+    assert _range("0.5:1.5:0.25") == [0.5, 0.75, 1.0, 1.25, 1.5]
+    assert _range("1,2.5") == [1.0, 2.5]
+
+
+@pytest.mark.cad
+def test_setup_then_hydro(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    dims = {"loa": 22, "lwl": 20, "lbp": 20, "beam": 6, "bwl": 6, "depth": 3, "draft": 1.0}
+    (tmp_path / "dims.json").write_text(json.dumps(dims))
+    assert main(["setup", "new.sc", "--dims", "dims.json", "--n", "4", "--waterlines", "0.5,1", "--save", "hull.sc"]) == 0
+    assert (tmp_path / "hull.sc").exists()
+    # Add a barge to the saved design, then run the table from the command line.
+    with Cad.headless(design=tmp_path / "hull.sc", allow_paths=[tmp_path]) as cad:
+        assert "ss_LBP" in cad.parameters()
+        cad.box("Barge", 20000, 6000, 3000, [0, -3000, 0])
+        cad.save(tmp_path / "hull.sc")
+    assert main(["hydro", "hull.sc", "--hull", "Barge", "--drafts", "0.5:1.5:0.5", "--out", "table.csv"]) == 0
+    rows = list(csv.DictReader(open(tmp_path / "table.csv")))
+    assert [float(r["draft"]) for r in rows] == [0.5, 1.0, 1.5]
+    assert float(rows[1]["volume"]) == pytest.approx(120.0)
+    assert float(rows[1]["bmt"]) == pytest.approx(3.0)
+    assert main(["bonjean", "hull.sc", "--hull", "Barge", "--stations", "0,10,20", "--drafts", "1", "--out", "b.json"]) == 0
+    b = json.loads((tmp_path / "b.json").read_text())
+    assert [r["T=1"] for r in b] == pytest.approx([6.0, 6.0, 6.0])
