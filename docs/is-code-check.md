@@ -37,7 +37,11 @@ phase 2 uses the criteria set:
 - 3.1: passenger ships must also meet 2.3, and the heel from passengers that crowd to one side
   must not be more than 10°.
 
-## What 2.3 needs (for when the plugin adds it)
+## What 2.3 needs
+
+The Python prototype has 2.3 since 12 Dec 2026 (`shipshape.weather`, set `is2008-general`). Its
+tables 2.3.4-1 to 2.3.4-4 were typed from the known values of the code, because the copy of
+MSC.267(85) is not in the project files: check them against the copy before you rely on them.
 
 - Wind heeling levers, constant at all angles: lw1 = P·A·Z / (1000·g·Δ) m, with P = 504 Pa and
   g = 9.81 m/s², and lw2 = 1.5·lw1. A is the projected lateral area above the waterline (m²). Z is

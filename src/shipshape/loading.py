@@ -21,6 +21,9 @@ A loading file (JSON) holds the item list, the tanks and the named conditions::
       ]
     }
 
+A ``weather`` entry gives the inputs of the weather criterion (Part A, 2.3); see
+:func:`shipshape.stability.condition_stability`.
+
 Units: t, m, m³, t/m³. Positions are in the ship frame. An item that names a ``body`` takes its
 mass and centre from the body's material in SolidCraft (WT-01, WT-02); a typed ``mass``
 overrides the material mass and keeps the body's centre.
@@ -300,6 +303,7 @@ class Loading:
     tanks: list[Tank]
     conditions: list[Condition]
     downflooding: dict[str, list[float]] = field(default_factory=dict)
+    weather: dict = field(default_factory=dict)   # inputs for Part A, 2.3 (see shipshape.stability)
 
     @classmethod
     def from_json(cls, data: dict) -> "Loading":
@@ -308,6 +312,7 @@ class Loading:
             tanks=[Tank(**t) for t in data.get("tanks", [])],
             conditions=[Condition(**c) for c in data.get("conditions", [])],
             downflooding={k: list(v) for k, v in data.get("downflooding", {}).items()},
+            weather=dict(data.get("weather", {})),
         )
 
     @classmethod

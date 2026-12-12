@@ -230,6 +230,11 @@ def cmd_condition(args) -> int:
     for c in a.checks:
         print(f"  {c.id:8} {c.text:28} {c.value:9.4f} {c.unit:6} min {c.limit:g}  margin {c.margin:+.4f}  "
               f"{'pass' if c.passed else 'FAIL'} {c.detail}", file=sys.stderr)
+    for w in a.weather:
+        print(f"  2.3, wind to {w.direction}: lw1 {w.lw1:.4f} m, θ0 {w.theta0:.2f}° (max {w.theta0_limit:.2f}°), "
+              f"θ1 {w.theta1:.2f}°, θ2 {w.theta2:.2f}°, area a {w.area_a:.4f}, area b {w.area_b:.4f} m·rad", file=sys.stderr)
+        for m in w.warnings:
+            print(f"    warning: {m}", file=sys.stderr)
     if a.note:
         print(f"  Note: {a.note}", file=sys.stderr)
     return 0 if a.passed else 1
@@ -350,7 +355,7 @@ def main(argv: list[str] | None = None) -> int:
     hull_args(q)
     q.add_argument("--loading", required=True)
     q.add_argument("--condition", required=True)
-    q.add_argument("--criteria", default="is2008-2.2", help="is2008-2.2 or a criteria JSON file")
+    q.add_argument("--criteria", default="is2008-2.2", help="is2008-2.2, is2008-general (2.2 and 2.3) or a criteria JSON file")
     q.add_argument("--heels", default="0:80:5")
     q.set_defaults(fn=cmd_condition)
 
