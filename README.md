@@ -59,7 +59,55 @@ same steps with its own id. You need SolidCraft 0.62.0 or newer (the manifest's
 `min_host_version`). These steps were tested on 12 Dec 2026 with the headless `solidcraft-cli`
 0.62.0 on Linux. The app screens are from SolidCraft's plugin guide; they were not tested here.
 
-### 1. Install the build tools
+### 1. Get the `solidcraft` command
+
+The commands below use `solidcraft`. This command comes from the `solidcraft` Python package, which
+`pip install -e '.[test]'` installs into the repository's virtual environment (see [Install](#install)).
+It is on your PATH only while that environment is active. If your shell says
+`command not found: solidcraft`, use one of these three methods:
+
+1. **Activate the environment** (recommended). In the repository folder:
+
+   ```bash
+   . .venv/bin/activate
+   ```
+
+   Do this again in each new terminal. If there is no `.venv` folder, do the steps in
+   [Install](#install) first.
+
+2. **Use the CLI of the SolidCraft app.** The app has `solidcraft-cli` in its bundle. Add its folder
+   to your PATH. On macOS with zsh, add this line to `~/.zshrc`, then open a new terminal:
+
+   ```bash
+   export PATH="/Applications/SolidCraft.app/Contents/MacOS:$PATH"
+   ```
+
+   If the app is in `~/Applications`, use `$HOME/Applications/SolidCraft.app/Contents/MacOS`. On
+   Linux, the deb, rpm and Arch packages put `solidcraft-cli` in `/usr/bin`. On Windows, it is in
+   `%ProgramFiles%\SolidCraft` or `%LOCALAPPDATA%\Programs\SolidCraft`. With this method the
+   command is `solidcraft-cli`: type `solidcraft-cli` where the steps below say `solidcraft`.
+
+3. **Install a copy of the CLI.** With the environment active:
+
+   ```bash
+   solidcraft install-cli
+   ```
+
+   This copies `solidcraft-cli` to `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\solidcraft`).
+   It does not change your PATH. If that folder is not on your PATH, the command prints the line to
+   add to your shell profile, for example `export PATH="$HOME/.local/bin:$PATH"` in `~/.zshrc`.
+   Here too the command is `solidcraft-cli`.
+
+To make sure that it works:
+
+```bash
+solidcraft --version
+```
+
+All three methods use the same plugins folder as the SolidCraft app. A plugin that you install
+from the command line is also in the app.
+
+### 2. Install the build tools
 
 Install Rust from <https://rustup.rs>. Then add the WebAssembly target and `wasm-tools`:
 
@@ -71,7 +119,7 @@ rustup target add wasm32-unknown-unknown
 cargo install --locked wasm-tools
 ```
 
-### 2. Build and package the plugin
+### 3. Build and package the plugin
 
 ```bash
 spike/package.sh
@@ -81,7 +129,7 @@ This builds the component (`spike/build.sh`) and writes `spike/dist/shipshape-sp
 holds one folder, `shipshape-spike/`, with `plugin.json` and `shipshape-spike.wasm`. The `tests/`
 folder stays out of the zip.
 
-### 3. Check the package
+### 4. Check the package
 
 ```bash
 solidcraft plugin check spike/dist/shipshape-spike.zip
@@ -91,7 +139,7 @@ The check runs no plugin code. It must say `no problems` and list three entries:
 `waterplane-job` and `splits`. If it lists a problem, it also tells you how to fix it. Do not
 install a package that has problems.
 
-### 4a. Install in the SolidCraft app
+### 5a. Install in the SolidCraft app
 
 1. Open **File › Plugins…** (or **Preferences › Plugins**).
 2. Click **Install plugin…** and select `spike/dist/shipshape-spike.zip`.
@@ -103,11 +151,11 @@ install a package that has problems.
 5. The entries are in the **Plugins** group on the **Model** tab and in the **Plugins** menu, as
    "Shipshape spike". Select a closed hull body in the entry's dialog.
 
-To install a new build, do steps 2 to 4 again. SolidCraft asks for approval again, because the
+To install a new build, do steps 3 to 5 again. SolidCraft asks for approval again, because the
 approval is for one exact package. To remove the plugin, click **Remove** on its card in
 **Preferences › Plugins**.
 
-### 4b. Install from the command line (headless, CI, or a script)
+### 5b. Install from the command line (headless, CI, or a script)
 
 First do a dry run. It installs nothing and gives two hashes, `approval` (the manifest and the
 component) and `archive` (the whole zip):
@@ -141,9 +189,9 @@ solidcraft --keep-plugin-approvals exec plugin.grants
 The reply must show `"id": "shipshape-spike"` with `"status": "current"`. `changed` means that the
 package changed after its approval: install it again.
 
-### 5. Run an entry
+### 6. Run an entry
 
-In the app, use the entry's dialog (step 4a). From Python, an installed entry is an MCP tool named
+In the app, use the entry's dialog (step 5a). From Python, an installed entry is an MCP tool named
 `<plugin id>.<entry>`. Open the headless session with the same approvals:
 
 ```python
@@ -187,7 +235,8 @@ solidcraft plugin test spike/shipshape-spike --require-cases
 
 | Message | Cause | What to do |
 | --- | --- | --- |
-| `unknown command shipshape-spike.waterplane` | The session has not found the installed plugins yet, or the plugin is not installed in the plugins folder that the session uses | Call `plugin.list` first (step 5). Check `--plugins-dir` and `plugin.grants` |
+| `command not found: solidcraft` | The virtual environment is not active, or `solidcraft-cli` is not on your PATH | See step 1 |
+| `unknown command shipshape-spike.waterplane` | The session has not found the installed plugins yet, or the plugin is not installed in the plugins folder that the session uses | Call `plugin.list` first (step 6). Check `--plugins-dir` and `plugin.grants` |
 | `pick one hull body` | The `hull` field is not a body selection | Give `[{"type": "body", "name": "<body>"}]` |
 | `give the first draft` | `execute` does not fill in the defaults of the input schema | Give every field, or call it as an MCP tool, which fills them in |
 | A refusal that names a missing grant | The package changed after its approval, or `approve` was left out | Install again with `replace: true` and `approve` |
