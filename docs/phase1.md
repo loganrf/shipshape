@@ -54,7 +54,7 @@ fixed: the kernel refuses waterplane cuts at low drafts, and the LCF was up to 1
   the table takes 4 s to 5 s on the 100 ft hull: 30 drafts take 128 s (see [hull-100ft.md](hull-100ft.md)).
 - The centroid that `model.faces` gives is not exact (up to 12 mm on the 100 ft hull). The solver now
   takes the waterplane centroid from the prism's centre of mass. Symmetric test bodies cannot show
-  this fault, so `tests/test_hull100.py` checks the real hull against a clipped mesh (`tests/meshcheck.py`).
+  this fault, so `tests/test_hull100.py` checks the real hull against a clipped mesh (`src/shipshape/meshcheck.py`).
 - `inspect.measure` and `component.properties` integrate on the exact surfaces. Mass properties
   use the default material (1.29 g/cm³); the solver uses only ratios, so the material has no effect.
 - A small STEP writer (`step.py`) makes exact NURBS test bodies. The Wigley hull is bi-quadratic, so a

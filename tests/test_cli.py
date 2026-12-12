@@ -34,3 +34,35 @@ def test_setup_then_hydro(tmp_path, monkeypatch):
     assert main(["bonjean", "hull.sc", "--hull", "Barge", "--stations", "0,10,20", "--drafts", "1", "--out", "b.json"]) == 0
     b = json.loads((tmp_path / "b.json").read_text())
     assert [r["T=1"] for r in b] == pytest.approx([6.0, 6.0, 6.0])
+
+
+@pytest.mark.cad
+def test_condition_from_the_command_line(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    with Cad.headless(allow_paths=[tmp_path]) as cad:
+        cad.box("Barge", 20000, 6000, 3000, [0, -3000, 0])
+        cad.box("FW", 2000, 2000, 1000, [2000, -1000, 200])
+        cad.save(tmp_path / "barge.sc")
+    loading = {
+        "items": [{"name": "Lightship", "mass": 120.0, "lcg": 10.0, "tcg": 0.0, "vcg": 1.5}],
+        "tanks": [{"name": "FW", "body": "FW", "density": 1.0}],
+        "conditions": [{"name": "Departure", "items": ["Lightship"], "fills": {"FW": 50}}],
+        "downflooding": {"vent": [15.0, -2.0, 2.5]},
+    }
+    (tmp_path / "loading.json").write_text(json.dumps(loading))
+    common = ["barge.sc", "--hull", "Barge"]
+    assert main(["condition", *common, "--loading", "loading.json", "--condition", "Departure",
+                 "--heels", "0:60:5", "--out", "r.json"]) == 0
+    r = json.loads((tmp_path / "r.json").read_text())
+    assert r["condition"]["displacement"] == pytest.approx(122.0)
+    assert r["criteria"]["passed"] and r["criteria"]["set_name"].endswith("Part A, 2.2")
+    assert "2.2.1.3" in capsys.readouterr().err
+    assert main(["tanks", *common, "--loading", "loading.json", "--steps", "2", "--out", "t.csv"]) == 0
+    rows = list(csv.DictReader(open(tmp_path / "t.csv")))
+    assert [float(x["volume"]) for x in rows] == pytest.approx([0.0, 2.0, 4.0])
+    assert main(["gz", *common, "--displacement", "123", "--g", "10,0,1.5", "--heels", "0:20:10",
+                 "--point", "vent=15,-2,2.5", "--out", "gz.csv"]) == 0
+    assert len(list(csv.DictReader(open(tmp_path / "gz.csv")))) == 3
+    assert main(["equilibrium", *common, "--displacement", "123", "--g", "10.2,0,1.5", "--out", "f.json"]) == 0
+    assert json.loads((tmp_path / "f.json").read_text())["trim"] < 0
+    assert main(["kn", *common, "--displacements", "100,150", "--heels", "0,10", "--out", "kn.csv"]) == 0

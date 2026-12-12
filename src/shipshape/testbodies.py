@@ -44,6 +44,62 @@ class Box:
     def section_area(self, x_mm: float, draft_mm: float) -> float:
         return (self.B * MM) * (draft_mm * MM) if 0 <= x_mm <= self.L else 0.0
 
+    # -- inclined waterplanes (V-03) -----------------------------------------------------
+    def inclined(self, T: float, alpha: float, beta: float) -> tuple[float, tuple[float, float, float]]:
+        """Volume (m³) and centre of buoyancy (m, ship frame) below the plane
+        z = T + α (x − L/2) + β y (m). Exact while the plane cuts only the four side walls."""
+        L, B = self.L * MM, self.B * MM
+        V = L * B * T
+        return V, (L / 2 + alpha * L**2 / (12 * T), beta * B**2 / (12 * T),
+                   T / 2 + (alpha**2 * L**2 + beta**2 * B**2) / (24 * T))
+
+    def equilibrium(self, volume: float, G: tuple[float, float, float]) -> dict[str, float]:
+        """The closed-form floating position of the box for a volume (m³) and a centre of gravity
+        G (m, ship frame), while the waterplane cuts only the side walls (V-03).
+
+        The waterplane is z = T + α (x − L/2) + β y with T = ∇ / (L B). B − G is parallel to the
+        plane's normal (−α, −β, 1), which gives α (BMl + z̄ − KG) = LCG − L/2 and
+        β (BMt + z̄ − KG) = TCG, with BMl = L²/(12T), BMt = B²/(12T) and
+        z̄ = T/2 + (α² L² + β² B²)/(24 T): the wall-sided formulas. They are solved by fixed-point
+        steps to machine precision.
+
+        Returns the draft at L/2 (m), trim T_AP − T_FP (m), the trim angle θ and the heel φ
+        (degrees, as :func:`shipshape.stability.up_vector` defines them) and the centre of
+        buoyancy.
+        """
+        import math
+
+        L, B = self.L * MM, self.B * MM
+        T = volume / (L * B)
+        xg, yg, zg = G[0] - L / 2, G[1], G[2]
+        a = b = 0.0
+        for _ in range(500):
+            zb = T / 2 + (a**2 * L**2 + b**2 * B**2) / (24 * T)
+            a_new = xg / (L**2 / (12 * T) + zb - zg)
+            b_new = yg / (B**2 / (12 * T) + zb - zg)
+            if abs(a_new - a) < 1e-15 and abs(b_new - b) < 1e-15:
+                break
+            a, b = a_new, b_new
+        n = math.sqrt(1 + a * a + b * b)
+        u = (-a / n, -b / n, 1 / n)
+        trim_angle = math.degrees(math.asin(u[0]))
+        heel = math.degrees(math.atan2(u[1], u[2]))
+        V, cob = self.inclined(T, a, b)
+        return {"draft": T, "trim": -a * L, "trim_angle": trim_angle, "heel": heel,
+                "lcb": cob[0], "tcb": cob[1], "vcb": cob[2]}
+
+    def gz_wall_sided(self, draft_mm: float, kg: float, heel_deg: float) -> float:
+        """GZ (m) of the box upright at a draft, G on the centreplane at LCB, by the wall-sided
+        formula GZ = sin φ (GM + ½ BM tan² φ). Exact until the deck edge goes under or the bilge
+        comes out: tan φ ≤ min(2 (D − T), 2 T) / B."""
+        import math
+
+        T, B = draft_mm * MM, self.B * MM
+        bm = B**2 / (12 * T)
+        gm = T / 2 + bm - kg
+        p = math.radians(heel_deg)
+        return math.sin(p) * (gm + 0.5 * bm * math.tan(p) ** 2)
+
 
 @dataclass(frozen=True)
 class Wigley:
