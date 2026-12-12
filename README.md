@@ -52,6 +52,147 @@ pip install -e '.[test]'
 The `solidcraft` package downloads its headless `solidcraft-cli` (about 150 MB) one time, on
 first use. If SolidCraft 0.62 or newer is installed, the package uses that installation.
 
+## Install the plugin in SolidCraft
+
+The plugin today is the spike in `spike/` (id `shipshape-spike`). The phase 3 plugin will use the
+same steps with its own id. You need SolidCraft 0.62.0 or newer (the manifest's
+`min_host_version`). These steps were tested on 12 Dec 2026 with the headless `solidcraft-cli`
+0.62.0 on Linux. The app screens are from SolidCraft's plugin guide; they were not tested here.
+
+### 1. Install the build tools
+
+Install Rust from <https://rustup.rs>. Then add the WebAssembly target and `wasm-tools`:
+
+```bash
+rustup target add wasm32-unknown-unknown
+```
+
+```bash
+cargo install --locked wasm-tools
+```
+
+### 2. Build and package the plugin
+
+```bash
+spike/package.sh
+```
+
+This builds the component (`spike/build.sh`) and writes `spike/dist/shipshape-spike.zip`. The zip
+holds one folder, `shipshape-spike/`, with `plugin.json` and `shipshape-spike.wasm`. The `tests/`
+folder stays out of the zip.
+
+### 3. Check the package
+
+```bash
+solidcraft plugin check spike/dist/shipshape-spike.zip
+```
+
+The check runs no plugin code. It must say `no problems` and list three entries: `waterplane`,
+`waterplane-job` and `splits`. If it lists a problem, it also tells you how to fix it. Do not
+install a package that has problems.
+
+### 4a. Install in the SolidCraft app
+
+1. Open **File › Plugins…** (or **Preferences › Plugins**).
+2. Click **Install plugin…** and select `spike/dist/shipshape-spike.zip`.
+3. Read the confirmation screen: name, version, summary, permissions and limits. The spike asks for
+   no command groups and no folders. It asks for 1,000,000,000 fuel and 32 MiB of memory. Both are
+   below the default limits (100,000,000,000 fuel and 128 MiB), so the screen shows no limit warning.
+4. Click **Install**. Installation runs no plugin code. The entries are available immediately; you
+   do not have to restart SolidCraft.
+5. The entries are in the **Plugins** group on the **Model** tab and in the **Plugins** menu, as
+   "Shipshape spike". Select a closed hull body in the entry's dialog.
+
+To install a new build, do steps 2 to 4 again. SolidCraft asks for approval again, because the
+approval is for one exact package. To remove the plugin, click **Remove** on its card in
+**Preferences › Plugins**.
+
+### 4b. Install from the command line (headless, CI, or a script)
+
+First do a dry run. It installs nothing and gives two hashes, `approval` (the manifest and the
+component) and `archive` (the whole zip):
+
+```bash
+solidcraft exec plugin.install '{"path":"spike/dist/shipshape-spike.zip","dry_run":true}'
+```
+
+Read the reply: `permissions`, `limits` and `entries`. Then install with the two hashes from that
+reply and the approvals you give. The spike needs no command groups:
+
+```bash
+solidcraft --keep-plugin-approvals exec plugin.install '{"path":"spike/dist/shipshape-spike.zip","approval":"<approval>","archive":"<archive>","approve":{"command_groups":[]}}'
+```
+
+- `--keep-plugin-approvals` stores the approval in the same place as the desktop app. Without it,
+  the approval is for that one run only.
+- Without `approve`, the plugin is installed with no grants.
+- To install a new build over the old one, add `"replace": true`.
+- To keep a CI or test install apart from your own plugins, add `--plugins-dir DIR` to each
+  command.
+
+The plugins are in SolidCraft's data folder: `~/.local/share/solidcraft/plugins` on Linux,
+`~/Library/Application Support/SolidCraft/plugins` on macOS, `%LOCALAPPDATA%\SolidCraft\plugins`
+on Windows. Make sure that the plugin is there and that its approval is current:
+
+```bash
+solidcraft --keep-plugin-approvals exec plugin.grants
+```
+
+The reply must show `"id": "shipshape-spike"` with `"status": "current"`. `changed` means that the
+package changed after its approval: install it again.
+
+### 5. Run an entry
+
+In the app, use the entry's dialog (step 4a). From Python, an installed entry is an MCP tool named
+`<plugin id>.<entry>`. Open the headless session with the same approvals:
+
+```python
+import solidcraft as sc
+
+s = sc.headless(design="design.sc", extra_args=["--keep-plugin-approvals"])
+r = s.tool("shipshape-spike.waterplane", hull=[{"type": "body", "name": "Hull"}],
+           first_mm=500, last_mm=1500, count=3)
+print(r["result"]["rows"][0])
+```
+
+An entry is also an engine command, `<plugin id>.<entry>`, with `approval` (from the dry run, or
+from `plugin.tools`) and `params`. In 0.62.0 a new session finds installed plugins only after a
+`plugin.list` (or a tool listing), so call `plugin.list` first. `execute` does not fill in the
+defaults, so give every field. In a command script for `solidcraft run`:
+
+```json
+[{"command": "plugin.list", "params": {}},
+ {"command": "shipshape-spike.waterplane",
+  "params": {"approval": "<approval>",
+             "params": {"hull": [{"type": "body", "name": "Hull"}], "first_mm": 500, "last_mm": 1500,
+                        "count": 3, "finish": "restore"}}}]
+```
+
+```bash
+solidcraft --keep-plugin-approvals run script.json --in design.sc --results
+```
+
+The run cuts the hull, measures it and goes back to a checkpoint, so the design does not change.
+On a 20 m x 6 m barge at a 500 mm draft, the first row gives `volume_mm3` 6.0e10 and `bmt_mm`
+6000, which agree with the closed form.
+
+To run the package folder without an install (for a test), use `plugin.inspect` and `plugin.run`
+(see `tests/test_plugin_spike.py`), or run its test cases:
+
+```bash
+solidcraft plugin test spike/shipshape-spike --require-cases
+```
+
+### Problems
+
+| Message | Cause | What to do |
+| --- | --- | --- |
+| `unknown command shipshape-spike.waterplane` | The session has not found the installed plugins yet, or the plugin is not installed in the plugins folder that the session uses | Call `plugin.list` first (step 5). Check `--plugins-dir` and `plugin.grants` |
+| `pick one hull body` | The `hull` field is not a body selection | Give `[{"type": "body", "name": "<body>"}]` |
+| `give the first draft` | `execute` does not fill in the defaults of the input schema | Give every field, or call it as an MCP tool, which fills them in |
+| A refusal that names a missing grant | The package changed after its approval, or `approve` was left out | Install again with `replace: true` and `approve` |
+| `exhausted` (host calls) | More than 256 host calls in one run | Use `waterplane-job`, or fewer drafts (about 7 host calls for each draft) |
+
 ## Use
 
 Make the upright hydrostatic table of a hull body. Drafts are in m. Write the table as CSV or JSON:
@@ -180,6 +321,6 @@ CI runs the tests and the Gate 1 and Gate 2 reports on each push, and each week 
 | `src/shipshape/offsets.py` | Table of offsets and station integration |
 | `src/shipshape/validation.py` | Gate 1 and Gate 2 reports |
 | `src/shipshape/cli.py` | Command line |
-| `spike/` | The plugin spike: a Rust command plugin for SolidCraft 0.62 (see [spike/README.md](spike/README.md)) |
+| `spike/` | The plugin spike: a Rust command plugin for SolidCraft 0.62 (see [spike/README.md](spike/README.md)); `spike/package.sh` makes the zip to install |
 | `tests/data/hull-100ft.sc` | The 100 ft test hull (11-station loft, DWL 1200 mm; +Y forward) |
 | `src/shipshape/meshcheck.py` | Hydrostatics from a clipped triangle mesh, the independent check for the real hull |

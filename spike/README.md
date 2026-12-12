@@ -41,6 +41,15 @@ Build the component:
 spike/build.sh
 ```
 
+Build and package it as `spike/dist/shipshape-spike.zip` for Install:
+
+```bash
+spike/package.sh
+```
+
+To install the package in the SolidCraft app or from the command line, see
+[Install the plugin in SolidCraft](../README.md#install-the-plugin-in-solidcraft) in the main README.
+
 ## Check and test
 
 ```bash
