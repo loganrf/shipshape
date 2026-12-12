@@ -131,3 +131,13 @@ def test_waterline_range(hull_cad):
         assert w.draft_ap == pytest.approx(w.draft_fp, abs=1e-9)
         assert w.lwl == pytest.approx(u.lwl, abs=1e-3)
         assert w.bwl == pytest.approx(u.bwl, abs=1e-3)
+
+
+def test_nudged_cut(hull_cad):
+    """At 47.88 mm, SolidCraft 0.62 refuses the waterplane cut and takes it 0.01 mm higher (R-03).
+    The pieces of the moved cut still count as under the waterplane. The volume is the spike
+    plugin's (cut in halves first): 0.6911 m³."""
+    (row,) = upright(hull_cad, HULL, [0.04788413700318199])
+    assert any("R-03" in n for n in row.notes)
+    assert row.volume == pytest.approx(0.691113, rel=2e-3)
+    assert row.awp > 0

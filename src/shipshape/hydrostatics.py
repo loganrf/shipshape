@@ -25,6 +25,9 @@ from .units import MM, MM2, MM3, MM4, SEAWATER
 ON_PLANE = 1e-3
 #: R-03, first retry: when a split fails, retry with the plane moved by this much (mm), both ways.
 NUDGE = 0.01
+#: Distance (mm) within which a piece or a face counts as on a waterplane cut, also after an
+#: R-03 retry has moved the cut by NUDGE.
+CUT_TOL = NUDGE + ON_PLANE
 
 
 @dataclass
@@ -177,7 +180,8 @@ def _faces_on_seams(cad: Cad, body: str, seams: Sequence[tuple[np.ndarray, np.nd
     return out
 
 
-def _faces_on_plane(cad: Cad, frame: AxisMap, body: str, axis: int, value: float, normal: np.ndarray) -> list[Face]:
+def _faces_on_plane(cad: Cad, frame: AxisMap, body: str, axis: int, value: float, normal: np.ndarray,
+                    tol: float = ON_PLANE) -> list[Face]:
     """Planar faces of a body that lie on the ship plane ``axis = value`` (mm) with the outward
     normal ``normal`` (model direction)."""
     out = []
@@ -186,7 +190,7 @@ def _faces_on_plane(cad: Cad, frame: AxisMap, body: str, axis: int, value: float
             continue
         if float(f.normal @ normal) < 1 - 1e-9:
             continue
-        if abs(frame.to_ship(f.centroid)[axis] - value) <= ON_PLANE:
+        if abs(frame.to_ship(f.centroid)[axis] - value) <= tol:
             out.append(f)
     return out
 
@@ -245,13 +249,13 @@ def upright(cad: Cad, hull: Hull, drafts_m: Sequence[float], slab: float = 10.0)
                 elif lo < T:
                     pieces += _split_at(cad, frame, body, origin, up, notes, seams)
             measured = cad.measure(pieces)
-            sub = [b for b in measured.values() if _ship_z_range(frame, b)[1] <= T + ON_PLANE]
+            sub = [b for b in measured.values() if _ship_z_range(frame, b)[1] <= T + CUT_TOL]
             vol = sum(b.volume for b in sub)
             if vol <= 0:
                 raise CadError(f"no closed volume below {draft} m")
             cob = frame.to_ship(sum(b.volume * b.center for b in sub) / vol)
             # 2. The waterplane: the cut faces of the submerged pieces.
-            wp = [(b.name, f) for b in sub for f in _faces_on_plane(cad, frame, b.name, 2, T, up)]
+            wp = [(b.name, f) for b in sub for f in _faces_on_plane(cad, frame, b.name, 2, T, up, CUT_TOL)]
             awp = sum(f.area for _, f in wp)
             if awp <= 0:
                 raise CadError(f"no waterplane face at {draft} m")
@@ -357,7 +361,7 @@ def bonjean(cad: Cad, hull: Hull, stations_mm: Sequence[float], drafts_m: Sequen
                         elif T > lo + ON_PLANE:
                             pieces = cad.measure(_split_at(cad, frame, name, frame.to_model([0.0, 0.0, T]), up, notes))
                             for n, b in pieces.items():
-                                if _ship_z_range(frame, b)[1] <= T + ON_PLANE:
+                                if _ship_z_range(frame, b)[1] <= T + CUT_TOL:
                                     acc += b.volume
                                 else:
                                     above.append(n)

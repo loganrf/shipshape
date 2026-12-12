@@ -32,7 +32,7 @@ import numpy as np
 
 from .cad import Cad, CadError
 from .frame import AxisMap
-from .hydrostatics import ON_PLANE, Hull, _box_corners, _faces_on_plane, _ship_extent, _ship_z_range, _split_at
+from .hydrostatics import CUT_TOL, ON_PLANE, Hull, _box_corners, _faces_on_plane, _ship_extent, _ship_z_range, _split_at
 from .units import MM, MM3
 
 
@@ -141,7 +141,7 @@ class Floater:
             for f in self.cad.faces(name):
                 if f.kind != "plane" or f.normal is None or float(f.normal @ n_model) < 1 - 1e-9:
                     continue
-                if abs(float((f.centroid - o_model) @ n_model)) <= ON_PLANE:
+                if abs(float((f.centroid - o_model) @ n_model)) <= CUT_TOL:
                     faces.append((name, f))
         return faces
 

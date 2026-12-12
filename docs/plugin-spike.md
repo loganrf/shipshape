@@ -51,9 +51,16 @@ entry requests 256 host calls and a 5000 ms deadline. `spike/timing.py` makes th
    granted folder, or wait for a SolidCraft release that draws the chart widget.
 7. Do not use the `model.faces` centroid: it is not exact (up to 12 mm on the 100 ft hull). Take
    the waterplane centroid from the prism's centre of mass (`component.properties`). The spike
-   still uses the `model.faces` centroid; the Python solver is correct.
-8. When the kernel refuses a cut, also after the 0.01 mm move, cut the body in two first and cut
-   each part. Release each try's checkpoint (`forget: true`), because SolidCraft keeps only 16.
+   does this since 12 Dec 2026; before, it gave a BMl 0.05 % low when the waterplane had two faces.
+8. In 0.62, a failed host command fails the whole run, also when the plugin gets the
+   `command-failed` error and goes on (checked 12 Dec 2026 with a split of a body that does not
+   exist, and then a correct run). So the plugin cannot retry a refused cut (R-03) after the
+   fact, as the Python prototype does. Use a cut that the kernel takes first time. On the 100 ft
+   hull, 4 of the 60 `splits` drafts (all below 0.3 m) fail on the whole hull. With the hull cut in
+   two at midship first (a vertical plane across the length), all 60 pass in 246 host calls, and
+   only 1 cut on a 5 mm grid from 0 to 0.4 m (82.5 mm) fails. The spike now does this. Cutting
+   on the centreplane or in quarters first, or a box `intersect` in place of the split, fail more.
+   Report the host behaviour to SolidCraft: the WIT says that `commands.run` returns the error.
 9. On the 100 ft hull a draft takes 2.6 s in the plugin and 4 s to 5 s with the midship cut.
    A 30-draft table takes one to two minutes, so it must be a job that reports progress.
 

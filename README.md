@@ -261,7 +261,8 @@ solidcraft plugin test spike/shipshape-spike --require-cases
 | `pick one hull body` | The `hull` field is not a body selection | Give `[{"type": "body", "name": "<body>"}]` |
 | `give the first draft` | `execute` does not fill in the defaults of the input schema | Give every field, or call it as an MCP tool, which fills them in |
 | A refusal that names a missing grant | The package changed after its approval, or `approve` was left out | Install again with `replace: true` and `approve` |
-| `exhausted` (host calls) | More than 256 host calls in one run | Use `waterplane-job`, or fewer drafts (about 7 host calls for each draft) |
+| `two proto edges overlap along less than their definitions can split` | SolidCraft 0.62 refused a cut. Versions before 12 Dec 2026 cut the whole hull, and some cuts near the keel fail | Package and install the plugin again (it now cuts the hull in two first). If a cut still fails, change the draft by a few mm |
+| `exhausted` (host calls) | More than 256 host calls in one run | Use `waterplane-job`, or fewer drafts (about 9 host calls for each draft) |
 
 ## Use
 
