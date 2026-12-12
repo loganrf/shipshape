@@ -1,0 +1,6 @@
+{
+  "entry": "waterplane",
+  "design": "barge-design.json",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "first_mm": 1000, "count": 1, "finish": "keep"},
+  "expect": {"model": {"body_count": 3}}
+}

@@ -7,3 +7,7 @@ build/
 dist/
 out/
 *.sc.bak
+
+# The spike plugin build
+spike/shipshape-spike-src/target/
+spike/shipshape-spike/*.wasm

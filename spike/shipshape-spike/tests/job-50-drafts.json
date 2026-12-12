@@ -1,0 +1,6 @@
+{
+  "entry": "waterplane-job",
+  "design": "barge-design.json",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "first_mm": 100, "last_mm": 2900, "count": 50},
+  "expect": {"reply": {"result": {"budget": {"guest_ms_left": 599000}}}, "model": {"body_count": 1, "total": {"volume_mm3": 3.6e11}}, "tolerance": 0.002}
+}

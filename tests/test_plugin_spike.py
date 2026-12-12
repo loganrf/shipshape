@@ -1,0 +1,92 @@
+"""The plugin spike (Q-01, Q-02, Q-03): an `edit` entry splits, measures and goes back to a
+checkpoint in one run. Skipped until the component is built (see spike/README.md)."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from conftest import WIGLEY
+
+pytestmark = pytest.mark.cad
+
+PKG = Path(__file__).resolve().parents[1] / "spike" / "shipshape-spike"
+DRAFTS = {"first_mm": 500, "last_mm": 2500, "count": 3}
+WIGLEY_HULL = [{"type": "body", "name": "Wigley"}]
+
+if not (PKG / "shipshape-spike.wasm").exists():
+    pytest.skip("the spike component is not built: run spike/build.sh", allow_module_level=True)
+
+
+def solidcraft_cli(*args: str) -> subprocess.CompletedProcess:
+    """``solidcraft-cli`` through the ``solidcraft`` command of the Python package."""
+    cli = shutil.which("solidcraft")
+    if cli is None:
+        pytest.skip("the solidcraft command is not on PATH")
+    return subprocess.run([cli, *args], capture_output=True, text=True, timeout=600)
+
+
+def test_plugin_check():
+    r = solidcraft_cli("plugin", "check", str(PKG))
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_plugin_cases():
+    """The cases in spike/shipshape-spike/tests, on SolidCraft's own plugin test host."""
+    r = solidcraft_cli("plugin", "test", str(PKG), "--require-cases")
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+@pytest.fixture(scope="module")
+def spike(cad, bodies):
+    approval = cad.call("plugin.inspect", path=str(PKG))["approval"]
+
+    def run(entry: str, **params):
+        return cad.call("plugin.run", path=str(PKG), approval=approval, entry=entry, params={"hull": WIGLEY_HULL, **params})
+    return run
+
+
+def state(cad):
+    bodies = {b["name"]: b["volume_mm3"] for b in cad.call("inspect.measure")["bodies"]}
+    return bodies, cad.call("document.revision")
+
+
+def test_wigley_in_one_run(cad, spike):
+    """Q-01: the results agree with the closed forms, and the design and its revision do not change."""
+    before = state(cad)
+    r = spike("waterplane", **DRAFTS)
+    assert state(cad) == before
+    rows = r["result"]["rows"]
+    assert [row["draft_mm"] for row in rows] == [500, 1500, 2500]
+    for row in rows:
+        ex = WIGLEY.exact(row["draft_mm"])
+        assert row["volume_mm3"] * 1e-9 == pytest.approx(ex["volume"], rel=1e-6)
+        assert row["bmt_mm"] * 1e-3 == pytest.approx(ex["bmt"], rel=1e-6)
+        assert row["bml_mm"] * 1e-3 == pytest.approx(ex["bml"], rel=1e-6)
+    # Q-03: the guest time is a few ms. The native CAD time is not counted.
+    assert r["usage"]["running_ms"] < 500
+
+
+def test_failed_run_changes_nothing(cad, spike):
+    before = state(cad)
+    with pytest.raises(Exception, match="on purpose"):
+        spike("waterplane", **DRAFTS, finish="fail")
+    assert state(cad) == before
+
+
+def test_form_is_app_only(cad):
+    """Q-02: `plugin.edit` opens the entry's form in the app only."""
+    with pytest.raises(Exception, match="interactive_required"):
+        cad.call("plugin.edit", plugin="shipshape-spike", entry="waterplane", params={"hull": WIGLEY_HULL})
+
+
+def test_analysis_adds_no_undo_step(cad, spike):
+    """Q-01: after a run that went back to its checkpoint, Undo undoes the step before it
+    (here the STEP insert of the Wigley hull). Keep this test last: it changes the design."""
+    spike("waterplane", first_mm=1000, count=1)
+    assert "Wigley" in state(cad)[0]
+    cad.call("edit.undo")
+    assert "Wigley" not in state(cad)[0]
