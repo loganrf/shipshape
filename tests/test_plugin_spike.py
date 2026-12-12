@@ -90,3 +90,23 @@ def test_analysis_adds_no_undo_step(cad, spike):
     assert "Wigley" in state(cad)[0]
     cad.call("edit.undo")
     assert "Wigley" not in state(cad)[0]
+
+
+def test_many_splits_on_the_100ft_hull():
+    """60 splits on the lofted 100 ft hull. SolidCraft 0.62 refuses 4 of the whole-hull cuts below
+    0.3 m, and a refused command fails the whole run; the plugin cuts the hull in halves first,
+    and the halves take all 60. The design does not change."""
+    from shipshape.cad import Cad
+
+    design = Path(__file__).parent / "data" / "hull-100ft.sc"
+    with Cad.headless(design=design, allow_paths=[design.parent, PKG]) as cad:
+        approval = cad.call("plugin.inspect", path=str(PKG))["approval"]
+        before = state(cad)
+        r = cad.call("plugin.run", path=str(PKG), approval=approval, entry="splits",
+                     params={"hull": [{"type": "body", "name": "Hull"}], "count": 60, "finish": "restore"})
+        res = r.get("result", r)
+        assert res["splits"] == 60
+        assert res["budget"]["host_calls"] <= 256
+        v = [below for _, below in res["volumes"]]
+        assert all(b > a for a, b in zip(v, v[1:]))
+        assert state(cad) == before

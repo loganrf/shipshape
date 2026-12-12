@@ -19,6 +19,10 @@ The results are in [docs/plugin-spike.md](../docs/plugin-spike.md).
 | `waterplane-job` | The same, as a long job (`"job": true`) |
 | `splits` | N splits, each measured and undone |
 
+Each run first cuts the hull in two at midship, across its length, and then cuts both halves at
+each draft. SolidCraft 0.62 refuses some whole-hull cuts near the keel of a lofted hull, and a
+refused command fails the whole run. See rule 8 in [docs/plugin-spike.md](../docs/plugin-spike.md).
+
 `finish` controls the end of a run: `restore` (default) goes back to the checkpoint; `keep` keeps
 the temporary bodies of the last draft; `fail` returns an error. The last two are for the tests.
 Each reply has `budget`: host calls, guest time and fuel that the run used.

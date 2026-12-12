@@ -44,7 +44,7 @@ import numpy as np
 
 from .cad import Cad, CadError
 from .frame import AxisMap
-from .hydrostatics import ON_PLANE, Hull, _area_moments, _faces_on_plane, _ship_z_range, _split_at
+from .hydrostatics import CUT_TOL, ON_PLANE, Hull, _area_moments, _faces_on_plane, _ship_z_range, _split_at
 from .units import MM, MM3, MM4
 
 #: A fill this close to empty or full (fraction of the volume) has no free surface.
@@ -180,12 +180,12 @@ class _TankBody:
             elif lo < z:
                 below += _split_at(cad, frame, body, origin, frame.upv, [])
         m = cad.measure(below)
-        sub = [b for b in m.values() if _ship_z_range(frame, b)[1] <= z + ON_PLANE and b.volume > 0]
+        sub = [b for b in m.values() if _ship_z_range(frame, b)[1] <= z + CUT_TOL and b.volume > 0]
         v = sum(b.volume for b in sub)
         c = frame.to_ship(sum(b.volume * b.center for b in sub) / v)
         it = 0.0
         if moments:
-            faces = [(b.name, f) for b in sub for f in _faces_on_plane(cad, frame, b.name, 2, z, frame.upv)]
+            faces = [(b.name, f) for b in sub for f in _faces_on_plane(cad, frame, b.name, 2, z, frame.upv, CUT_TOL)]
             if faces:
                 mom, cen, _ = _area_moments(cad, frame, faces, self.s, 10.0)
                 area = sum(f.area for _, f in faces)

@@ -2,7 +2,12 @@
 //!
 //! One run cuts a hull body at a series of waterplanes, measures the submerged piece and the
 //! waterplane, and then goes back to a checkpoint, so that the design is as it was. This is the
-//! same method as `shipshape.hydrostatics.upright`, without the midship cut and the R-03 retry.
+//! same method as `shipshape.hydrostatics.upright`, without the midship cut.
+//!
+//! Each run first cuts the hull in two at midship, across its length, and then cuts the two
+//! halves at each waterplane. On a lofted hull, SolidCraft 0.62's kernel refuses some whole-hull
+//! cuts near the keel; the halves take them (see `halves`). The plugin cannot retry a refused cut,
+//! because in 0.62 a failed host command fails the whole run, also when the plugin handles the error.
 //! The model axes are the ship axes: x forward, y to port, z up. Lengths are in mm.
 //!
 //! The result also tells how much of the run's budgets the run used: host calls, guest time
@@ -40,16 +45,18 @@ impl Guest for Plugin {
             return Err(invalid("finish", "use restore, keep or fail"));
         }
         let preview = call("plugin.preview", json!({}))?["preview"].as_bool().unwrap_or(false);
-        let (z_lo, z_hi) = z_range(&measure(&[hull.clone()])?[0]);
+        let whole = measure(&[hull.clone()])?.into_iter().next()
+            .ok_or_else(|| invalid("hull", format!("cannot measure {hull}")))?;
+        let (z_lo, z_hi) = z_range(&whole);
         let mut result = match entry.as_str() {
             "waterplane" | "waterplane-job" => {
                 let drafts = drafts(&p, z_lo, z_hi)?;
-                waterplanes(&hull, &drafts, &finish)?
+                waterplanes(&hull, &whole, &drafts, &finish)?
             }
             "splits" => {
                 let n = p["count"].as_u64().unwrap_or(60).max(1) as usize;
                 let drafts: Vec<f64> = (1..=n).map(|i| z_lo + (z_hi - z_lo) * i as f64 / (n + 1) as f64).collect();
-                splits(&hull, &drafts, &finish)?
+                splits(&hull, &whole, &drafts, &finish)?
             }
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
         };
@@ -75,7 +82,9 @@ impl Guest for Plugin {
 
 /// Q-01 and Q-03: hydrostatics at each draft, then back to the checkpoint. With `keep`, the
 /// temporary bodies of the last draft stay in the design (a control for the Q-01 test).
-fn waterplanes(hull: &str, drafts: &[f64], finish: &str) -> Result<Value, PluginError> {
+fn waterplanes(hull: &str, whole: &Value, drafts: &[f64], finish: &str) -> Result<Value, PluginError> {
+    let cp0 = call("edit.checkpoint", json!({}))?["checkpoint"].clone();
+    let parts = halves(hull, whole)?;
     let cp = call("edit.checkpoint", json!({}))?["checkpoint"].clone();
     let mut rows = Vec::new();
     let mut n = 0;
@@ -83,7 +92,7 @@ fn waterplanes(hull: &str, drafts: &[f64], finish: &str) -> Result<Value, Plugin
         if i > 0 {
             call("edit.restore_checkpoint", json!({"checkpoint": cp, "keep": true}))?;
         }
-        let pieces = split(hull, t)?;
+        let pieces = cut(&parts, t)?;
         let bodies = measure(&pieces)?;
         let sub: Vec<&Value> = bodies.iter().filter(|b| z_range(b).1 <= t + ON_PLANE).collect();
         let vol: f64 = sub.iter().map(|b| num(&b["volume_mm3"])).sum();
@@ -114,13 +123,9 @@ fn waterplanes(hull: &str, drafts: &[f64], finish: &str) -> Result<Value, Plugin
         if awp <= 0.0 {
             return Err(invalid("hull", format!("no waterplane face at {t} mm")));
         }
-        let mut cf = [0.0; 2];
-        for (_, f) in &faces {
-            for k in 0..2 {
-                cf[k] += num(&f["area"]) * num(&f["centroid"][k]) / awp;
-            }
-        }
-        // Second moments: a prism from each face; its inertia tensor gives them exactly.
+        // Second moments: a prism from each face; its inertia tensor gives them exactly, and its
+        // centre of mass gives the face's centroid (model.faces' centroid is not exact, which
+        // matters when the waterplane has more than one face).
         let mut slabs = Vec::new();
         for (body, f) in &faces {
             n += 1;
@@ -130,18 +135,26 @@ fn waterplanes(hull: &str, drafts: &[f64], finish: &str) -> Result<Value, Plugin
             slabs.push((name, f));
         }
         let props = call("component.properties", json!({"component": 0, "descendants": true}))?;
-        let (mut it, mut il) = (0.0, 0.0);
+        let mut parts = Vec::new(); // (area, centroid x, centroid y, ∫ x² dA, ∫ y² dA about it)
         for (name, f) in &slabs {
             let b = props["bodies"].as_array().into_iter().flatten().find(|b| b["name"] == name.as_str())
                 .ok_or_else(|| invalid("hull", format!("no mass properties for {name}")))?;
             let i = &b["inertia_g_mm2"];
             let tr = num(&i[0][0]) + num(&i[1][1]) + num(&i[2][2]);
-            let rho_t = num(&b["mass_g"]) / num(&f["area"]);
-            let ixx = (0.5 * tr - num(&i[0][0])) / rho_t; // ∫ x² dA about the face centroid
-            let iyy = (0.5 * tr - num(&i[1][1])) / rho_t; // ∫ y² dA
             let a = num(&f["area"]);
-            il += ixx + a * (num(&f["centroid"][0]) - cf[0]).powi(2);
-            it += iyy + a * (num(&f["centroid"][1]) - cf[1]).powi(2);
+            let rho_t = num(&b["mass_g"]) / a;
+            parts.push((a, num(&b["center_of_mass"][0]), num(&b["center_of_mass"][1]),
+                        (0.5 * tr - num(&i[0][0])) / rho_t, (0.5 * tr - num(&i[1][1])) / rho_t));
+        }
+        let mut cf = [0.0; 2];
+        for &(a, x, y, _, _) in &parts {
+            cf[0] += a * x / awp;
+            cf[1] += a * y / awp;
+        }
+        let (mut it, mut il) = (0.0, 0.0);
+        for &(a, x, y, ixx, iyy) in &parts {
+            il += ixx + a * (x - cf[0]).powi(2);
+            it += iyy + a * (y - cf[1]).powi(2);
         }
         rows.push(json!({
             "draft_mm": t, "volume_mm3": vol, "cob_mm": cob, "awp_mm2": awp, "cf_mm": cf,
@@ -149,26 +162,28 @@ fn waterplanes(hull: &str, drafts: &[f64], finish: &str) -> Result<Value, Plugin
         }));
     }
     if finish != "keep" {
-        call("edit.restore_checkpoint", json!({"checkpoint": cp}))?;
+        call("edit.restore_checkpoint", json!({"checkpoint": cp0}))?;
     }
     Ok(json!({"rows": rows}))
 }
 
 /// Q-03: many splits in one run. Each split is measured and then undone. With `keep`, the
 /// pieces of the last split stay in the design.
-fn splits(hull: &str, drafts: &[f64], finish: &str) -> Result<Value, PluginError> {
+fn splits(hull: &str, whole: &Value, drafts: &[f64], finish: &str) -> Result<Value, PluginError> {
+    let cp0 = call("edit.checkpoint", json!({}))?["checkpoint"].clone();
+    let parts = halves(hull, whole)?;
     let cp = call("edit.checkpoint", json!({}))?["checkpoint"].clone();
     let mut volumes = Vec::new();
     for (i, &t) in drafts.iter().enumerate() {
         if i > 0 {
             call("edit.restore_checkpoint", json!({"checkpoint": cp, "keep": true}))?;
         }
-        let bodies = measure(&split(hull, t)?)?;
+        let bodies = measure(&cut(&parts, t)?)?;
         let below: f64 = bodies.iter().filter(|b| z_range(b).1 <= t + ON_PLANE).map(|b| num(&b["volume_mm3"])).sum();
         volumes.push(json!([t, below]));
     }
     if finish != "keep" {
-        call("edit.restore_checkpoint", json!({"checkpoint": cp}))?;
+        call("edit.restore_checkpoint", json!({"checkpoint": cp0}))?;
     }
     Ok(json!({"splits": drafts.len(), "volumes": volumes}))
 }
@@ -189,9 +204,47 @@ fn measure(names: &[String]) -> Result<Vec<Value>, PluginError> {
     Ok(call("inspect.measure", json!({"bodies": names}))?["bodies"].as_array().cloned().unwrap_or_default())
 }
 
-/// All the pieces of a body cut by the plane z = t: the original name first.
-fn split(body: &str, t: f64) -> Result<Vec<String>, PluginError> {
-    let r = call("solid.split_body", json!({"body": body, "plane": {"origin": [0.0, 0.0, t], "normal": [0.0, 0.0, 1.0]}}))?;
+/// A part of the hull: its body name and its z range (mm).
+struct Part {
+    name: String,
+    z_lo: f64,
+    z_hi: f64,
+}
+
+/// The hull cut in two at the middle of its length, by a vertical plane across the longer
+/// horizontal side of its box. With SolidCraft 0.62, on the 100 ft test hull, 4 of 60 whole-hull
+/// cuts below 0.3 m fail ("two proto edges overlap along less than their definitions can
+/// split"); the halves take all 60, and all but one cut on a 5 mm grid from 0 to 0.4 m.
+fn halves(hull: &str, whole: &Value) -> Result<Vec<Part>, PluginError> {
+    let lo = |k: usize| num(&whole["bbox"]["min"][k]);
+    let hi = |k: usize| num(&whole["bbox"]["max"][k]);
+    let k = if hi(0) - lo(0) >= hi(1) - lo(1) { 0 } else { 1 };
+    let mut normal = [0.0; 3];
+    normal[k] = 1.0;
+    let centre: Vec<f64> = (0..3).map(|i| (lo(i) + hi(i)) / 2.0).collect();
+    let names = split_plane(hull, json!(centre), json!(normal))?;
+    Ok(measure(&names)?.iter().map(|b| {
+        let (z_lo, z_hi) = z_range(b);
+        Part { name: b["name"].as_str().unwrap_or_default().to_string(), z_lo, z_hi }
+    }).collect())
+}
+
+/// All the pieces of the parts at the plane z = t. A part on one side of the plane is not cut.
+fn cut(parts: &[Part], t: f64) -> Result<Vec<String>, PluginError> {
+    let mut out = Vec::new();
+    for p in parts {
+        if p.z_lo >= t - ON_PLANE || p.z_hi <= t + ON_PLANE {
+            out.push(p.name.clone());
+        } else {
+            out.extend(split_plane(&p.name, json!([0.0, 0.0, t]), json!([0.0, 0.0, 1.0]))?);
+        }
+    }
+    Ok(out)
+}
+
+/// All the pieces of a body cut by a plane: the original name first.
+fn split_plane(body: &str, origin: Value, normal: Value) -> Result<Vec<String>, PluginError> {
+    let r = call("solid.split_body", json!({"body": body, "plane": {"origin": origin, "normal": normal}}))?;
     let mut out = vec![body.to_string()];
     for b in r["created_bodies"].as_array().into_iter().flatten() {
         if let Some(n) = b.as_str() {
