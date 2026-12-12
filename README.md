@@ -25,6 +25,7 @@ Q-01 to Q-08. The 100 ft hull ([docs/hull-100ft.md](docs/hull-100ft.md)) answers
 | HS-05 | `stability.equilibrium`: free-floating draft, trim and heel | Done |
 | ST-01 to ST-03 | `stability.gz_curve`, `kn_table`, `deck_edge`: GZ with free trim, KN, immersion angles | Done |
 | ST-04 to ST-06 | `criteria.assess`: IS Code Part A, 2.2, or a set from a JSON file | Done |
+| HS-06 | `Hull.openings`, `--openings`: bodies open to the sea (a moon pool) are cut out for the analysis; appendages are more `--hull` bodies | Done |
 | ST-04 (2.3) | `weather`: IS Code Part A, 2.3, the weather criterion; set `is2008-general` (2.2 and 2.3) | Done |
 | WT-01 to WT-06 | `loading`: items, tanks, calibration tables, loading conditions | Done |
 | EX-04 | `offsets.offsets`: table of offsets; `station_hydrostatics`: Simpson integration | Done |
@@ -291,6 +292,15 @@ Set up the parameters, planes and construction boxes from a JSON file of princip
 
 ```bash
 shipshape setup new.sc --dims dims.json --n 10 --half-ends --waterlines 0.5,1,1.5,2 --buttocks 0.5,1,2 --save hull.sc
+```
+
+An appendage, such as a skeg or a rudder, is one more hull body: give it in `--hull`. An opening to
+the sea, such as a moon pool or a sea chest, is a body that fills the opening. Give it in
+`--openings` (HS-06). Each analysis cuts it out of the hull and then undoes the cut, so the design
+does not change:
+
+```bash
+shipshape hydro design.sc --hull Hull Skeg --openings MoonPool --drafts 0.5:1.5:0.25 --out hydro.csv
 ```
 
 Find the floating position for a displacement (t) and a centre of gravity LCG,TCG,KG (m, ship

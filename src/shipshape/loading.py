@@ -47,7 +47,7 @@ import numpy as np
 
 from .cad import Cad, CadError
 from .frame import AxisMap
-from .hydrostatics import CUT_TOL, ON_PLANE, Hull, _area_moments, _faces_on_plane, _ship_z_range, _split_at
+from .hydrostatics import CUT_TOL, ON_PLANE, Hull, _area_moments, _faces_on_plane, _ship_z_range, _split_at, with_openings
 from .units import MM, MM3, MM4
 
 #: A fill this close to empty or full (fraction of the volume) has no free surface.
@@ -240,6 +240,7 @@ def _extent(frame: AxisMap, b, axis: int) -> tuple[float, float]:
     return _ship_extent(frame, [b], axis)
 
 
+@with_openings
 def calibration(cad: Cad, hull: Hull, tank: Tank, soundings: Sequence[float] | None = None, n: int = 10) -> list[TankState]:
     """A tank calibration table (WT-05): at each sounding (m above the tank's lowest point;
     default n equal steps from empty to full)."""
@@ -252,6 +253,7 @@ def calibration(cad: Cad, hull: Hull, tank: Tank, soundings: Sequence[float] | N
     return out
 
 
+@with_openings
 def fill(cad: Cad, hull: Hull, tank: Tank, how: float | dict) -> TankState:
     """A tank at a fill (WT-04): a percentage of its volume, or ``{"volume": m³}``."""
     with cad.scratch() as s:

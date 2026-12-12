@@ -70,7 +70,8 @@ def _open(design: str, extra: list[str] = ()) -> Cad:
 def cmd_hydro(args) -> int:
     hull = Hull(bodies=args.hull, frame=_frame(args), density=density(args.density),
                 midship_x=args.midship * 1000 if args.midship is not None else None,
-                lpp=args.lpp * 1000 if args.lpp is not None else None)
+                lpp=args.lpp * 1000 if args.lpp is not None else None,
+                openings=list(args.openings or []))
     with _open(args.design, [args.out]) as cad:
         t = time.perf_counter()
         rows = upright(cad, hull, _range(args.drafts))
@@ -125,7 +126,8 @@ def _point(text: str) -> list[float]:
 
 def _hull(args) -> Hull:
     return Hull(bodies=args.hull, frame=_frame(args), density=density(args.density),
-                lpp=args.lpp * 1000 if getattr(args, "lpp", None) is not None else None)
+                lpp=args.lpp * 1000 if getattr(args, "lpp", None) is not None else None,
+                openings=list(getattr(args, "openings", None) or []))
 
 
 def _dump(path: str | None, data) -> None:
@@ -154,7 +156,8 @@ def cmd_waterlines(args) -> int:
         lcg, _, vcg = _point(args.g)
     hull = Hull(bodies=args.hull, frame=_frame(args), density=density(args.density),
                 midship_x=args.midship * 1000 if args.midship is not None else None,
-                lpp=args.lpp * 1000 if args.lpp is not None else None)
+                lpp=args.lpp * 1000 if args.lpp is not None else None,
+                openings=list(args.openings or []))
     with _open(args.design, [args.out, args.save]) as cad:
         t = time.perf_counter()
         wr = waterline_range(cad, hull, lo, hi, step, lcg=lcg, vcg=vcg)
@@ -274,6 +277,7 @@ def main(argv: list[str] | None = None) -> int:
     q = sub.add_parser("hydro", help="upright hydrostatic table")
     q.add_argument("design")
     q.add_argument("--hull", nargs="+", required=True, help="hull body name(s)")
+    q.add_argument("--openings", nargs="+", help="bodies open to the sea, such as a moon pool (HS-06)")
     q.add_argument("--drafts", required=True, help="m: a:b:step or a,b,c")
     q.add_argument("--density", default="seawater")
     q.add_argument("--midship", type=float, help="m from AP (default: middle of the waterline)")
@@ -309,6 +313,7 @@ def main(argv: list[str] | None = None) -> int:
     def hull_args(q, lpp=True):
         q.add_argument("design")
         q.add_argument("--hull", nargs="+", required=True, help="hull body name(s)")
+        q.add_argument("--openings", nargs="+", help="bodies open to the sea, such as a moon pool (HS-06)")
         q.add_argument("--density", default="seawater")
         if lpp:
             q.add_argument("--lpp", type=float, help="m, the length to FP for the FP draft (default: the hull's length)")

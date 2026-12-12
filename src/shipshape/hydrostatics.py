@@ -11,8 +11,9 @@ Results are SI: m, m², m³, m⁴, t, t/cm, t·m/cm.
 
 from __future__ import annotations
 
+import functools
 import math
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Sequence
 
 import numpy as np
@@ -77,6 +78,33 @@ class Hull:
     density: float = SEAWATER           # t/m³
     midship_x: float | None = None      # mm from AP; default: the middle of the waterline
     lpp: float | None = None            # mm; the length for MCT; default: LWL
+    openings: list[str] = field(default_factory=list)   # HS-06: bodies open to the sea, such as a moon pool
+
+
+# -- openings to the sea (HS-06) ------------------------------------------------------------
+
+def cut_openings(cad: Cad, hull: Hull) -> Hull:
+    """Cut the hull's openings (bodies open to the sea, such as a moon pool or a sea chest) out of
+    its bodies, in the design. Returns the hull with no openings and with any new pieces. Use it
+    inside ``cad.scratch()``: the cut is temporary."""
+    bodies = list(hull.bodies)
+    for i, body in enumerate(hull.bodies):
+        r = cad.call("solid.combine", target=body, tools=list(hull.openings), operation="cut",
+                     keep_tools=i < len(hull.bodies) - 1)
+        bodies += [b for b in r.get("created_bodies", []) or [] if b not in bodies and b not in hull.openings]
+    return replace(hull, bodies=bodies, openings=[])
+
+
+def with_openings(func):
+    """For an analysis ``func(cad, hull, ...)``: with openings, run it on the hull with the
+    openings cut out, and then undo the cut."""
+    @functools.wraps(func)
+    def run(cad, hull, *args, **kwargs):
+        if not getattr(hull, "openings", None):
+            return func(cad, hull, *args, **kwargs)
+        with cad.scratch():
+            return func(cad, cut_openings(cad, hull), *args, **kwargs)
+    return run
 
 
 # -- geometry helpers ----------------------------------------------------------------------
@@ -221,6 +249,7 @@ def _area_moments(cad: Cad, frame: AxisMap, faces: Sequence[tuple[str, Face]], s
 
 # -- the table ------------------------------------------------------------------------------
 
+@with_openings
 def upright(cad: Cad, hull: Hull, drafts_m: Sequence[float], slab: float = 10.0) -> list[Row]:
     """The upright hydrostatic table (HS-01, HS-02, HS-03, HS-07) at each draft (m)."""
     frame = hull.frame
@@ -315,6 +344,7 @@ def _row(draft, vol, cob, awp, cf, it, il, wsa, lwl, bwl, am, rho, lpp, notes) -
 
 # -- Bonjean curves and the sectional area curve (HS-04) -----------------------------------
 
+@with_openings
 def bonjean(cad: Cad, hull: Hull, stations_mm: Sequence[float], drafts_m: Sequence[float], slab: float = 1.0) -> np.ndarray:
     """Section areas (m²) below each draft at each station: ``a[i, j]`` at station i, draft j.
 

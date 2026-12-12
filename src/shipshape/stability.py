@@ -32,7 +32,7 @@ import numpy as np
 
 from .cad import Cad, CadError
 from .frame import AxisMap
-from .hydrostatics import CUT_TOL, ON_PLANE, Hull, _box_corners, _faces_on_plane, _ship_extent, _ship_z_range, _split_at
+from .hydrostatics import CUT_TOL, ON_PLANE, Hull, _box_corners, _faces_on_plane, _ship_extent, _ship_z_range, _split_at, with_openings
 from .units import MM, MM3
 
 
@@ -288,6 +288,7 @@ def upright_draft(fl: Floater, volume: float, trim: float = 0.0, heel: float = 0
     raise CadError(f"no draft for {volume * MM3:.4f} m³ after 60 cuts")
 
 
+@with_openings
 def equilibrium(cad: Cad, hull: Hull, displacement: float, lcg: float, tcg: float, vcg: float,
                 x_ref: float | None = None, gm: bool = True) -> Floating:
     """Free-floating equilibrium (HS-05): draft, trim and heel for a displacement (t) and a
@@ -406,6 +407,7 @@ def _first_under(points: Sequence["GzPoint"], x_ref: float, p: np.ndarray) -> fl
     return None
 
 
+@with_openings
 def gz_curve(cad: Cad, hull: Hull, displacement: float, lcg: float, tcg: float, kg: float,
              heels: Sequence[float] = tuple(range(0, 85, 5)), points: dict[str, Sequence[float]] | None = None,
              x_ref: float | None = None, free_trim: bool = True) -> GzCurve:
@@ -470,6 +472,7 @@ class KnTable:
     lcg: list[float]            # m, the LCG used at each displacement (the upright LCB)
 
 
+@with_openings
 def kn_table(cad: Cad, hull: Hull, displacements: Sequence[float], heels: Sequence[float] = tuple(range(0, 85, 5)),
              x_ref: float | None = None) -> KnTable:
     """KN cross curves (ST-02). For each displacement, G is on the baseline at the upright
