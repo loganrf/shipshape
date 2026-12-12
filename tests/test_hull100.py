@@ -118,3 +118,16 @@ def test_v04_station_integration(hull_cad):
     assert s.kmt - 1.6 == pytest.approx(r.kmt - 1.6, rel=2e-2)
     assert s.lcb == pytest.approx(r.lcb, abs=0.05) and s.kb == pytest.approx(r.kb, abs=5e-3)
     assert off.hb.max() * 2 == pytest.approx(r.bwl * 1000, rel=1e-3)
+
+
+def test_waterline_range(hull_cad):
+    """HS-08 at even keel: each waterline has the upright table's volume, LWL and BWL at its draft."""
+    from shipshape.waterlines import waterline_range
+
+    wr = waterline_range(hull_cad, HULL, 80, 120, 40)
+    rows = upright(hull_cad, HULL, [r.draft_mid for r in wr.rows])
+    for w, u in zip(wr.rows, rows):
+        assert w.volume == pytest.approx(u.volume, rel=1e-7)
+        assert w.draft_ap == pytest.approx(w.draft_fp, abs=1e-9)
+        assert w.lwl == pytest.approx(u.lwl, abs=1e-3)
+        assert w.bwl == pytest.approx(u.bwl, abs=1e-3)

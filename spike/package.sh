@@ -12,7 +12,10 @@ import sys, zipfile
 from pathlib import Path
 here = Path(sys.argv[1])
 with zipfile.ZipFile(here / "dist" / "shipshape-spike.zip", "w", zipfile.ZIP_DEFLATED) as z:
-    for name in ("plugin.json", "shipshape-spike.wasm"):
-        z.write(here / "shipshape-spike" / name, f"shipshape-spike/{name}")
+    pkg = here / "shipshape-spike"
+    names = ["plugin.json", "shipshape-spike.wasm"]
+    names += sorted(str(p.relative_to(pkg)) for p in (pkg / "icons").glob("*.svg"))
+    for name in names:
+        z.write(pkg / name, f"shipshape-spike/{name}")
 PY
 echo "packaged spike/dist/shipshape-spike.zip"

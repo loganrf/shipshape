@@ -128,15 +128,11 @@ class Floater:
         z = lambda x: im.T - u[0] / u[2] * (x - self.x_ref)  # noqa: E731
         return z(0.0), z(L)
 
-    def waterplane_it(self, im: Immersion, slab: float = 10.0) -> float:
-        """The second moment (mm⁴) of the waterplane of ``im`` about its own longitudinal axis
-        through its centroid (for GM at a trimmed attitude). Cuts again at ``im``."""
-        from .hydrostatics import _area_moments
-
-        self.immerse(im.level, im.trim, im.heel)
-        frame = self.frame
-        n_model = frame.dir_to_model(im.u)
-        o_model = frame.to_model(im.origin)
+    def waterplane_faces(self, im: Immersion) -> list:
+        """(body, face) for each face of the submerged pieces on the waterplane of ``im``, after
+        :meth:`immerse` at ``im``."""
+        n_model = self.frame.dir_to_model(im.u)
+        o_model = self.frame.to_model(im.origin)
         faces = []
         for name in self.cad.body_names():
             b = self.cad.measure([name])[name]
@@ -147,6 +143,16 @@ class Floater:
                     continue
                 if abs(float((f.centroid - o_model) @ n_model)) <= ON_PLANE:
                     faces.append((name, f))
+        return faces
+
+    def waterplane_it(self, im: Immersion, slab: float = 10.0) -> float:
+        """The second moment (mm⁴) of the waterplane of ``im`` about its own longitudinal axis
+        through its centroid (for GM at a trimmed attitude). Cuts again at ``im``."""
+        from .hydrostatics import _area_moments
+
+        self.immerse(im.level, im.trim, im.heel)
+        frame = self.frame
+        faces = self.waterplane_faces(im)
         if not faces:
             raise CadError("no waterplane face")
         moments, centroids, _ = _area_moments(self.cad, frame, faces, self.s, slab)
