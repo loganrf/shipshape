@@ -32,7 +32,7 @@ import numpy as np
 
 from .cad import Cad, CadError
 from .frame import AxisMap
-from .hydrostatics import CUT_TOL, ON_PLANE, Hull, _box_corners, _faces_on_plane, _ship_extent, _ship_z_range, _split_at
+from .hydrostatics import CUT_TOL, ON_PLANE, Hull, _box_corners, _faces_on_plane, _ship_extent, _ship_z_range, _split_at, with_openings
 from .units import MM, MM3
 
 
@@ -288,6 +288,7 @@ def upright_draft(fl: Floater, volume: float, trim: float = 0.0, heel: float = 0
     raise CadError(f"no draft for {volume * MM3:.4f} m³ after 60 cuts")
 
 
+@with_openings
 def equilibrium(cad: Cad, hull: Hull, displacement: float, lcg: float, tcg: float, vcg: float,
                 x_ref: float | None = None, gm: bool = True) -> Floating:
     """Free-floating equilibrium (HS-05): draft, trim and heel for a displacement (t) and a
@@ -380,9 +381,10 @@ def _first_under(points: Sequence["GzPoint"], x_ref: float, p: np.ndarray) -> fl
 
     ref = np.array([x_ref, 0.0, 0.0])
     if len(points) >= 2:
-        heels = [q.heel for q in points]
-        level_s = Spline(heels, [q.level / MM for q in points])
-        trim_s = Spline(heels, [q.trim_angle for q in points])
+        ordered = sorted(points, key=lambda q: q.heel)   # a curve to port has falling heels
+        heels = [q.heel for q in ordered]
+        level_s = Spline(heels, [q.level / MM for q in ordered])
+        trim_s = Spline(heels, [q.trim_angle for q in ordered])
 
     def height(k: int, phi: float) -> float:
         return float((p - ref) @ up_vector(trim_s(phi), phi)) - level_s(phi)
@@ -405,6 +407,7 @@ def _first_under(points: Sequence["GzPoint"], x_ref: float, p: np.ndarray) -> fl
     return None
 
 
+@with_openings
 def gz_curve(cad: Cad, hull: Hull, displacement: float, lcg: float, tcg: float, kg: float,
              heels: Sequence[float] = tuple(range(0, 85, 5)), points: dict[str, Sequence[float]] | None = None,
              x_ref: float | None = None, free_trim: bool = True) -> GzCurve:
@@ -469,6 +472,7 @@ class KnTable:
     lcg: list[float]            # m, the LCG used at each displacement (the upright LCB)
 
 
+@with_openings
 def kn_table(cad: Cad, hull: Hull, displacements: Sequence[float], heels: Sequence[float] = tuple(range(0, 85, 5)),
              x_ref: float | None = None) -> KnTable:
     """KN cross curves (ST-02). For each displacement, G is on the baseline at the upright
@@ -542,14 +546,121 @@ def condition_stability(cad: Cad, hull: Hull, loading, condition: str, criteria=
     KG is corrected for free surface: KG_fluid = KG + ΣFSM / Δ, so GZ = GZ_solid − (ΣFSM / Δ) sin φ.
     The downflooding angle φf is the smallest immersion angle of the loading's ``downflooding``
     points (ST-03).
+
+    When the criteria set has the weather criterion (Part A, 2.3), the loading's ``weather`` entry
+    gives its inputs (all optional)::
+
+        "weather": {"windage": [{"name": "Wheelhouse", "area": 14.0, "z": 5.2}],
+                    "hull_windage": true, "bilge_keel_area": 0.0, "sharp_bilge": false,
+                    "roll_period": null, "deck_edge": true}
+
+    ``windage`` items are lateral areas (m²) above the waterline with their centre height (m above
+    the baseline): deckhouses, masts, deck cargo. With ``hull_windage`` (default true) the hull's
+    own profile above and below the waterline comes from the design (:func:`weather.windage`);
+    without it, Z is measured to half the mean draught. With ``deck_edge`` (default true) the deck
+    edge immersion angle comes from :func:`deck_edge`. The wind can heel the ship to either side:
+    with TCG = 0 the two sides are the same; with TCG ≠ 0 the curve is also found to port and the
+    worse side counts.
     """
-    from .criteria import assess
+    from .criteria import assess, needs_weather
 
     res = loading.evaluate(cad, hull, condition)
     fl = equilibrium(cad, hull, res.displacement, res.lcg, res.tcg, res.kg_fluid, x_ref=x_ref)
     points = dict(loading.downflooding)
+    flood = list(loading.downflooding)
+    weather_on = needs_weather(criteria)
+    wcfg = dict(loading.weather) if weather_on else {}
+    deck: dict[str, list[float]] = {}
+    if weather_on and wcfg.get("deck_edge", True):
+        deck = deck_edge(cad, hull)
+        points.update(deck)
+    symmetric = abs(res.tcg) < 1e-9
+    if weather_on and symmetric:
+        # A heel to port by φ is the mirror of a heel to starboard by φ: mirror the points.
+        points.update({f"{k}~": [v[0], -v[1], v[2]] for k, v in list(points.items())})
     curve = gz_curve(cad, hull, res.displacement, res.lcg, res.tcg, res.kg_fluid, heels, points=points, x_ref=x_ref)
-    phi_f = curve.first_immersion(list(loading.downflooding)) if loading.downflooding else None
+    phi_f = curve.first_immersion(flood) if flood else None
+    weather = None
+    if weather_on:
+        weather = _weather_both_sides(cad, hull, loading, res, fl, curve, heels, points, flood, deck, symmetric, wcfg, x_ref)
     a = assess(curve.heel, curve.gz, fl.gmt if fl.gmt is not None else float("nan"), criteria, phi_f,
-               condition=res.name, displacement=res.displacement, kg_fluid=res.kg_fluid)
+               condition=res.name, displacement=res.displacement, kg_fluid=res.kg_fluid, weather=weather)
     return ConditionStability(res, fl, curve, a)
+
+
+def _weather_both_sides(cad, hull, loading, res, fl, curve, heels, points, flood, deck, symmetric, wcfg, x_ref):
+    """Part A, 2.3 with the wind to starboard and to port (weather.WeatherResult for each)."""
+    from .criteria import Spline
+    from .hydrostatics import upright
+    from .weather import WeatherInputs, combine, weather, windage
+
+    lpp = (hull.lpp if hull.lpp is not None else None)
+    whole = cad.measure(hull.bodies)
+    x0, x1 = _ship_extent(hull.frame, list(whole.values()), 0)
+    y0, y1 = _ship_extent(hull.frame, list(whole.values()), 1)
+    L = (lpp if lpp is not None else x1) * MM
+    d = (fl.draft_ap + fl.draft_fp) / 2
+    ap, fp = fl.draft_ap, fl.draft_fp
+
+    def wl(x: float) -> float:
+        return ap + (fp - ap) * x / L
+
+    parts = [(float(w["area"]), float(w["z"])) for w in wcfg.get("windage", [])]
+    under_z = d / 2
+    if wcfg.get("hull_windage", True):
+        prof = windage(cad, hull, wl)
+        parts.append((prof.area_above, prof.z_above))
+        under_z = prof.z_below
+    A, zA = combine(parts)
+    if not A > 0:
+        raise ValueError("the weather criterion needs a windage area: give 'windage' items or use the hull's")
+    (row,) = upright(cad, hull, [d])
+    if symmetric:
+        port_curve = None
+        heels_all = sorted(set([-h for h in curve.heel] + list(curve.heel)))
+        gz_of = {float(p.heel): p.gz for p in curve.points}
+        gz_all = [gz_of[h] if h >= 0 else -gz_of[-h] for h in heels_all]
+    else:
+        port_heels = [-h for h in heels]
+        port_pts = {k: v for k, v in points.items() if not k.endswith("~")}
+        port_curve = gz_curve(cad, hull, res.displacement, res.lcg, res.tcg, res.kg_fluid, port_heels,
+                              points=port_pts, x_ref=x_ref)
+        merged = {float(p.heel): p.gz for p in port_curve.points}
+        merged.update({float(p.heel): p.gz for p in curve.points})
+        heels_all = sorted(merged)
+        gz_all = [merged[h] for h in heels_all]
+    sp = Spline(heels_all, gz_all)
+    lo, hi = heels_all[0], heels_all[-1]
+    out = []
+    for side, sgn in (("starboard", 1.0), ("port", -1.0)):
+        if side == "starboard":
+            f_names, d_names, src = flood, [k for k in deck if k.startswith("deck_s")], curve
+        elif symmetric:
+            f_names = [f"{k}~" for k in flood]
+            d_names = [f"{k}~" for k in deck if k.startswith("deck_p")]
+            src = curve
+        else:
+            f_names, d_names, src = flood, [k for k in deck if k.startswith("deck_p")], port_curve
+        phi_f = src.first_immersion(f_names) if f_names else None
+        deck_angle = src.first_immersion(d_names) if d_names else None
+        if phi_f is not None:
+            phi_f = abs(phi_f)
+        if deck_angle is not None:
+            deck_angle = abs(deck_angle)
+        w = WeatherInputs(displacement=res.displacement, windage_area=A, windage_z=zA, underwater_z=under_z,
+                          breadth=(y1 - y0) * MM, draft=d, lwl=row.lwl, cb=row.cb, kg=res.kg_fluid,
+                          gm=fl.gmt if fl.gmt is not None else float("nan"),
+                          bilge_keel_area=float(wcfg.get("bilge_keel_area", 0.0)),
+                          sharp_bilge=bool(wcfg.get("sharp_bilge", False)), roll_period=wcfg.get("roll_period"),
+                          deck_edge_angle=deck_angle)
+        g = (lambda p, s=sgn: s * sp(s * p))
+        if sgn > 0:
+            area = sp.integral
+            rng = (lo, hi)
+        else:
+            area = (lambda a, b: -sp.integral(-b, -a))
+            rng = (-hi, -lo)
+        out.append(weather(g, area, rng, w, phi_f, side))
+        if symmetric:
+            out[-1].warnings = list(out[-1].warnings)
+    return out

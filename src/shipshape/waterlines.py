@@ -25,7 +25,7 @@ from dataclasses import asdict, dataclass, field
 import numpy as np
 
 from .cad import Cad, CadError
-from .hydrostatics import Hull, _box_corners
+from .hydrostatics import Hull, _box_corners, with_openings
 from .stability import (LEVER_TOL, STEP_ANGLE, STEP_T, VOL_TOL, Floater, Immersion, _newton, _target_volume,
                         earth_axes, upright_draft)
 from .units import MM
@@ -114,6 +114,7 @@ def _waterplane_extent(fl: Floater, im: Immersion) -> tuple[float, float, float,
     return lo[0] - min(0.0, shift), hi[0] - max(0.0, shift), hi[1] - lo[1], float(im.u[0])
 
 
+@with_openings
 def waterline_range(cad: Cad, hull: Hull, d_min: float, d_max: float, step: float,
                     lcg: float | None = None, vcg: float | None = None) -> WaterlineRange:
     """The waterline for each displacement (t) from ``d_min`` to ``d_max`` in steps of ``step``.

@@ -18,6 +18,12 @@ Kinds:
 - ``angle_of_max_gz``: the heel (degrees) of the largest GZ.
 - ``gm0``: the initial GM (m), corrected for free surface.
 - ``gz_at``: GZ (m) at ``at`` degrees.
+- ``weather_heel``: the steady wind heel θ0 of Part A, 2.3 (degrees). Its limit is ``max``: 16°,
+  or 80 % of the deck edge immersion angle when that is less.
+- ``weather_area``: area b of Part A, 2.3 (m·rad). Its limit is area a.
+
+The two weather kinds need the results of :func:`shipshape.weather.weather`, one for each side
+the wind can heel the ship to; the worse side counts.
 
 Between the computed heels, GZ is a natural cubic spline. A file can hold a user set (ST-05).
 """
@@ -26,7 +32,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Sequence
 
@@ -50,7 +56,22 @@ IS_CODE_2_2 = {
     ],
 }
 
-SETS = {"is2008-2.2": IS_CODE_2_2}
+#: Part A, 2.2 and 2.3 together: the general criteria of Part A, chapter 2.
+IS_CODE_GENERAL = {
+    "name": "IMO 2008 IS Code, Part A, chapter 2 (general criteria: 2.2 and 2.3)",
+    "note": "2.3 uses the tables of 2.3.4. Check its windage inputs: the hull's profile comes from the design; "
+            "add deckhouses, masts and deck cargo as windage items.",
+    "criteria": IS_CODE_2_2["criteria"] + [
+        {"id": "2.3.1.1", "text": "Steady wind heel θ0", "kind": "weather_heel", "max": 16, "unit": "°"},
+        {"id": "2.3.1.2", "text": "Area b ≥ area a", "kind": "weather_area", "unit": "m·rad"},
+    ],
+}
+
+SETS = {"is2008-2.2": IS_CODE_2_2, "is2008-general": IS_CODE_GENERAL}
+
+
+def needs_weather(spec: str | Path | dict) -> bool:
+    return any(c["kind"].startswith("weather_") for c in load_set(spec)["criteria"])
 
 
 class Spline:
@@ -132,6 +153,7 @@ class Assessment:
     gm0: float
     flooding_angle: float | None
     checks: list[Check]
+    weather: list = field(default_factory=list)   # weather.WeatherResult, one for each side
 
     @property
     def passed(self) -> bool:
@@ -141,6 +163,28 @@ class Assessment:
         d = asdict(self)
         d["passed"] = self.passed
         return d
+
+
+def _weather_check(c: dict, results: Sequence | None) -> Check:
+    """A weather criterion: the worse of the sides in ``results`` (weather.WeatherResult)."""
+    if not results:
+        raise ValueError(f"criterion {c['id']} needs the weather criterion inputs (a 'weather' entry in the loading file)")
+    if c["kind"] == "weather_heel":
+        worst = max(results, key=lambda w: w.theta0 - min(w.theta0_limit, float(c.get("max", 16))))
+        limit = min(worst.theta0_limit, float(c.get("max", 16)))
+        value, margin = worst.theta0, limit - worst.theta0
+        detail = f"wind to {worst.direction}; lw1 = {worst.lw1:.4f} m"
+    elif c["kind"] == "weather_area":
+        worst = min(results, key=lambda w: w.area_b - w.area_a)
+        value, limit, margin = worst.area_b, worst.area_a, worst.area_b - worst.area_a
+        detail = (f"wind to {worst.direction}; θ1 = {worst.theta1:.1f}°, θ2 = {worst.theta2:.1f}°, "
+                  f"lw2 = {worst.lw2:.4f} m")
+    else:
+        raise ValueError(f"unknown criterion kind {c['kind']!r}")
+    if worst.warnings:
+        detail += "; " + "; ".join(worst.warnings)
+    return Check(id=c["id"], text=c.get("text", c["id"]), value=float(value), limit=float(limit),
+                 unit=c.get("unit", ""), margin=float(margin), passed=bool(margin >= 0), detail=detail)
 
 
 def load_set(spec: str | Path | dict) -> dict:
@@ -154,7 +198,7 @@ def load_set(spec: str | Path | dict) -> dict:
 
 def assess(heels: Sequence[float], gz: Sequence[float], gm0: float, criteria: str | Path | dict = "is2008-2.2",
            flooding_angle: float | None = None, condition: str = "", displacement: float = float("nan"),
-           kg_fluid: float = float("nan")) -> Assessment:
+           kg_fluid: float = float("nan"), weather: Sequence | None = None) -> Assessment:
     """Check a GZ curve (degrees, m) against a criteria set (ST-04, ST-05)."""
     cs = load_set(criteria)
     sp = Spline(heels, gz)
@@ -162,7 +206,11 @@ def assess(heels: Sequence[float], gz: Sequence[float], gm0: float, criteria: st
     rad = math.pi / 180
     out = []
     for c in cs["criteria"]:
-        kind, limit = c["kind"], float(c["min"])
+        kind = c["kind"]
+        if kind.startswith("weather_"):
+            out.append(_weather_check(c, weather))
+            continue
+        limit = float(c["min"])
         detail = ""
         stop = min(end, flooding_angle) if (c.get("to_flooding") and flooding_angle is not None) else end
         if kind == "area":
@@ -189,4 +237,5 @@ def assess(heels: Sequence[float], gz: Sequence[float], gm0: float, criteria: st
         out.append(Check(id=c["id"], text=c.get("text", c["id"]), value=float(value), limit=limit,
                          unit=c.get("unit", ""), margin=float(value - limit), passed=passed, detail=detail))
     return Assessment(set_name=cs["name"], note=cs.get("note", ""), condition=condition, displacement=displacement,
-                      kg_fluid=kg_fluid, gm0=gm0, flooding_angle=flooding_angle, checks=out)
+                      kg_fluid=kg_fluid, gm0=gm0, flooding_angle=flooding_angle, checks=out,
+                      weather=list(weather) if weather and needs_weather(cs) else [])

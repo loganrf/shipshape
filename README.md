@@ -25,6 +25,8 @@ Q-01 to Q-08. The 100 ft hull ([docs/hull-100ft.md](docs/hull-100ft.md)) answers
 | HS-05 | `stability.equilibrium`: free-floating draft, trim and heel | Done |
 | ST-01 to ST-03 | `stability.gz_curve`, `kn_table`, `deck_edge`: GZ with free trim, KN, immersion angles | Done |
 | ST-04 to ST-06 | `criteria.assess`: IS Code Part A, 2.2, or a set from a JSON file | Done |
+| HS-06 | `Hull.openings`, `--openings`: bodies open to the sea (a moon pool) are cut out for the analysis; appendages are more `--hull` bodies | Done |
+| ST-04 (2.3) | `weather`: IS Code Part A, 2.3, the weather criterion; set `is2008-general` (2.2 and 2.3) | Done |
 | WT-01 to WT-06 | `loading`: items, tanks, calibration tables, loading conditions | Done |
 | EX-04 | `offsets.offsets`: table of offsets; `station_hydrostatics`: Simpson integration | Done |
 | V-03, V-04 | `shipshape gate2`: box barge at trim and heel; the 100 ft hull by offsets and a mesh | Pass |
@@ -292,6 +294,15 @@ Set up the parameters, planes and construction boxes from a JSON file of princip
 shipshape setup new.sc --dims dims.json --n 10 --half-ends --waterlines 0.5,1,1.5,2 --buttocks 0.5,1,2 --save hull.sc
 ```
 
+An appendage, such as a skeg or a rudder, is one more hull body: give it in `--hull`. An opening to
+the sea, such as a moon pool or a sea chest, is a body that fills the opening. Give it in
+`--openings` (HS-06). Each analysis cuts it out of the hull and then undoes the cut, so the design
+does not change:
+
+```bash
+shipshape hydro design.sc --hull Hull Skeg --openings MoonPool --drafts 0.5:1.5:0.25 --out hydro.csv
+```
+
 Find the floating position for a displacement (t) and a centre of gravity LCG,TCG,KG (m, ship
 frame), and make a GZ curve with free trim. `--point` gives the heel at which a point goes under:
 
@@ -337,6 +348,24 @@ of `shipshape.loading` for its format. The exit code is 1 when a criterion fails
 ```bash
 shipshape condition design.sc --hull Hull --loading loading.json --condition "Full load departure" --out result.json
 ```
+
+To also check Part A, 2.3 (the weather criterion), use `--criteria is2008-general`. This set has
+the checks of 2.2 and 2.3, the general criteria of Part A, chapter 2. Give the windage of the
+deckhouses, masts and deck cargo in the loading file. The hull's own profile area comes from the
+design:
+
+```json
+"weather": {"windage": [{"name": "Wheelhouse", "area": 18.0, "z": 4.6}], "bilge_keel_area": 1.2}
+```
+
+```bash
+shipshape condition design.sc --hull Hull --loading loading.json --condition "Full load departure" --criteria is2008-general
+```
+
+The result gives lw1, lw2, θ0, θ1, θ2 and areas a and b for wind to each side. The worse side
+counts. It gives a warning when B/d, KG/d or the roll period is outside the range of the tables
+(2.3.5). The 100 ft hull has B/d = 5.6, so its roll angle θ1 must come from another method that
+the Administration accepts. See `shipshape.weather` for the method.
 
 Run Gate 1 and write the report:
 

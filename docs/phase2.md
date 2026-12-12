@@ -78,21 +78,27 @@ and `gate2`. See the README.
 - V-04 asks for "one independent hydrostatics tool". No other hydrostatics program was
   available. The independent check is a clipped triangle mesh (`shipshape.meshcheck`), which does
   not use `solid.split_body`.
-- ST-04: the set is named "IMO 2008 IS Code, Part A, 2.2". The weather criterion (Part A, 2.3) is
-  not in it yet, as Q-08 found. Each report says so.
+- ST-04: the set `is2008-2.2` is named "IMO 2008 IS Code, Part A, 2.2". The set `is2008-general`
+  adds Part A, 2.3 (the weather criterion, 12 Dec 2026), so it is the general criteria of Part A,
+  chapter 2. The 2.3 tables were typed from the known values of the 2008 IS Code: check them
+  against the copy of MSC.267(85) that Q-08 used.
 - KN (ST-02) uses free trim, with G at the upright, even-keel LCB for each displacement.
 - Tanks are moulded: plate thickness and structure inside the tank are not taken off. The fill
   plane is level with the ship upright; the contents do not move with heel. The FSM correction
   stands in for that.
-- HS-06 (appendages and openings) is not done. A hull can have more than one body, so a skeg or a
-  rudder body adds its volume now. Openings to the sea are not done.
+- HS-06 (12 Dec 2026): appendages are more hull bodies (a skeg or a rudder body adds its volume).
+  An opening to the sea, such as a moon pool or a sea chest, is a body in `Hull.openings`. Each
+  analysis cuts the openings out of the hull bodies first (`solid.combine`, cut) and undoes the
+  cut at the end. This is the lost-buoyancy method: the water in the opening is part of the sea.
+  The windage profile, the offsets and the deck edge use the hull without the cut, because an
+  opening inside the hull does not change its outside shape.
 
 ## Next steps
 
 1. Done (12 Dec 2026): HS-08, a displacement range and the range of waterlines that it gives
    (`shipshape.waterlines`, `shipshape waterlines`).
-2. Part A, 2.3 (the weather criterion), so that the set can be "the general criteria".
-3. HS-06: openings to the sea, such as a moon pool.
+2. Done (12 Dec 2026): Part A, 2.3, the weather criterion (`shipshape.weather`, set `is2008-general`).
+3. Done (12 Dec 2026): HS-06, openings to the sea (`Hull.openings`, `--openings`).
 4. A real lightship weight estimate and tank arrangement for the 100 ft hull.
 5. Phase 3 (after Gate 2, now passed): port the solvers to the Rust plugin. Analysis entries
    must be long jobs (Q-03): a GZ curve of 17 angles uses about 100 cuts and 300 host calls.
