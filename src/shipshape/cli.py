@@ -6,6 +6,14 @@
     shipshape setup design.sc --dims dims.json [--n 10 --half-ends --waterlines 0.5,1,2 --buttocks 1,2]
                               --save out.sc
     shipshape gate1 [--out report.md]
+    shipshape equilibrium design.sc --hull Hull --displacement 113.4 --g 13.9,0,1.6 [--out floating.json]
+    shipshape gz design.sc --hull Hull --displacement 113.4 --g 13.9,0,1.6 [--heels 0:80:5] [--out gz.csv]
+    shipshape kn design.sc --hull Hull --displacements 60:160:20 [--heels 0:80:5] [--out kn.csv]
+    shipshape tanks design.sc --hull Hull --loading loading.json [--tank "FO 1P"] [--steps 10] [--out tanks.csv]
+    shipshape condition design.sc --hull Hull --loading loading.json --condition "Full load departure"
+                              [--criteria is2008-2.2|criteria.json] [--heels 0:80:5] [--out result.json]
+    shipshape offsets design.sc --hull Hull --stations 20 --dz 0.05 --top 2.0 [--out offsets.csv]
+    shipshape gate2 [--hull100 tests/data/hull-100ft.sc] [--out report.md]
 
 Distances on the command line are in m, as in the reports; the design itself is in mm.
 """
@@ -108,6 +116,123 @@ def cmd_gate1(args) -> int:
     return 0 if ok else 1
 
 
+def _point(text: str) -> list[float]:
+    v = [float(x) for x in text.split(",")]
+    if len(v) != 3:
+        raise SystemExit(f"give a point as x,y,z (m), not {text!r}")
+    return v
+
+
+def _hull(args) -> Hull:
+    return Hull(bodies=args.hull, frame=_frame(args), density=density(args.density),
+                lpp=args.lpp * 1000 if getattr(args, "lpp", None) is not None else None)
+
+
+def _dump(path: str | None, data) -> None:
+    text = json.dumps(data, indent=1, default=float)
+    if path:
+        Path(path).write_text(text)
+    else:
+        print(text)
+
+
+def cmd_equilibrium(args) -> int:
+    from .stability import equilibrium
+
+    with _open(args.design, [args.out]) as cad:
+        f = equilibrium(cad, _hull(args), args.displacement, *_point(args.g))
+    _dump(args.out, f.as_dict())
+    return 0
+
+
+def cmd_gz(args) -> int:
+    from .stability import gz_curve
+
+    points = {}
+    for item in args.point or []:
+        name, _, xyz = item.partition("=")
+        points[name] = _point(xyz)
+    with _open(args.design, [args.out]) as cad:
+        c = gz_curve(cad, _hull(args), args.displacement, *_point(args.g), _range(args.heels), points=points)
+    names = list(points)
+    _write_table(args.out, ["heel", "gz", "draft", "trim", "lcb", "tcb", "vcb"] + [f"h_{n}" for n in names],
+                 [[p.heel, p.gz, p.draft, p.trim, p.lcb, p.tcb, p.vcb] + [p.heights[n] for n in names] for p in c.points])
+    for n, a in c.flooding.items():
+        print(f"{n}: under at {a:.2f}°" if a is not None else f"{n}: not under", file=sys.stderr)
+    print(f"{len(c.points)} heels in {c.seconds:.1f} s ({c.evaluations} cuts)", file=sys.stderr)
+    return 0
+
+
+def cmd_kn(args) -> int:
+    from .stability import kn_table
+
+    with _open(args.design, [args.out]) as cad:
+        t = kn_table(cad, _hull(args), _range(args.displacements), _range(args.heels))
+    _write_table(args.out, ["displacement", "lcg"] + [f"KN{h:g}" for h in t.heels],
+                 [[d, t.lcg[i]] + list(map(float, t.kn[i])) for i, d in enumerate(t.displacements)])
+    return 0
+
+
+def cmd_tanks(args) -> int:
+    from .loading import Loading, calibration
+
+    ld = Loading.load(args.loading)
+    tanks = [t for t in ld.tanks if args.tank is None or t.name == args.tank]
+    if not tanks:
+        raise SystemExit(f"no tank {args.tank!r}")
+    out = []
+    with _open(args.design, [args.out]) as cad:
+        for t in tanks:
+            out += calibration(cad, _hull(args), t, n=args.steps)
+    cols = ["name", "sounding", "ullage", "volume", "percent", "mass", "lcg", "tcg", "vcg", "fsm"]
+    _write_table(args.out, cols, [[getattr(r, c) for c in cols] for r in out])
+    return 0
+
+
+def cmd_condition(args) -> int:
+    from .loading import Loading
+    from .stability import condition_stability
+
+    ld = Loading.load(args.loading)
+    with _open(args.design, [args.out]) as cad:
+        cs = condition_stability(cad, _hull(args), ld, args.condition, args.criteria, _range(args.heels))
+    a = cs.assessment
+    data = {"condition": cs.condition.as_dict(), "floating": cs.floating.as_dict(),
+            "gz": [{"heel": p.heel, "gz": p.gz, "draft": p.draft, "trim": p.trim} for p in cs.curve.points],
+            "flooding": cs.curve.flooding, "criteria": a.as_dict(),
+            "limit": "Results support design work. They are not from approved software (spec R-09)."}
+    _dump(args.out, data)
+    print(f"{a.set_name}: {'PASS' if a.passed else 'FAIL'}", file=sys.stderr)
+    for c in a.checks:
+        print(f"  {c.id:8} {c.text:28} {c.value:9.4f} {c.unit:6} min {c.limit:g}  margin {c.margin:+.4f}  "
+              f"{'pass' if c.passed else 'FAIL'} {c.detail}", file=sys.stderr)
+    if a.note:
+        print(f"  Note: {a.note}", file=sys.stderr)
+    return 0 if a.passed else 1
+
+
+def cmd_offsets(args) -> int:
+    from .offsets import offsets, station_grid
+
+    hull = _hull(args)
+    with _open(args.design, [args.out]) as cad:
+        xs, zs = station_grid(cad, hull, args.stations, args.dz * 1000, args.top * 1000)
+        off = offsets(cad, hull, xs, zs)
+    _write_table(args.out, ["x_m"] + [f"WL{z / 1000:g}" for z in off.z], off.rows())
+    return 0
+
+
+def cmd_gate2(args) -> int:
+    from .validation import gate2_report
+
+    text, ok = gate2_report(args.hull100)
+    if args.out:
+        Path(args.out).write_text(text)
+    else:
+        print(text)
+    return 0 if ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="shipshape", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -151,6 +276,62 @@ def main(argv: list[str] | None = None) -> int:
     q = sub.add_parser("gate1", help="run V-01 and V-02 and write the report")
     q.add_argument("--out")
     q.set_defaults(fn=cmd_gate1)
+
+    def hull_args(q, lpp=True):
+        q.add_argument("design")
+        q.add_argument("--hull", nargs="+", required=True, help="hull body name(s)")
+        q.add_argument("--density", default="seawater")
+        if lpp:
+            q.add_argument("--lpp", type=float, help="m, the length to FP for the FP draft (default: the hull's length)")
+        q.add_argument("--out")
+        frame_args(q)
+
+    q = sub.add_parser("equilibrium", help="free-floating draft, trim and heel (HS-05)")
+    hull_args(q)
+    q.add_argument("--displacement", type=float, required=True, help="t")
+    q.add_argument("--g", required=True, help="centre of gravity LCG,TCG,KG (m, ship frame)")
+    q.set_defaults(fn=cmd_equilibrium)
+
+    q = sub.add_parser("gz", help="GZ curve with free trim (ST-01, ST-03)")
+    hull_args(q)
+    q.add_argument("--displacement", type=float, required=True, help="t")
+    q.add_argument("--g", required=True, help="LCG,TCG,KG (m)")
+    q.add_argument("--heels", default="0:80:5", help="degrees to starboard")
+    q.add_argument("--point", action="append", help="name=x,y,z (m): a point to find the immersion angle of")
+    q.set_defaults(fn=cmd_gz)
+
+    q = sub.add_parser("kn", help="KN cross curves (ST-02)")
+    hull_args(q)
+    q.add_argument("--displacements", required=True, help="t: a:b:step or a,b,c")
+    q.add_argument("--heels", default="0:80:5")
+    q.set_defaults(fn=cmd_kn)
+
+    q = sub.add_parser("tanks", help="tank calibration tables (WT-05)")
+    hull_args(q, lpp=False)
+    q.add_argument("--loading", required=True, help="loading JSON file (items, tanks, conditions)")
+    q.add_argument("--tank", help="one tank (default: all)")
+    q.add_argument("--steps", type=int, default=10)
+    q.set_defaults(fn=cmd_tanks)
+
+    q = sub.add_parser("condition", help="a loading condition: equilibrium, GZ and criteria (ST-04 to ST-06)")
+    hull_args(q)
+    q.add_argument("--loading", required=True)
+    q.add_argument("--condition", required=True)
+    q.add_argument("--criteria", default="is2008-2.2", help="is2008-2.2 or a criteria JSON file")
+    q.add_argument("--heels", default="0:80:5")
+    q.set_defaults(fn=cmd_condition)
+
+    q = sub.add_parser("offsets", help="table of offsets: half-breadths at stations and waterlines (EX-04)")
+    hull_args(q, lpp=False)
+    q.add_argument("--stations", type=int, default=20, help="equal spaces over the hull's length")
+    q.add_argument("--dz", type=float, default=0.1, help="m between waterlines")
+    q.add_argument("--top", type=float, required=True, help="m, the highest waterline")
+    q.set_defaults(fn=cmd_offsets)
+
+    q = sub.add_parser("gate2", help="run V-03 and V-04 and write the report")
+    q.add_argument("--hull100", default="tests/data/hull-100ft.sc")
+    q.add_argument("--out")
+    q.set_defaults(fn=cmd_gate2)
 
     args = p.parse_args(argv)
     return args.fn(args)

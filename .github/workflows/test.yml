@@ -29,10 +29,14 @@ jobs:
       - run: python -m pytest -q
       - name: Gate 1 report
         run: shipshape gate1 --out gate1-report.md
+      - name: Gate 2 report
+        run: shipshape gate2 --out gate2-report.md
       - uses: actions/upload-artifact@v4
         with:
-          name: gate1-report-py${{ matrix.python }}
-          path: gate1-report.md
+          name: gate-reports-py${{ matrix.python }}
+          path: |
+            gate1-report.md
+            gate2-report.md
 
   plugin-spike:
     name: plugin spike (Rust component, pinned SolidCraft)

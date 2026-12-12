@@ -62,7 +62,7 @@ waterline, and MCT uses LWL. Units: m, m², m³, t, t/cm and t·m/cm.
 
 ## Check against a mesh
 
-`tests/meshcheck.py` gives an independent check that does not use `solid.split_body`. It reads the
+`src/shipshape/meshcheck.py` gives an independent check that does not use `solid.split_body`. It reads the
 hull as triangles (`model.mesh`) at chord tolerances of 2 mm and 4 mm. A finer mesh is more than
 the 16 384-triangle limit. It clips the triangles at the waterplane and integrates with the
 divergence theorem. The fields are zero on the waterplane, so only the wetted triangles count. The
