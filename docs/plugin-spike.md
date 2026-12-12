@@ -49,9 +49,16 @@ entry requests 256 host calls and a 5000 ms deadline. `spike/timing.py` makes th
    install. `solidcraft-cli plugin test` runs JSON cases against the real host. CI can use both.
 6. For curves of form (Q-06) in 0.62: show the values in a panel table, write an image file to a
    granted folder, or wait for a SolidCraft release that draws the chart widget.
+7. Do not use the `model.faces` centroid: it is not exact (up to 12 mm on the 100 ft hull). Take
+   the waterplane centroid from the prism's centre of mass (`component.properties`). The spike
+   still uses the `model.faces` centroid; the Python solver is correct.
+8. When the kernel refuses a cut, also after the 0.01 mm move, cut the body in two first and cut
+   each part. Release each try's checkpoint (`forget: true`), because SolidCraft keeps only 16.
+9. On the 100 ft hull a draft takes 2.6 s in the plugin and 4 s to 5 s with the midship cut.
+   A 30-draft table takes one to two minutes, so it must be a job that reports progress.
 
 ## Not tested
 
 - The dialog, the panels and the drawing of a selection field need the app. Headless runs test
   only the manifest (`plugin check`) and the entries.
-- The 100 ft hull. The spike times only the Wigley hull.
+- The spike on the 100 ft hull is timed in [hull-100ft.md](hull-100ft.md), not by `spike/timing.py`.

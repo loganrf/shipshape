@@ -7,7 +7,7 @@ prototype (phase 1) of the SolidCraft marine architecture plugin. The specificat
 Phase 1 status: Gate 1 passes. See [docs/gate1-report.md](docs/gate1-report.md) and
 [docs/phase1.md](docs/phase1.md). The plugin spike ([docs/plugin-spike.md](docs/plugin-spike.md))
 and the IS Code check ([docs/is-code-check.md](docs/is-code-check.md)) answer the open items
-Q-01 to Q-08. Q-07 still needs the 100 ft hull.
+Q-01 to Q-08. The 100 ft hull ([docs/hull-100ft.md](docs/hull-100ft.md)) answers Q-07.
 
 ## What it does
 
@@ -17,11 +17,12 @@ Q-01 to Q-08. Q-07 still needs the 100 ft hull.
 | HF-02, HF-04 | `hullform.update`: a parameter change moves the planes and boxes with no re-run | Done |
 | HS-01 to HS-03, HS-07 | `hydrostatics.upright`: the upright hydrostatic table | Done |
 | HS-04 | `hydrostatics.bonjean`: Bonjean curves and the sectional area curve | Done |
+| Q-07 | `shipshape hydro` on the 100 ft hull, checked against a clipped mesh | Pass |
 | V-01, V-02 | `shipshape gate1`: box barge and Wigley hull against closed forms | Pass |
 
 The analysis cuts the hull at the waterplane with `solid.split_body` and measures the submerged
-piece. The waterplane second moments come from a prism that is extruded from the cut face. This
-method is exact (see [docs/phase1.md](docs/phase1.md)). A checkpoint undoes all temporary
+piece. The waterplane centroid and second moments come from a prism that is extruded from the
+cut face. This method is exact (see [docs/phase1.md](docs/phase1.md)). A checkpoint undoes all temporary
 geometry, so the analysis does not change the design.
 
 ## Install
@@ -124,3 +125,5 @@ CI runs the tests and the Gate 1 report on each push, and each week against the 
 | `src/shipshape/validation.py` | Gate 1 report |
 | `src/shipshape/cli.py` | Command line |
 | `spike/` | The plugin spike: a Rust command plugin for SolidCraft 0.62 (see [spike/README.md](spike/README.md)) |
+| `tests/data/hull-100ft.sc` | The 100 ft test hull (11-station loft, DWL 1200 mm; +Y forward) |
+| `tests/meshcheck.py` | Hydrostatics from a clipped triangle mesh, the independent check for the real hull |
