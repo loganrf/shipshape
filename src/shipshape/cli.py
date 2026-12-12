@@ -145,6 +145,30 @@ def cmd_equilibrium(args) -> int:
     return 0
 
 
+def cmd_waterlines(args) -> int:
+    from .waterlines import COLUMNS as WL_COLUMNS, draw, waterline_range
+
+    lo, hi, step = args.displacement
+    lcg = vcg = None
+    if args.g is not None:
+        lcg, _, vcg = _point(args.g)
+    hull = Hull(bodies=args.hull, frame=_frame(args), density=density(args.density),
+                midship_x=args.midship * 1000 if args.midship is not None else None,
+                lpp=args.lpp * 1000 if args.lpp is not None else None)
+    with _open(args.design, [args.out, args.save]) as cad:
+        t = time.perf_counter()
+        wr = waterline_range(cad, hull, lo, hi, step, lcg=lcg, vcg=vcg)
+        took = time.perf_counter() - t
+        if args.save:
+            names = draw(cad, hull, wr, labels=not args.no_labels)
+            cad.save(Path(args.save).resolve())
+            print(f"{len(names)} sketches in folder 'Shipshape waterlines'; saved {args.save}", file=sys.stderr)
+    _write_table(args.out, WL_COLUMNS, [[getattr(r, c) for c in WL_COLUMNS] for r in wr.rows])
+    a, b = wr.draft_range
+    print(f"{len(wr.rows)} waterlines ({wr.mode}) in {took:.1f} s; midship draft {a:.3f} m to {b:.3f} m", file=sys.stderr)
+    return 0
+
+
 def cmd_gz(args) -> int:
     from .stability import gz_curve
 
@@ -291,6 +315,15 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--displacement", type=float, required=True, help="t")
     q.add_argument("--g", required=True, help="centre of gravity LCG,TCG,KG (m, ship frame)")
     q.set_defaults(fn=cmd_equilibrium)
+
+    q = sub.add_parser("waterlines", help="the range of waterlines for a displacement range (HS-08)")
+    hull_args(q)
+    q.add_argument("--displacement", type=float, nargs=3, required=True, metavar=("MIN", "MAX", "STEP"), help="t")
+    q.add_argument("--g", help="LCG,TCG,KG (m) to trim freely (TCG is not used); default: even keel")
+    q.add_argument("--midship", type=float, help="m from AP, for the midship draft (default: half of LPP)")
+    q.add_argument("--save", help="also sketch the waterlines on the design and save it here (.sc)")
+    q.add_argument("--no-labels", action="store_true", help="no displacement labels in the sketches")
+    q.set_defaults(fn=cmd_waterlines)
 
     q = sub.add_parser("gz", help="GZ curve with free trim (ST-01, ST-03)")
     hull_args(q)

@@ -89,10 +89,33 @@ and `gate2`. See the README.
 
 ## Next steps
 
-1. HS-08 (queued 12 Dec 2026): a displacement range and the range of waterlines that it gives.
-   The volume solve (`stability.upright_draft`) does most of this.
+1. Done (12 Dec 2026): HS-08, a displacement range and the range of waterlines that it gives
+   (`shipshape.waterlines`, `shipshape waterlines`).
 2. Part A, 2.3 (the weather criterion), so that the set can be "the general criteria".
 3. HS-06: openings to the sea, such as a moon pool.
 4. A real lightship weight estimate and tank arrangement for the 100 ft hull.
 5. Phase 3 (after Gate 2, now passed): port the solvers to the Rust plugin. Analysis entries
    must be long jobs (Q-03): a GZ curve of 17 angles uses about 100 cuts and 300 host calls.
+
+## HS-08: the range of waterlines
+
+`waterlines.waterline_range` finds the waterline for each displacement from a minimum to a
+maximum in equal steps. The maximum is always in the range, also when the range is not a whole
+number of steps.
+
+- Even keel (no LCG): `stability.upright_draft` at a trim of 0.
+- Free trim (an LCG and a VCG): the HS-05 Newton solver with two unknowns, the level and the
+  trim, at a heel of 0. Each displacement starts from the trim and the Jacobian of the one before.
+  The VCG is necessary because G's height changes the lever at a trim.
+- LWL and BWL: each waterplane face is extruded 1 mm, and the prism's box is measured. LWL is in
+  the waterplane: the length along x divided by cos θ, less the 1 mm prism's lean.
+- `waterlines.draw` adds one profile sketch on the centreplane for each displacement, and one
+  body plan sketch at midship. In the body plan, each line spans the section at that draft (from
+  `offsets.offsets`), not the BWL.
+
+Checks (`tests/test_waterlines.py`, `tests/test_hull100.py`):
+
+- Box barge, even keel: drafts, LWL and BWL to 1e-6 m.
+- Box barge, free trim with LCG 10.4 m: draft, trim and LCB agree with the closed-form equilibrium
+  to 1e-6 m; LWL is L / cos θ to 1e-6 m.
+- 100 ft hull, even keel: volume, LWL and BWL agree with `hydrostatics.upright` at the same draft.

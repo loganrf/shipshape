@@ -28,7 +28,7 @@ Q-01 to Q-08. The 100 ft hull ([docs/hull-100ft.md](docs/hull-100ft.md)) answers
 | WT-01 to WT-06 | `loading`: items, tanks, calibration tables, loading conditions | Done |
 | EX-04 | `offsets.offsets`: table of offsets; `station_hydrostatics`: Simpson integration | Done |
 | V-03, V-04 | `shipshape gate2`: box barge at trim and heel; the 100 ft hull by offsets and a mesh | Pass |
-| HS-08 | A displacement range and its range of waterlines | Queued |
+| HS-08 | `waterlines.waterline_range`, `draw`: a displacement range, its range of waterlines, and sketches of them | Done |
 
 The analysis cuts the hull at the waterplane with `solid.split_body` and measures the submerged
 piece. The waterplane centroid and second moments come from a prism that is extruded from the
@@ -189,6 +189,27 @@ solidcraft --keep-plugin-approvals exec plugin.grants
 The reply must show `"id": "shipshape-spike"` with `"status": "current"`. `changed` means that the
 package changed after its approval: install it again.
 
+Each entry has its own ribbon icon. The icons are 64 x 64 SVG files in
+`spike/shipshape-spike/icons/`. The entry's `input_schema` names its icon with
+`"x-solidcraft-icon": "icons/<name>.svg"`, and `package.sh` puts the `icons` folder in the zip.
+SolidCraft reads the icon rules from these files:
+
+- The `<svg>` element has `viewBox="0 0 64 64"`.
+- Paths use only the `M`, `L`, `C` and `Z` commands (not `H` or `V`).
+- Colours are the app's icon role colours, so that the app can change them for the theme: ink
+  `#34465b` for outlines, passive faces `#e2e8ef`, `#b8c3cf`, `#8e9faf`, and active blues
+  `#b9ddf8`, `#328bd3`, `#236ead`. White `#ffffff` erases the artwork below it.
+
+| Entry | Icon |
+| --- | --- |
+| `waterplane` | A hull section with one waterline |
+| `waterplane-job` | A hull section with a waterline and a clock (a long job) |
+| `splits` | A hull section with many cut lines |
+
+`plugin check` gives a warning, not an error, for an icon that breaks a rule. The entry then
+shows the generic plugin icon. After you change an icon, package and install again with
+`replace: true`.
+
 ### 6. Run an entry
 
 In the app, use the entry's dialog (step 5a). From Python, an installed entry is an MCP tool named
@@ -281,6 +302,19 @@ shipshape equilibrium design.sc --hull Hull --displacement 113.4 --g 13.9,0,1.6
 shipshape gz design.sc --hull Hull --displacement 113.4 --g 13.9,0,1.6 --heels 0:80:5 --point vent=20,-2.5,2.8 --out gz.csv
 ```
 
+Find the range of waterlines for a displacement range (HS-08). Give the minimum, the maximum and
+the step (t). With no `--g`, the ship floats at even keel. With `--g LCG,TCG,KG`, it trims freely
+(TCG is not used). The table gives the drafts at AP, midship and FP, the trim, LWL, BWL, the ends
+of the waterline and the LCB. `--save` also sketches the range on the design and saves it: one
+profile sketch on the centreplane for each displacement (`SS_WL_<Δ>t`), and one body plan
+sketch at midship (`SS_WL_body_plan`). The sketches are in the `Shipshape waterlines` folder.
+
+```bash
+shipshape waterlines design.sc --hull Hull --displacement 60 140 20 --g 15,0,1.6 --out waterlines.csv --save waterlines.sc
+```
+
+On the 100 ft hull, 5 waterlines take about 50 s at even keel and 110 s with free trim.
+
 Make KN cross curves, a table of offsets, and tank calibration tables:
 
 ```bash
@@ -368,8 +402,9 @@ CI runs the tests and the Gate 1 and Gate 2 reports on each push, and each week 
 | `src/shipshape/loading.py` | Items, tanks, fills, calibration tables, loading conditions |
 | `src/shipshape/criteria.py` | Criteria sets and checks |
 | `src/shipshape/offsets.py` | Table of offsets and station integration |
+| `src/shipshape/waterlines.py` | A displacement range, its range of waterlines, and sketches of them (HS-08) |
 | `src/shipshape/validation.py` | Gate 1 and Gate 2 reports |
 | `src/shipshape/cli.py` | Command line |
-| `spike/` | The plugin spike: a Rust command plugin for SolidCraft 0.62 (see [spike/README.md](spike/README.md)); `spike/package.sh` makes the zip to install |
+| `spike/` | The plugin spike: a Rust command plugin for SolidCraft 0.62 (see [spike/README.md](spike/README.md)); `spike/package.sh` makes the zip to install; `spike/shipshape-spike/icons/` has the entry icons |
 | `tests/data/hull-100ft.sc` | The 100 ft test hull (11-station loft, DWL 1200 mm; +Y forward) |
 | `src/shipshape/meshcheck.py` | Hydrostatics from a clipped triangle mesh, the independent check for the real hull |
