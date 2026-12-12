@@ -2,6 +2,7 @@ name: test
 
 on:
   push:
+    branches: [main]
   pull_request:
   schedule:
     - cron: "17 5 * * 1"   # weekly: catch a new SolidCraft release early (spec R-01, V-05)
