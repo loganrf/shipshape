@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shipshape"
+version = "0.1.0"
+description = "Naval architecture for SolidCraft: hull form setup and hydrostatics (Python prototype of the SolidCraft marine plugin)"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [
+    "solidcraft>=0.62,<0.63",
+    "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "scipy>=1.10"]
+
+[project.scripts]
+shipshape = "shipshape.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "cad: needs a headless SolidCraft (downloads solidcraft-cli on first use)",
+]

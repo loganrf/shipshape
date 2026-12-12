@@ -1,0 +1,47 @@
+name: test
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1"   # weekly: catch a new SolidCraft release early (spec R-01, V-05)
+  workflow_dispatch:
+
+jobs:
+  pinned:
+    name: tests (Python ${{ matrix.python }}, pinned SolidCraft)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/solidcraft
+          key: solidcraft-cli-${{ runner.os }}-${{ hashFiles('pyproject.toml') }}
+      - run: pip install -e '.[test]'
+      - run: python -m pytest -q
+      - name: Gate 1 report
+        run: shipshape gate1 --out gate1-report.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gate1-report-py${{ matrix.python }}
+          path: gate1-report.md
+
+  latest:
+    name: tests (latest SolidCraft)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e '.[test]' && pip install --upgrade --no-deps solidcraft
+      - run: python -c "import solidcraft; print('solidcraft', solidcraft.__version__)"
+      - run: python -m pytest -q
