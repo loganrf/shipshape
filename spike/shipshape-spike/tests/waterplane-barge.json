@@ -1,0 +1,10 @@
+{
+  "entry": "waterplane",
+  "design": "barge-design.json",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "first_mm": 1000, "count": 1},
+  "expect": {
+    "reply": {"result": {"preview": false, "rows": [{"draft_mm": 1000, "volume_mm3": 1.2e11, "awp_mm2": 1.2e8,
+                                                       "bmt_mm": 3000, "bml_mm": 33333.333333}]}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 3.6e11}}
+  }
+}

@@ -34,6 +34,26 @@ jobs:
           name: gate1-report-py${{ matrix.python }}
           path: gate1-report.md
 
+  plugin-spike:
+    name: plugin spike (Rust component, pinned SolidCraft)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/solidcraft
+          key: solidcraft-cli-${{ runner.os }}-${{ hashFiles('pyproject.toml') }}
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-tools
+      - run: spike/build.sh
+      - run: pip install -e '.[test]'
+      - run: python -m pytest -q tests/test_plugin_spike.py
+
   latest:
     name: tests (latest SolidCraft)
     runs-on: ubuntu-latest

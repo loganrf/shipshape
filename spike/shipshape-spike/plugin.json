@@ -1,0 +1,42 @@
+{
+  "id": "shipshape-spike",
+  "name": "Shipshape spike",
+  "version": "0.1.0",
+  "description": "Phase 1 spike: cut a hull at waterplanes, measure, and go back to a checkpoint in one run.",
+  "min_host_version": "0.62.0",
+  "capabilities": ["commands@0.2", "host@0.1"],
+  "$defs": {
+    "hull": {"type": "array", "title": "Hull body", "description": "The closed hull body to cut", "minItems": 1, "maxItems": 1,
+             "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
+    "first": {"type": "number", "title": "First draft", "default": 500, "minimum": 0, "unit": "mm"},
+    "last": {"type": "number", "title": "Last draft", "default": 1500, "minimum": 0, "unit": "mm"},
+    "count": {"type": "integer", "title": "Drafts", "default": 3, "minimum": 1, "maximum": 100},
+    "finish": {"type": "string", "title": "At the end", "default": "restore", "oneOf": [
+      {"const": "restore", "title": "Go back to the checkpoint"},
+      {"const": "keep", "title": "Keep the temporary bodies (test only)"},
+      {"const": "fail", "title": "Stop with an error (test only)"}
+    ]}
+  },
+  "runtime": {
+    "module": "shipshape-spike.wasm",
+    "commands": ["plugin.preview", "edit.checkpoint", "edit.restore_checkpoint", "solid.split_body",
+                 "solid.extrude", "inspect.measure", "model.faces", "component.properties"],
+    "entries": [
+      {"name": "waterplane", "effect": "edit",
+       "input_schema": {"type": "object", "title": "Waterplanes", "x-solidcraft-field-order": "declared", "required": ["hull"],
+         "properties": {"hull": {"$ref": "#/$defs/hull"}, "first_mm": {"$ref": "#/$defs/first"},
+                        "last_mm": {"$ref": "#/$defs/last"}, "count": {"$ref": "#/$defs/count"},
+                        "finish": {"$ref": "#/$defs/finish"}}}},
+      {"name": "waterplane-job", "effect": "edit", "job": true,
+       "input_schema": {"type": "object", "title": "Waterplanes (long job)", "x-solidcraft-field-order": "declared", "required": ["hull"],
+         "properties": {"hull": {"$ref": "#/$defs/hull"}, "first_mm": {"$ref": "#/$defs/first"},
+                        "last_mm": {"$ref": "#/$defs/last"}, "count": {"$ref": "#/$defs/count", "default": 30},
+                        "finish": {"$ref": "#/$defs/finish"}}}},
+      {"name": "splits", "effect": "edit",
+       "input_schema": {"type": "object", "title": "Many splits", "x-solidcraft-field-order": "declared", "required": ["hull"],
+         "properties": {"hull": {"$ref": "#/$defs/hull"}, "count": {"$ref": "#/$defs/count", "default": 60},
+                        "finish": {"$ref": "#/$defs/finish"}}}}
+    ],
+    "limits": {"fuel": 1000000000, "memory_mib": 32, "deadline_ms": 5000, "host_calls": 256}
+  }
+}

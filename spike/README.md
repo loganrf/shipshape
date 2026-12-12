@@ -1,0 +1,55 @@
+# Plugin spike
+
+A Rust command plugin for SolidCraft 0.62 that answers Q-01, Q-02, Q-03 and Q-06 of the spec.
+The results are in [docs/plugin-spike.md](../docs/plugin-spike.md).
+
+| Path | Purpose |
+| --- | --- |
+| `shipshape-spike/plugin.json` | The manifest: three `edit` entries and their input schemas |
+| `shipshape-spike/tests/` | Cases for `solidcraft-cli plugin test`, on a 20 m x 6 m x 3 m barge |
+| `shipshape-spike-src/` | The Rust crate that builds the component |
+| `shipshape-spike-src/wit/deps/` | The WIT files from SolidCraft's source at tag `v0.62.0` (commit `dd93d97`, MIT or Apache-2.0), unchanged |
+| `timing.py` | The Q-03 timing table, each case in a fresh session |
+
+## Entries
+
+| Entry | What it does |
+| --- | --- |
+| `waterplane` | At each draft: cut the hull, measure the submerged piece, extrude the waterplane into a prism and read its inertia. Go back to the checkpoint at the end. Returns volume, centre of buoyancy, Awp, LCF, IT, IL, BMt and BMl in mm. |
+| `waterplane-job` | The same, as a long job (`"job": true`) |
+| `splits` | N splits, each measured and undone |
+
+`finish` controls the end of a run: `restore` (default) goes back to the checkpoint; `keep` keeps
+the temporary bodies of the last draft; `fail` returns an error. The last two are for the tests.
+Each reply has `budget`: host calls, guest time and fuel that the run used.
+
+## Build
+
+Install Rust, the WebAssembly target and `wasm-tools`:
+
+```bash
+rustup target add wasm32-unknown-unknown
+```
+
+```bash
+cargo install --locked wasm-tools
+```
+
+Build the component:
+
+```bash
+spike/build.sh
+```
+
+## Check and test
+
+```bash
+solidcraft plugin check spike/shipshape-spike
+```
+
+```bash
+solidcraft plugin test spike/shipshape-spike --require-cases
+```
+
+`python -m pytest tests/test_plugin_spike.py` runs both, and also runs the plugin on the Wigley
+hull. The tests are skipped when the component is not built.

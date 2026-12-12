@@ -3,9 +3,11 @@
 As of 12 Dec 2026. SolidCraft 0.62.0, headless `solidcraft-cli` on Linux x86_64.
 
 Gate 1 passes: V-01 (box barge) and V-02 (Wigley hull) agree with the closed forms to better
-than 1e-8 %. The pass limits are 0.1 % to 0.2 % and 1 mm. Four of the eight open items (Q-04,
-Q-05, Q-07, and Q-01 for the Python path) have answers. Q-01 for plugins, Q-02, Q-03 and Q-06
-need a plugin spike. Q-08 needs the IS Code source document.
+than 1e-8 %. The pass limits are 0.1 % to 0.2 % and 1 mm. All eight open items have
+answers. The 100 ft hull ([hull-100ft.md](hull-100ft.md)) answers Q-07 and found two faults, now
+fixed: the kernel refuses waterplane cuts at low drafts, and the LCF was up to 12 mm off. The plugin spike
+([plugin-spike.md](plugin-spike.md)) answers Q-01, Q-02, Q-03 and Q-06. The IS Code check
+([is-code-check.md](is-code-check.md)) answers Q-08 and finds two changes for ST-04.
 
 ## Done in this phase
 
@@ -35,22 +37,24 @@ need a plugin spike. Q-08 needs the IS Code source document.
 
 | Item | Answer | Status |
 | --- | --- | --- |
-| Q-01 | Python path: `edit.checkpoint` and `edit.restore_checkpoint` undo all temporary splits and prisms. A test proves that the design is unchanged. A restore uses up its checkpoint unless `keep: true`; SolidCraft keeps the last 16. The plugin path (`edit` entry) is not tested: `plugin.run` is one undo step and "errors discard all edits", but a plugin's own rollback needs a plugin. | Open for plugins |
-| Q-02 | Not tested. Needs the plugin guide and a test plugin. `plugin.edit` opens the entry's form through `ui.start`; scripts and MCP get `interactive_required`. | Open |
-| Q-03 | Not tested. Needs a plugin. Data for the estimate: on the Wigley hull one draft costs about 0.6 s of native CAD time (split about 70 ms, prism extrude about 160 ms, a second split at midship, measurements). | Open |
+| Q-01 | Yes, in Python and in a plugin. `edit.checkpoint` and `edit.restore_checkpoint` undo all temporary splits and prisms. A restore uses up its checkpoint unless `keep: true`; SolidCraft keeps the last 16. In a plugin `edit` entry, the design and its revision token do not change, and the run adds no undo step. A failed run changes nothing. See [plugin-spike.md](plugin-spike.md). | Answered |
+| Q-02 | No host-recorded plugin features in 0.62: a run makes ordinary geometry that does not run again when the design changes. `evaluate@0.2` is for importers only. The plugin keeps its own records with `storage@0.1`; `plugin.edit` (`forms@0.1`) opens the entry's form with stored values in the app, and headless calls get `interactive_required` (tested). | Answered |
+| Q-03 | Yes. 60 splits used 6 ms of the 5000 ms guest deadline in 7.7 s of wall time. The limit that applies is host calls: 256 per run by default, also the default ceiling. A full upright table uses about 10 calls per draft, so analysis entries must be long jobs (`"job": true`, at least 1,048,576 calls). | Answered |
 | Q-04 | `file.export_view_dxf` writes only the layers `VISIBLE`, `HIDDEN` and `SKETCH` (and `0`). EX-02 needs a post-processor that moves lines to STATIONS, WATERLINES and so on. The camera is a value, `{target, distance, yaw, pitch}`, so a computed camera works (tested headless). One export takes at most 6 section planes. | Answered |
 | Q-05 | The prism method is exact, not an approximation. For a prism of thickness t, the in-plane terms of the mass covariance ½ tr(I) 1 − I are ρ·t times the area second moments. The thickness has no effect. Error on the Wigley hull: 1e-8 % for BMt and BMl. | Answered |
-| Q-06 | Not tested; needs the app. Lead: SolidCraft has live-screen plugins (`screen@0.1`, `plugin.screen`, `plugin.screen_run`) that draw frames on a face of a body in the app. That can be a way to show curves of form. | Open |
-| Q-07 | In 0.62.0, a waterplane exactly through chine edges and through a transom edge gives exact results with no retry. A plane on a flat bottom is refused ("the whole body is on one side of it"); the solver refuses drafts outside the hull before it cuts. The R-03 retry (plane moved 0.01 mm) cuts a correct sliver. Not yet checked on the 100 ft lofted hull. | Answered for simple bodies |
-| Q-08 | Not checked. The network of this session blocks `imo.org`. Someone must compare ST-04 with MSC.267(85), Part A, 2.2, before phase 2 uses the criteria. | Open |
+| Q-06 | Tables yes, charts no, from the 0.62 source and guide (not seen in the app). The WIT has a `chart` widget (line, bar, scatter), but the 0.62 host draws a placeholder for it. Live screens (`screen@0.1`) draw pictures on a face of the model, not in a panel. | Answered from the source |
+| Q-07 | In 0.62.0, a waterplane exactly through chine edges and through a transom edge gives exact results with no retry. A plane on a flat bottom is refused ("the whole body is on one side of it"); the solver refuses drafts outside the hull before it cuts. The R-03 retry (plane moved 0.01 mm) cuts a correct sliver. On the 100 ft hull, the kernel refuses most cuts from 1 mm to 180 mm, also with the plane moved; a cut in two first (now a second R-03 retry) makes them work. A waterplane that touches the transom at one point works but takes 6.9 s. The hull has no chine edges. See [hull-100ft.md](hull-100ft.md). | Answered |
+| Q-08 | The six values in ST-04 agree with MSC.267(85), Part A, 2.2. Two changes: the 30° to 40° area also stops at φf when φf < 40°; and Part A, 2.3 (weather criterion) is mandatory, so a set with 2.2 only is "Part A, 2.2", not "the general criteria". See [is-code-check.md](is-code-check.md). | Answered |
 
 ## Other findings
 
 - The `solidcraft` package runs a headless SolidCraft on Linux with no app. It downloads the CLI
   (151 MB) from the GitHub release one time. CI can run all tests on real SolidCraft geometry.
-- Split and measure are much faster headless than in the 12 Dec spike in the app: about 70 ms
-  per split on the Wigley hull, against 0.40 s on the 100 ft hull. Check the real hull before you
-  plan with these numbers.
+- A split takes about 70 ms on the Wigley hull and 0.6 s to 1.5 s on the 100 ft hull. A full row of
+  the table takes 4 s to 5 s on the 100 ft hull: 30 drafts take 128 s (see [hull-100ft.md](hull-100ft.md)).
+- The centroid that `model.faces` gives is not exact (up to 12 mm on the 100 ft hull). The solver now
+  takes the waterplane centroid from the prism's centre of mass. Symmetric test bodies cannot show
+  this fault, so `tests/test_hull100.py` checks the real hull against a clipped mesh (`tests/meshcheck.py`).
 - `inspect.measure` and `component.properties` integrate on the exact surfaces. Mass properties
   use the default material (1.29 g/cm³); the solver uses only ratios, so the material has no effect.
 - A small STEP writer (`step.py`) makes exact NURBS test bodies. The Wigley hull is bi-quadratic, so a
@@ -58,10 +62,8 @@ need a plugin spike. Q-08 needs the IS Code source document.
 
 ## Next steps
 
-1. Run `shipshape hydro` on the 100 ft test hull (11-station loft). Record the time per draft
-   and check Q-07 at its chines and transom. This needs the design file, or `Cad.connect` to the app.
-2. Station integration from offsets, as the fallback and the V-04 cross-check.
-3. A plugin spike in Rust: one `edit` entry that splits, measures and rolls back, to close Q-01,
-   Q-02, Q-03 and Q-06. It needs the plugin guide and the `craft:plugin@0.2.0` WIT files.
-4. Confirm the IS Code values (Q-08) from the source document.
-5. Phase 2 (after Gate 1, now passed): weights, tanks, equilibrium (HS-05), GZ, KN and criteria.
+1. Station integration from offsets, as the last fallback and the V-04 cross-check.
+2. Change ST-04 and ST-05 in the spec for the Q-08 findings, before phase 2 uses the criteria.
+3. Phase 2 (after Gate 1, now passed): weights, tanks, equilibrium (HS-05), GZ, KN and criteria.
+   Heeled waterplanes cut the hull at new angles: run them on the 100 ft hull early, because the
+   kernel can refuse cuts there too.

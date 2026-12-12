@@ -1,0 +1,6 @@
+{
+  "entry": "waterplane",
+  "design": "barge-design.json",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "first_mm": 500, "last_mm": 2500, "count": 3, "finish": "fail"},
+  "expect": {"error": "invalid_input", "message": "on purpose"}
+}

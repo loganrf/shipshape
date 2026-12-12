@@ -23,7 +23,7 @@ from .units import MM, MM2, MM3, MM4, SEAWATER
 
 #: Distance (mm) within which a face counts as lying on the cut plane.
 ON_PLANE = 1e-3
-#: R-03: when a split fails, retry with the plane moved by this much (mm), both ways.
+#: R-03, first retry: when a split fails, retry with the plane moved by this much (mm), both ways.
 NUDGE = 0.01
 
 
@@ -98,7 +98,12 @@ def _ship_extent(frame: AxisMap, bodies: Sequence[Body], axis: int) -> tuple[flo
     return lo, hi
 
 
-def _split_at(cad: Cad, body: str, origin: np.ndarray, normal: np.ndarray, notes: list[str]) -> list[str]:
+def _box_corners(b: Body) -> np.ndarray:
+    return np.array([[x, y, z] for x in (b.bbox_min[0], b.bbox_max[0])
+                     for y in (b.bbox_min[1], b.bbox_max[1]) for z in (b.bbox_min[2], b.bbox_max[2])])
+
+
+def _split_nudged(cad: Cad, body: str, origin: np.ndarray, normal: np.ndarray, notes: list[str]) -> list[str]:
     """``Cad.split`` with the R-03 retry: the plane moved by ±NUDGE mm when a split fails."""
     try:
         return cad.split(body, origin, normal)
@@ -106,11 +111,70 @@ def _split_at(cad: Cad, body: str, origin: np.ndarray, normal: np.ndarray, notes
         for sign in (1, -1):
             try:
                 pieces = cad.split(body, origin + sign * NUDGE * normal, normal)
-                notes.append(f"split of {body} retried {sign * NUDGE:+} mm off the plane: {first}")
+                notes.append(f"split of {body} retried {sign * NUDGE:+} mm off the plane (R-03): {first}")
                 return pieces
             except CadError:
                 continue
         raise
+
+
+#: R-03, second retry: the planes that cut a body in two before the real cut, by the ship axis of
+#: their normal.
+_HALVES = (("port", "the centreplane"), ("fwd", "a transverse plane"), ("upv", "a waterplane"))
+
+
+def _split_at(cad: Cad, frame: AxisMap, body: str, origin: np.ndarray, normal: np.ndarray, notes: list[str],
+              seams: list[tuple[np.ndarray, np.ndarray]] | None = None) -> list[str]:
+    """Split a body by a plane, with two retries when the CAD kernel refuses the cut (spec R-03).
+
+    First retry: the plane moved by ±NUDGE mm. Second retry: the body cut in two by a ship plane at
+    right angles to the cut, through the middle of the body's box (the centreplane, else a
+    transverse plane, else a waterplane), and each part cut by the plane (with the first retry).
+    The two parts touch on a new face inside the body; ``seams`` gets that plane (a point and its
+    normal), so that the wetted surface can leave those faces out. A failed try is undone.
+    """
+    try:
+        return _split_nudged(cad, body, origin, normal, notes)
+    except CadError as e:
+        first = e
+    whole = cad.measure([body])[body]
+    centre = (whole.bbox_min + whole.bbox_max) / 2
+    for attr, label in _HALVES:
+        axis = getattr(frame, attr)
+        if abs(float(axis @ normal)) > 1 - 1e-9:
+            continue
+        cp = cad.call("edit.checkpoint")["checkpoint"]
+        try:
+            pieces: list[str] = []
+            for part in cad.split(body, centre, axis):
+                d = (_box_corners(cad.measure([part])[part]) - origin) @ normal
+                if d.min() >= -ON_PLANE or d.max() <= ON_PLANE:
+                    pieces.append(part)  # the part is on one side of the cut plane
+                else:
+                    pieces += _split_nudged(cad, part, origin, normal, notes)
+        except CadError:
+            cad.call("edit.restore_checkpoint", checkpoint=cp)
+            continue
+        # SolidCraft keeps 16 checkpoints: drop this one, so the caller's scratch checkpoint stays.
+        cad.call("edit.restore_checkpoint", checkpoint=cp, forget=True)
+        notes.append(f"split of {body} failed ({first}); cut in two on {label} first (R-03)")
+        if seams is not None:
+            seams.append((centre, axis))
+        return pieces
+    raise first
+
+
+def _faces_on_seams(cad: Cad, body: str, seams: Sequence[tuple[np.ndarray, np.ndarray]]) -> list[Face]:
+    """Planar faces of a body on a seam plane of an R-03 cut in two, with either normal: faces inside the hull."""
+    out = []
+    for f in cad.faces(body):
+        if f.kind != "plane" or f.normal is None:
+            continue
+        for point, axis in seams:
+            if abs(float(f.normal @ axis)) >= 1 - 1e-9 and abs(float((f.centroid - point) @ axis)) <= ON_PLANE:
+                out.append(f)
+                break
+    return out
 
 
 def _faces_on_plane(cad: Cad, frame: AxisMap, body: str, axis: int, value: float, normal: np.ndarray) -> list[Face]:
@@ -127,23 +191,28 @@ def _faces_on_plane(cad: Cad, frame: AxisMap, body: str, axis: int, value: float
     return out
 
 
-def _area_moments(cad: Cad, frame: AxisMap, faces: Sequence[tuple[str, Face]], scratch, thickness: float) -> tuple[list[np.ndarray], list[str]]:
-    """The second moments ∫ r rᵀ dA (mm⁴, ship axes) of planar faces about each face's own
-    centroid, one 3 x 3 matrix per face, and the names of the prisms made for them.
+def _area_moments(cad: Cad, frame: AxisMap, faces: Sequence[tuple[str, Face]], scratch,
+                  thickness: float) -> tuple[list[np.ndarray], list[np.ndarray], list[str]]:
+    """For planar faces: the second moments ∫ r rᵀ dA (mm⁴, ship axes) about each face's own
+    centroid (one 3 x 3 matrix per face), the centroids (mm, ship frame), and the names of the
+    prisms made for them.
 
     Each face is extruded into a prism of ``thickness`` along its normal. For the prism, the
     covariance C = ρ ∫ r rᵀ dV about its centre of mass is ½ tr(I) 1 - I, from the inertia
-    tensor I. Its in-plane block is ρ·t·∫ r rᵀ dA exactly; ρ·t = mass / face area.
+    tensor I. Its in-plane block is ρ·t·∫ r rᵀ dA exactly; ρ·t = mass / face area. The face's
+    centroid is the prism's centre of mass moved back by t/2. (The centroid that ``model.faces``
+    gives is not exact: on the 100 ft hull it is up to 12 mm off.)
     """
     names = [cad.extrude_face(body, f.point, thickness, scratch.name("slab")) for body, f in faces]
     props = cad.inertia(names)
-    out = []
+    moments, centroids = [], []
     for name, (_, f) in zip(names, faces):
-        mass, _, inertia = props[name]
+        mass, com, inertia = props[name]
         cov = 0.5 * np.trace(inertia) * np.eye(3) - inertia
         rho_t = mass / f.area
-        out.append(frame.tensor_to_ship(cov) / rho_t)
-    return out, names
+        moments.append(frame.tensor_to_ship(cov) / rho_t)
+        centroids.append(frame.to_ship(com - 0.5 * thickness * f.normal))
+    return moments, centroids, names
 
 
 # -- the table ------------------------------------------------------------------------------
@@ -165,6 +234,7 @@ def upright(cad: Cad, hull: Hull, drafts_m: Sequence[float], slab: float = 10.0)
             if not z_lo < T < z_hi:
                 raise ValueError(f"draft {draft} m is outside the hull, {z_lo * MM:.3f} m to {z_hi * MM:.3f} m above the baseline")
             notes: list[str] = []
+            seams: list[tuple[np.ndarray, np.ndarray]] = []
             origin = frame.to_model([0.0, 0.0, T])
             # 1. Cut each hull body at the waterplane; keep the pieces below it.
             pieces: list[str] = []
@@ -173,7 +243,7 @@ def upright(cad: Cad, hull: Hull, drafts_m: Sequence[float], slab: float = 10.0)
                 if hi <= T:
                     pieces.append(body)
                 elif lo < T:
-                    pieces += _split_at(cad, body, origin, up, notes)
+                    pieces += _split_at(cad, frame, body, origin, up, notes, seams)
             measured = cad.measure(pieces)
             sub = [b for b in measured.values() if _ship_z_range(frame, b)[1] <= T + ON_PLANE]
             vol = sum(b.volume for b in sub)
@@ -185,13 +255,14 @@ def upright(cad: Cad, hull: Hull, drafts_m: Sequence[float], slab: float = 10.0)
             awp = sum(f.area for _, f in wp)
             if awp <= 0:
                 raise CadError(f"no waterplane face at {draft} m")
-            cf = frame.to_ship(sum(f.area * f.centroid for _, f in wp) / awp)
             wsa = sum(b.area for b in sub) - awp
-            # 3. Second moments of the waterplane about its centroid.
-            moments, slabs = _area_moments(cad, frame, wp, s, slab)
+            if seams:  # faces of an R-03 cut in two are inside the hull, not wetted
+                wsa -= sum(f.area for b in sub for f in _faces_on_seams(cad, b.name, seams))
+            # 3. The waterplane's centroid and its second moments about it, from thin prisms.
+            moments, centroids, slabs = _area_moments(cad, frame, wp, s, slab)
+            cf = sum(f.area * c for (_, f), c in zip(wp, centroids)) / awp
             it = il = 0.0
-            for (_, f), m in zip(wp, moments):
-                c = frame.to_ship(f.centroid)
+            for (_, f), m, c in zip(wp, moments, centroids):
                 il += m[0, 0] + f.area * (c[0] - cf[0]) ** 2
                 it += m[1, 1] + f.area * (c[1] - cf[1]) ** 2
             # 4. Waterline length and breadth from the cut faces' extents.
@@ -205,9 +276,11 @@ def upright(cad: Cad, hull: Hull, drafts_m: Sequence[float], slab: float = 10.0)
             am = 0.0
             for b in sub:
                 bx0, bx1 = _ship_extent(frame, [b], 0)
-                if bx0 < xm < bx1:
-                    for piece in _split_at(cad, b.name, m_origin, fwd, notes):
+                if bx0 + ON_PLANE < xm < bx1 - ON_PLANE:
+                    for piece in _split_at(cad, frame, b.name, m_origin, fwd, notes):
                         am += sum(f.area for f in _faces_on_plane(cad, frame, piece, 0, xm, fwd))
+                elif abs(bx1 - xm) <= ON_PLANE:  # the piece ends at midship (an R-03 seam there)
+                    am += sum(f.area for f in _faces_on_plane(cad, frame, b.name, 0, xm, fwd))
             rows.append(_row(draft, vol, cob, awp, cf, it, il, wsa, lwl, bwl, am, rho, hull.lpp, notes))
     return rows
 
@@ -268,28 +341,29 @@ def bonjean(cad: Cad, hull: Hull, stations_mm: Sequence[float], drafts_m: Sequen
                     continue
                 if not x0 < x < x1:
                     continue
-                for piece in _split_at(cad, body, origin, fwd, notes):
+                for piece in _split_at(cad, frame, body, origin, fwd, notes):
                     for f in _faces_on_plane(cad, frame, piece, 0, x, fwd):
                         prisms.append(cad.extrude_face(piece, f.point, slab, s.name("sect")))
             for prism in prisms:
-                rest: str | None = prism
+                rest = [prism]  # the parts of the prism above the last draft (two after an R-03 cut in two)
                 acc = 0.0  # mm³ of prism below the last draft
                 for j, d in enumerate(drafts):
                     T = d / MM
-                    if rest is not None:
-                        rb = cad.measure([rest])[rest]
+                    above: list[str] = []
+                    for name, rb in (cad.measure(rest) if rest else {}).items():
                         lo, hi = _ship_z_range(frame, rb)
                         if T >= hi - ON_PLANE:
                             acc += rb.volume
-                            rest = None
                         elif T > lo + ON_PLANE:
-                            pieces = cad.measure(_split_at(cad, rest, frame.to_model([0.0, 0.0, T]), up, notes))
-                            below = [n for n, b in pieces.items() if _ship_z_range(frame, b)[1] <= T + ON_PLANE]
-                            above = [n for n in pieces if n not in below]
-                            if len(above) > 1:
-                                raise CadError(f"a section prism at x = {x} mm split into {len(above)} pieces above {d} m")
-                            acc += sum(pieces[n].volume for n in below)
-                            rest = above[0] if above else None
+                            pieces = cad.measure(_split_at(cad, frame, name, frame.to_model([0.0, 0.0, T]), up, notes))
+                            for n, b in pieces.items():
+                                if _ship_z_range(frame, b)[1] <= T + ON_PLANE:
+                                    acc += b.volume
+                                else:
+                                    above.append(n)
+                        else:
+                            above.append(name)
+                    rest = above
                     out[i, j] += acc / slab * MM2
     order = np.argsort(np.argsort(drafts_m))
     return out[:, order]
