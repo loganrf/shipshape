@@ -1145,6 +1145,67 @@
       "type": "boolean",
       "title": "Drawing: resistance and power charts",
       "default": false
+    },
+    "units_length": {
+      "type": "string",
+      "title": "Lengths, heights and centres",
+      "default": "m",
+      "oneOf": [
+        {
+          "const": "m",
+          "title": "m"
+        },
+        {
+          "const": "ft",
+          "title": "ft (TPI and MCT per inch)"
+        }
+      ]
+    },
+    "units_mass": {
+      "type": "string",
+      "title": "Masses and displacement",
+      "default": "t",
+      "oneOf": [
+        {
+          "const": "t",
+          "title": "t (tonne)"
+        },
+        {
+          "const": "kg",
+          "title": "kg"
+        },
+        {
+          "const": "LT",
+          "title": "LT (long ton, 1016 kg)"
+        }
+      ]
+    },
+    "units_small": {
+      "type": "string",
+      "title": "Offsets and plate thickness",
+      "default": "mm",
+      "oneOf": [
+        {
+          "const": "mm",
+          "title": "mm"
+        },
+        {
+          "const": "cm",
+          "title": "cm"
+        },
+        {
+          "const": "m",
+          "title": "m"
+        },
+        {
+          "const": "in",
+          "title": "in"
+        },
+        {
+          "const": "ft",
+          "title": "ft"
+        }
+      ]
     }
   },
   "runtime": {
@@ -1857,6 +1918,29 @@
             },
             "note": {
               "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "drawing-units",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Drawing units",
+          "description": "The units of the numbers on the Shipshape drawings. The design keeps them; the next drawing uses them. Notes stay in SI.",
+          "x-solidcraft-icon": "icons/drawing-units.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [],
+          "properties": {
+            "length": {
+              "$ref": "#/$defs/units_length"
+            },
+            "mass": {
+              "$ref": "#/$defs/units_mass"
+            },
+            "small_length": {
+              "$ref": "#/$defs/units_small"
             }
           }
         }

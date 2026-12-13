@@ -338,12 +338,25 @@ fn plan_frame(d: &LinesData, th: f64) -> (f64, f64, f64, f64) {
 /// The lines plan at 1:1: profile at the top left, half-breadth plan below it, body plan on the
 /// right. `th` is the text height.
 pub fn plan(data: &LinesData, th: f64) -> lines::Plan {
+    plan_with(data, th, false, &|v| num(v))
+}
+
+/// The lines plan, as `plan`. With `body_below`, the body plan is under the half-breadth plan, at
+/// its aft end, and not on the right of the profile: the plan is then narrower and higher.
+/// `label` writes the height of a waterline or the offset of a buttock (mm) in the labels.
+pub fn plan_with(data: &LinesData, th: f64, body_below: bool, label: &dyn Fn(f64) -> String) -> lines::Plan {
     let LinesData { n_st, lbp, xs, wls, bts, dwl, sections, wl_curves, dwl_curves, bt_curves, profile, half_b, .. } = data;
     let (n_st, lbp, half_b, dwl) = (*n_st, *lbp, *half_b, *dwl);
     let gap = 6.0 * th;
     let (z0, z1, x0, x1) = plan_frame(data, th);
     let y_base = z0 - gap;                         // the centreline of the half-breadth plan
-    let bx = x1 + gap + half_b + 2.0 * th;         // the centreline of the body plan
+    // The centreline of the body plan, and how far its heights move down from the profile's.
+    let (bx, bz) = if body_below {
+        let below = y_base - half_b - 3.6 * th - gap;   // under the station labels of the half-breadth plan
+        (x0 + half_b + th, below - (z1 + 2.4 * th))
+    } else {
+        (x1 + gap + half_b + 2.0 * th, 0.0)
+    };
     let mut d = lines::Plan::default();
     let xz = |q: &V3| [q[0], q[2]];
     let xy = |q: &V3| [q[0], y_base - q[1]];
@@ -358,13 +371,13 @@ pub fn plan(data: &LinesData, th: f64) -> lines::Plan {
     }
     for &z in wls {
         d.line("GRID", [x0, z], [x1, z]);
-        d.text("TEXT", [x0 - 6.0 * th, z - 0.4 * th], th, &format!("WL {}", num(z)));
-        d.line("GRID", [bx - half_b - th, z], [bx + half_b + th, z]);
+        d.text("TEXT", [x0 - 6.0 * th, z - 0.4 * th], th, &format!("WL {}", label(z)));
+        d.line("GRID", [bx - half_b - th, z + bz], [bx + half_b + th, z + bz]);
     }
     if let Some(z) = dwl {
         d.line("DWL", [x0, z], [x1, z]);
         d.text("TEXT", [x1 + th, z - 0.4 * th], th, "DWL");
-        d.line("DWL", [bx - half_b - th, z], [bx + half_b + th, z]);
+        d.line("DWL", [bx - half_b - th, z + bz], [bx + half_b + th, z + bz]);
     }
     for c in profile {
         d.poly("PROFILE", &c.iter().map(xz).collect::<Vec<_>>());
@@ -379,9 +392,9 @@ pub fn plan(data: &LinesData, th: f64) -> lines::Plan {
     d.line("GRID", [x0, y_base], [x1, y_base]);
     for &y in bts {
         d.line("GRID", [x0, y_base - y], [x1, y_base - y]);
-        d.text("TEXT", [x0 - 6.0 * th, y_base - y - 0.4 * th], th, &format!("B {}", num(y)));
+        d.text("TEXT", [x0 - 6.0 * th, y_base - y - 0.4 * th], th, &format!("B {}", label(y)));
         for s in [-1.0, 1.0] {
-            d.line("GRID", [bx + s * y, z0], [bx + s * y, z1]);
+            d.line("GRID", [bx + s * y, z0 + bz], [bx + s * y, z1 + bz]);
         }
     }
     for curves in wl_curves {
@@ -394,19 +407,19 @@ pub fn plan(data: &LinesData, th: f64) -> lines::Plan {
     }
     d.text("TEXT", [x0, y_base + 2.0 * th], 1.4 * th, "HALF-BREADTH PLAN");
     // Body plan: the forward stations on the right, the aft stations on the left.
-    d.line("GRID", [bx, z0], [bx, z1]);
-    d.line("GRID", [bx - half_b - th, 0.0], [bx + half_b + th, 0.0]);
+    d.line("GRID", [bx, z0 + bz], [bx, z1 + bz]);
+    d.line("GRID", [bx - half_b - th, bz], [bx + half_b + th, bz]);
     let mid = lbp / 2.0;
     for (i, s) in sections.iter().enumerate() {
         let sides: &[f64] = if (xs[i] - mid).abs() < 1e-6 { &[-1.0, 1.0] } else if xs[i] > mid { &[1.0] } else { &[-1.0] };
         let half = lines::clip(s, 1, 1.0);
         for &side in sides {
             for c in &half {
-                d.poly("STATIONS", &c.iter().map(|q| [bx + side * q[1], q[2]]).collect::<Vec<_>>());
+                d.poly("STATIONS", &c.iter().map(|q| [bx + side * q[1], q[2] + bz]).collect::<Vec<_>>());
             }
         }
     }
-    d.text("TEXT", [bx - half_b, z1 + th], 1.4 * th, "BODY PLAN");
+    d.text("TEXT", [bx - half_b, z1 + bz + th], 1.4 * th, "BODY PLAN");
     d
 }
 

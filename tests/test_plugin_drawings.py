@@ -86,8 +86,8 @@ def test_tank_table_note_and_drawing(cad, design):
     dr = res["drawing"]
     assert dr["name"] == "Shipshape tanks"
     sheets = sheets_of(cad, dr["drawing"])
-    # Three tables on a sheet: four tanks need two sheets.
-    assert [s["id"] for s in sheets] == dr["sheets"] and len(sheets) == 2
+    # The tables fill two columns on an A3 sheet: four tanks of 11 rows go on one sheet.
+    assert [s["id"] for s in sheets] == dr["sheets"] and len(sheets) == 1
     one = entry(cad, "tank-table", hull=HULL, forward="+X", tank="Wing", steps=5, note=False, draw_table=True)
     assert [t["name"] for t in one["tanks"]] == ["Wing"] and len(one["drawing"]["sheets"]) == 1
     # A second run replaces the drawing: one drawing with this name.
@@ -107,10 +107,10 @@ def test_lines_drawing(cad, design):
     assert res["name"] == "Shipshape lines" and res["curves"]["stations"] == 11
     sheets = sheets_of(cad, res["drawing"])
     assert [s["id"] for s in sheets] == res["sheets"] and len(sheets) == 2
-    # A 20 m barge at 1:50 is 400 mm long: it goes on an A2 sheet.
-    assert res["paper"] == "a2" and res["scale"] == "1:50" and sheets[0]["size_mm"] == [594.0, 420.0]
+    # A 20 m barge at 1:40 is 500 mm long: it fills an A2 sheet.
+    assert res["paper"] == "a2" and res["scale"] == "1:40" and sheets[0]["size_mm"] == [594.0, 420.0]
     small = entry(cad, "lines-drawing", hull=HULL, forward="+X", stations=5, dwl_mm=1500.0, paper="a3", offsets_table=False)
-    assert small["paper"] == "a3" and small["scale"] == "1:100" and len(small["sheets"]) == 1
+    assert small["paper"] == "a3" and small["scale"] == "1:75" and len(small["sheets"]) == 1
     names = [d["name"] for d in cad.call("drawing.list")["drawings"]]
     assert names.count("Shipshape lines") == 1
     assert sorted(cad.measure()) == ["Barge", "TankA", "Wigley"]
@@ -139,3 +139,23 @@ def test_long_note_does_not_fail_the_run(cad, design):
     note = next(n for n in cad.call("note.list")["notes"] if n["text"].startswith("Shipshape: upright hydrostatics"))
     assert len(note["text"]) <= 4000
     assert "more lines are not shown" in note["text"].splitlines()[-1]
+
+
+def test_drawing_units(cad, design):
+    """`drawing-units` keeps the units in the design; the drawings use them; SI is the default."""
+    res = entry(cad, "drawing-units", length="ft", mass="LT", small_length="in")
+    assert res["drawing_units"] == {"length": "ft", "mass": "LT", "small_length": "in"}
+    assert res["examples"]["immersion"] == "LT/in" and res["examples"]["mct"] == "LT·ft/in"
+    # Loading data that replaces the old data keeps the units.
+    shown = entry(cad, "loading-data", data=json.dumps(DATA), mode="replace", note=False)
+    assert shown["loading"]["drawing_units"]["length"] == "ft"
+    tanks = entry(cad, "tank-table", hull=HULL, forward="+X", steps=4, note=False, draw_table=True)
+    # The results in the reply stay in SI: only the sheet changes.
+    assert tanks["tanks"][0]["rows"][-1]["volume"] == pytest.approx(BODY_TANK["L"] * BODY_TANK["B"] * BODY_TANK["H"] * 1e-9)
+    # The sheet texts are outlines in an export, so the test cannot read them: the sheets in
+    # imperial units were checked by eye (PR 23).
+    assert len(tanks["drawing"]["sheets"]) == 1
+    with pytest.raises(Exception, match="use one of"):
+        entry(cad, "drawing-units", length="furlong")
+    back = entry(cad, "drawing-units", length="m", mass="t", small_length="mm")
+    assert back["drawing_units"] == {"length": "m", "mass": "t", "small_length": "mm"}
