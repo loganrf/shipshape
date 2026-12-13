@@ -291,7 +291,19 @@ impl TankBody {
 /// The hull's inside cut by a box `{"x": [a, b], "y": [c, d], "z": [e, f]}` (m, ship planes).
 fn cut_from_hull(hull: &Hull, name: &str, bx: &Value) -> Result<Vec<String>, PluginError> {
     let fr = hull.frame;
-    let mut pieces = hull.bodies.clone();
+    // The hull in two on the centreplane first. A box plane near the keel can be almost
+    // tangent to the bottom (the 100 ft hull at z = 0), and SolidCraft 0.62 then refuses the
+    // cut of the whole hull but not of its halves (R-03, second retry of the Python code). The
+    // plugin cannot retry a failed cut, so it always cuts in two first.
+    let mut pieces = Vec::new();
+    for b in host::measure(&hull.bodies)? {
+        let (y0, y1) = fr.extent(b.lo, b.hi, 1);
+        if y0 + ON_PLANE < 0.0 && 0.0 < y1 - ON_PLANE {
+            pieces.extend(host::split(&b.name, fr.to_model([0.0, 0.0, 0.0]), fr.port)?);
+        } else {
+            pieces.push(b.name.clone());
+        }
+    }
     for (key, axis, dir) in [("x", 0, fr.fwd), ("y", 1, fr.port), ("z", 2, fr.up)] {
         let Some(r) = bx[key].as_array() else { continue };
         let (lo, hi) = (num(&r[0]) * 1e3, num(&r[1]) * 1e3);

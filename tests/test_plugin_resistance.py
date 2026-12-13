@@ -102,3 +102,36 @@ def test_wigley_loading_condition(cad, wigley):
     for k in ("volume", "S", "L", "B"):
         assert res["used"][k] == pytest.approx(getattr(m.particulars, k), rel=2e-3), k
     assert res["rows"][0]["rt"] == pytest.approx(holtrop_mennen(m.particulars, [8])[0].rt, rel=5e-3)
+
+
+def test_100ft_example_conditions(hull100):
+    """The example conditions of the 100 ft hull: tank fills (box tanks down to z = 0, where the
+    plane almost touches the keel) and the resistance at "Full load departure"."""
+    data = json.loads((Path(__file__).parents[1] / "examples" / "hull-100ft" / "loading.json").read_text())
+    entry(hull100, "loading-data", data=json.dumps(data), mode="replace")
+    hull = Hull(bodies=["Hull"], frame=AxisMap(forward="+Y", up="+Z"))
+    loading = Loading.from_json(data)
+    rep = entry(hull100, "loading-report", hull=[{"type": "body", "name": "Hull"}], forward="+Y")
+    for got in rep["conditions"]:
+        want = loading.evaluate(hull100, hull, got["name"])
+        for k in ("displacement", "lcg", "tcg", "kg", "fsm"):
+            assert got[k] == pytest.approx(getattr(want, k), rel=1e-5, abs=1e-6), (got["name"], k)
+    res = entry(hull100, "resistance", hull=[{"type": "body", "name": "Hull"}], forward="+Y",
+                condition="Full load departure", speed_first_kn=9.0, speed_last_kn=9.0, speed_count=1)
+    fl = afloat(hull100, hull, loading, "Full load departure")
+    for k in ("draft_ap", "draft_fp"):
+        assert res["condition"][k] == pytest.approx(fl.as_dict()[k], abs=2e-4), k
+    assert res["rows"][0]["rt"] == pytest.approx(7.44, abs=0.01)     # docs/resistance.md
+
+
+def test_100ft_example_tanks_and_gz(hull100):
+    """`tank-table` and `stab-gz` on the 100 ft example data. These failed in split_body before
+    the tank cut split the hull on the centreplane first."""
+    data = json.loads((Path(__file__).parents[1] / "examples" / "hull-100ft" / "loading.json").read_text())
+    entry(hull100, "loading-data", data=json.dumps(data), mode="replace")
+    tt = entry(hull100, "tank-table", hull=[{"type": "body", "name": "Hull"}], forward="+Y", steps=3,
+               draw_table=False)
+    assert len(tt["tanks"]) == len(data["tanks"])
+    gz = entry(hull100, "stab-gz", hull=[{"type": "body", "name": "Hull"}], forward="+Y",
+               condition="Full load departure", heel_max_deg=40, heel_step_deg=10)
+    assert gz["condition"]["name"] == "Full load departure"
