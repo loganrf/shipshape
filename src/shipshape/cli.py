@@ -20,6 +20,8 @@
     shipshape resistance design.sc --hull Hull (--draft 1.2 | --loading l.json --condition C) --speeds 5:12:0.5 [--stern normal|u|v|pram]
                               [--appendages Rudder Skeg | --sapp 4.5] [--k2 1.5] [--ie-formula] [--s-formula]
                               [--out resistance.json|.csv]
+    shipshape assembly design.sc [--role "Hull form=envelope" ...] [--envelope-from "Hull structure" --cap 3.0]
+                              [--loading loading.json --write-loading new.json] [--no-afloat] [--out assembly.json]
     shipshape gate2 [--hull100 tests/data/hull-100ft.sc] [--out report.md]
 
 Distances on the command line are in m, as in the reports; the design itself is in mm.
@@ -315,6 +317,54 @@ def cmd_resistance(args) -> int:
     return 0
 
 
+def cmd_assembly(args) -> int:
+    from .assembly import make_envelope, read, with_assembly
+    from .stability import equilibrium
+
+    roles = {}
+    for text in args.role or []:
+        name, sep, role = text.rpartition("=")
+        if not sep or not name:
+            raise SystemExit(f"give a role as component=role, not {text!r}")
+        roles[name.strip()] = role.strip()
+    frame = _frame(args)
+    data = json.loads(Path(args.loading).read_text()) if args.loading else None
+    out: dict = {}
+    with _open(args.design, [args.out, args.loading, args.write_loading]) as cad:
+        with cad.scratch():
+            body_roles = {}
+            if args.envelope_from:
+                pre = read(cad, frame, roles)
+                plates = [b.name for b in pre.bodies if b.group in args.envelope_from or
+                          pre.parts[b.component].name in args.envelope_from]
+                if not plates:
+                    raise SystemExit(f"no bodies in {', '.join(args.envelope_from)}")
+                env = make_envelope(cad, plates, frame, cap=args.cap)
+                out["envelope"] = env.as_dict()
+                body_roles[env.body] = "envelope"
+                for b in pre.bodies:     # an envelope made here replaces the envelopes of the design
+                    if "envelope" in b.roles:
+                        body_roles[b.name] = ",".join(r for r in b.roles if r != "envelope") or "ignore"
+            asm = read(cad, frame, roles, body_roles)
+            out.update(asm.as_dict())
+            if not args.no_afloat and asm.lines:
+                tot = asm.total()
+                hull = asm.hull(density(args.density))
+                fl = equilibrium(cad, hull, tot.mass, tot.lcg, tot.tcg, tot.vcg)
+                out["hull"] = {"bodies": hull.bodies, "openings": hull.openings}
+                out["floating"] = {k: float(getattr(fl, k)) for k in ("draft", "draft_ap", "draft_fp", "trim", "heel", "gmt")}
+    _dump(args.out, out)
+    if args.write_loading:
+        _dump(args.write_loading, with_assembly(data or {}, asm))
+    for g in asm.groups():
+        print(f"  {g.name:28} {g.mass:10.3f} t  LCG {g.lcg:8.3f}  TCG {g.tcg:7.3f}  VCG {g.vcg:7.3f} m", file=sys.stderr)
+    t = asm.total()
+    print(f"  {t.name:28} {t.mass:10.3f} t  LCG {t.lcg:8.3f}  TCG {t.tcg:7.3f}  VCG {t.vcg:7.3f} m", file=sys.stderr)
+    for w in asm.warnings + out.get("envelope", {}).get("notes", []):
+        print(f"  warning: {w}", file=sys.stderr)
+    return 0
+
+
 def cmd_gate2(args) -> int:
     from .validation import gate2_report
 
@@ -465,6 +515,19 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--ie-formula", action="store_true", help="use Holtrop's formula for iE, not the measured angle")
     q.add_argument("--s-formula", action="store_true", help="use Holtrop's formula for S, not the measured area")
     q.set_defaults(fn=cmd_resistance)
+
+    q = sub.add_parser("assembly", help="weights and hull from the components of an assembly (AS-01 to AS-06, AS-11)")
+    q.add_argument("design")
+    q.add_argument("--role", action="append", help="component=role, in place of the property shipshape.role")
+    q.add_argument("--envelope-from", nargs="+", help="component(s) whose plates and frames make the envelope")
+    q.add_argument("--cap", type=float, help="m above the baseline: the top of an open deck, for --envelope-from")
+    q.add_argument("--density", default="seawater")
+    q.add_argument("--loading", help="loading JSON file, for --write-loading")
+    q.add_argument("--write-loading", help="write the loading data with the weight groups as lightship items")
+    q.add_argument("--no-afloat", action="store_true", help="do not find the floating position of the lightship")
+    q.add_argument("--out")
+    frame_args(q)
+    q.set_defaults(fn=cmd_assembly)
 
     q = sub.add_parser("gate2", help="run V-03 and V-04 and write the report")
     q.add_argument("--hull100", default="tests/data/hull-100ft.sc")
