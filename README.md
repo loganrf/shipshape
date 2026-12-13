@@ -243,7 +243,9 @@ defaults, so give every field. In a command script for `solidcraft run`:
 solidcraft --keep-plugin-approvals run script.json --in design.sc --results
 ```
 
-The run cuts the hull, measures it and goes back to a checkpoint, so the design does not change.
+The run cuts the hull, measures it and goes back to a checkpoint, so the bodies do not change.
+In the app, the results show in a note above the hull ("Shipshape spike: ..."). A new run
+replaces the note. Give `"note": false` to get no note.
 On a 20 m x 6 m barge at a 500 mm draft, the first row gives `volume_mm3` 6.0e10 and `bmt_mm`
 6000, which agree with the closed form.
 

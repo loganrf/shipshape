@@ -63,9 +63,15 @@ entry requests 256 host calls and a 5000 ms deadline. `spike/timing.py` makes th
    Report the host behaviour to SolidCraft: the WIT says that `commands.run` returns the error.
 9. On the 100 ft hull a draft takes 2.6 s in the plugin and 4 s to 5 s with the midship cut.
    A 30-draft table takes one to two minutes, so it must be a job that reports progress.
+10. The app does not show the reply of an entry (checked 12 Dec 2026: "Many splits" ran with no
+   error and showed nothing). Show results in the design: the spike writes a note (`note.add`,
+   or `note.update` on its own earlier note) and one log line. The log takes 1024 bytes at most.
+   Phase 3 can use a panel for tables (rule 6).
 
 ## Not tested
 
 - The dialog, the panels and the drawing of a selection field need the app. Headless runs test
   only the manifest (`plugin check`) and the entries.
+- The results note: headless tests read it with `note.list`, but `snapshot` does not draw notes.
+  Where the app draws it, and how it shows a 60-line table, needs the app.
 - The spike on the 100 ft hull is timed in [hull-100ft.md](hull-100ft.md), not by `spike/timing.py`.

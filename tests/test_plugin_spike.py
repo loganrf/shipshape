@@ -45,7 +45,7 @@ def spike(cad, bodies):
     approval = cad.call("plugin.inspect", path=str(PKG))["approval"]
 
     def run(entry: str, **params):
-        return cad.call("plugin.run", path=str(PKG), approval=approval, entry=entry, params={"hull": WIGLEY_HULL, **params})
+        return cad.call("plugin.run", path=str(PKG), approval=approval, entry=entry, params={"hull": WIGLEY_HULL, "note": False, **params})
     return run
 
 
@@ -103,10 +103,35 @@ def test_many_splits_on_the_100ft_hull():
         approval = cad.call("plugin.inspect", path=str(PKG))["approval"]
         before = state(cad)
         r = cad.call("plugin.run", path=str(PKG), approval=approval, entry="splits",
-                     params={"hull": [{"type": "body", "name": "Hull"}], "count": 60, "finish": "restore"})
+                     params={"hull": [{"type": "body", "name": "Hull"}], "count": 60, "finish": "restore", "note": False})
         res = r.get("result", r)
         assert res["splits"] == 60
         assert res["budget"]["host_calls"] <= 256
         v = [below for _, below in res["volumes"]]
         assert all(b > a for a, b in zip(v, v[1:]))
         assert state(cad) == before
+
+
+def test_results_note_on_the_100ft_hull():
+    """The results show in the app as a note above the hull. A second run replaces the note,
+    and the bodies do not change. The note is one undo step."""
+    from shipshape.cad import Cad
+
+    design = Path(__file__).parent / "data" / "hull-100ft.sc"
+    with Cad.headless(design=design, allow_paths=[design.parent, PKG]) as cad:
+        approval = cad.call("plugin.inspect", path=str(PKG))["approval"]
+        bodies = state(cad)[0]
+        for entry, count in (("splits", 10), ("splits", 5), ("waterplane", 3)):
+            drafts = {"first_mm": 500, "last_mm": 2500} if entry == "waterplane" else {}
+            cad.call("plugin.run", path=str(PKG), approval=approval, entry=entry,
+                     params={"hull": [{"type": "body", "name": "Hull"}], "count": count, **drafts})
+            notes = cad.call("note.list")["notes"]
+            assert len(notes) == 1
+            lines = notes[0]["text"].splitlines()
+            assert lines[0].startswith("Shipshape spike: ")
+            assert len(lines) == 2 + count
+            assert notes[0]["anchor"][2] == pytest.approx(3048, abs=1)
+            assert state(cad)[0] == bodies
+        assert lines[0] == "Shipshape spike: Waterplanes"
+        cad.call("edit.undo")
+        assert cad.call("note.list")["notes"][0]["text"].startswith("Shipshape spike: Many splits (5 cuts)")

@@ -27,6 +27,20 @@ refused command fails the whole run. See rule 8 in [docs/plugin-spike.md](../doc
 the temporary bodies of the last draft; `fail` returns an error. The last two are for the tests.
 Each reply has `budget`: host calls, guest time and fuel that the run used.
 
+### Where to see the results
+
+The app does not show the reply of an entry. So each run also does these steps:
+
+- It puts a note above the hull, at the top of its bounding box. The note starts with
+  "Shipshape spike" and holds a table: draft and volume (m³) for `splits`, and draft, volume,
+  BMt and BMl (m) for `waterplane`. A new run replaces this note. It does not add a second note.
+- It writes one line to the plugin log: the first line of the note and the host calls.
+
+The note is the only change to the design, and it is one undo step. Set `note` to `false` (clear
+"Show the results in a note" in the dialog) to get no note. Then the run changes nothing.
+A preview shows the note too, and the app removes it with the rest of the preview.
+The note and the log line use 2 host calls (3 for a new note).
+
 ## Build
 
 Install Rust, the WebAssembly target and `wasm-tools`:
