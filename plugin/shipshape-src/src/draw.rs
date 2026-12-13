@@ -121,10 +121,15 @@ pub fn chart(art: &mut Art, r: Rect, title: &str, x_title: &str, y_title: &str, 
     }
     art.text([p.x + p.w / 2.0, p.y - 9.0], x_title, CAP_SMALL, "centre");
     art.text([p.x + 1.0, p.y + p.h + 1.5], y_title, CAP_SMALL, "left");
+    let mut end_labels: Vec<([f64; 2], &str)> = Vec::new();
     for s in series {
         let pts: Vec<[f64; 2]> = s.points.iter().map(|q| map(q[0], q[1])).collect();
         art.line(&pts, s.kind);
         if pts.is_empty() || s.label.is_empty() {
+            continue;
+        }
+        if s.label_at.is_none() {
+            end_labels.push((*pts.last().unwrap(), &s.label));
             continue;
         }
         let at = match s.label_at {
@@ -138,7 +143,31 @@ pub fn chart(art: &mut Art, r: Rect, title: &str, x_title: &str, y_title: &str, 
         };
         art.text([at[0] + 1.0, at[1] - CAP_SMALL / 2.0], &s.label, CAP_SMALL, "left");
     }
+    // Labels at the ends of the curves: spread so that they do not cover each other, with a
+    // short leader when a label moves.
+    end_labels.sort_by(|a, b| a.0[1].total_cmp(&b.0[1]));
+    let want: Vec<f64> = end_labels.iter().map(|l| l.0[1]).collect();
+    let ys = spread(&want, CAP_SMALL * 1.5);
+    for ((p, label), y) in end_labels.iter().zip(&ys) {
+        if (y - p[1]).abs() > 0.3 {
+            art.line(&[*p, [p[0] + 3.0, *y]], "thin");
+        }
+        art.text([p[0] + 3.5, *y], label, CAP_SMALL, "left");
+    }
     map
+}
+
+/// Heights (mm, rising) moved apart to at least `gap`, as near to the wanted heights as can be.
+pub fn spread(want: &[f64], gap: f64) -> Vec<f64> {
+    let mut ys = want.to_vec();
+    for i in 1..ys.len() {
+        ys[i] = ys[i].max(ys[i - 1] + gap);
+    }
+    if !ys.is_empty() {
+        let shift = (ys.iter().sum::<f64>() - want.iter().sum::<f64>()) / ys.len() as f64;
+        ys.iter_mut().for_each(|y| *y -= shift);
+    }
+    ys
 }
 
 /// The line pitch of a text with several lines, as a part of its cap height (seen in 0.62).
@@ -165,7 +194,7 @@ pub fn table(art: &mut Art, r: Rect, title: &str, cols: &[(String, Vec<String>)]
         x += w + gap;
     }
     if step > 1 {
-        art.text([r.x, r.y], &format!("Every {step}th row of {rows}; the reply has all rows."), CAP_SMALL, "left");
+        art.text([r.x, r.y], &format!("One row in {step} of {rows} is shown; the reply has all rows."), CAP_SMALL, "left");
     }
 }
 
@@ -189,6 +218,9 @@ pub fn start(name: &str) -> Result<(Value, Value), PluginError> {
     }
     let dr = call("drawing.create", json!({"name": name}))?;
     let sheet = dr["sheets"][0]["id"].clone();
+    // Symbols are defined in the open drawing. In the app, a drawing that is open from an
+    // earlier run stays open after drawing.create, so open the new one.
+    call("drawing.open", json!({"drawing": dr["id"]}))?;
     Ok((dr["id"].clone(), sheet))
 }
 
