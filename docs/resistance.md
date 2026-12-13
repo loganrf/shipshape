@@ -1,0 +1,113 @@
+# Resistance: phase 5, step R1
+
+As of 13 Dec 2026. This is step R1 of phase 5 in the spec ("Requirements 4: resistance and
+propulsion", RP-01 to RP-03). The design notes are in the doc "Shipshape resistance and
+propulsion: options and plan".
+
+## What it does
+
+`shipshape.resistance` gives the calm-water resistance and the effective power of a
+displacement hull at a range of speeds.
+
+| Item | Function | Method |
+| --- | --- | --- |
+| RP-01 | `cf_ittc57` | ITTC-1957 friction line |
+| RP-02 | `holtrop_mennen` | Holtrop and Mennen, "An approximate power prediction method", International Shipbuilding Progress 29, 1982 |
+| RP-03 | `measure` | The inputs of RP-02, measured on the B-rep at a draft |
+
+```bash
+shipshape resistance tests/data/hull-100ft.sc --hull Hull --forward +Y --draft 1.2 --speeds 5:12:1 --out r.json
+```
+
+Options: `--stern pram|v|normal|u` (Cstern), `--appendages` (bodies) or `--sapp` (m²),
+`--k2` (1+k2 of the appendages), `--ie-formula` and `--s-formula` (use Holtrop's formulas
+in place of the measured iE and S). An output file that ends in `.csv` gets the table only.
+A `.json` file gets the measured inputs, the inputs used and the table.
+
+## Measured inputs
+
+`measure` uses the upright hydrostatics at the draft (L = LWL, B = BWL, ∇, LCB, Cm, Cwp and
+the wetted area S). It also measures these values:
+
+| Input | How |
+| --- | --- |
+| x_AP, x_FP | The ends of the waterline. LCB is in % of L from the middle of the waterline, + forward |
+| AT | Area of the hull faces on the aft end plane of the waterline, below the waterplane (a transom normal to x). A raked or a pointed stern gives 0 |
+| ABT, hB | Area and centroid height of the section at x_FP of the pieces that go forward of x_FP (a bulb). No bulb gives 0 |
+| iE | Angle of a least-squares line through the waterline half-breadths at 1 %, 2 %, 3 %, 4 % and 5 % of LWL aft of x_FP. This skips the local shape at the stem |
+| SAPP | Wetted area of the appendage bodies below the waterplane |
+
+The draft is even keel. Trim and a loading condition come in step R2.
+
+## V-06: the worked example of the 1982 paper
+
+Single screw, 25 kn, L 205 m, B 32 m, T 10 m, ∇ 37 500 m³, lcb −0.75 %, ABT 20 m²,
+hB 4 m, AT 16 m², SAPP 50 m², 1+k2 1.5, Cstern +10, iE 12.08°. Seawater 1025 kg/m³,
+ν 1.18831 × 10⁻⁶ m²/s.
+
+| Value | Paper | shipshape | Difference |
+| --- | --- | --- | --- |
+| S (formula), m² | 7381.45 | 7381.45 | 0.00 % |
+| LR, m | 81.385 | 81.385 | 0.00 % |
+| iE (formula), degrees | 12.08 | 12.08 | −0.02 % |
+| RF, kN | 869.63 | 869.64 | 0.00 % |
+| RAPP, kN | 8.83 | 8.84 | +0.07 % |
+| RW, kN | 557.11 | 556.86 | −0.04 % |
+| RB, kN | 0.049 | 0.049 | +0.4 % |
+| RTR, kN | 0.00 | 0.00 | 0 |
+| RA, kN | 221.98 | 220.57 | −0.63 % |
+| RT, kN | 1793.26 | 1792.01 | −0.07 % |
+| PE, kW | 23 063 | 23 047 | −0.07 % |
+
+Gate V-06 passes for resistance: all components are within 1 %. The paper prints CA =
+0.000352, which gives the RA of shipshape. The small difference in RA is in the paper.
+The w and t part of V-06 is for step R3 (propulsion).
+
+The paper was read from an OCR copy. The example lcb (−0.75 %) agrees with the printed LR
+(81.385 m) and iE (12.08°).
+
+## The 100 ft hull at the DWL
+
+Draft 1.2 m, seawater, no appendages, normal stern. Measured: L 29.024 m, B 5.944 m,
+∇ 110.66 m³, lcb −2.12 %, Cp 0.620, Cm 0.862, S 160.11 m², AT 0.522 m², ABT 0, iE 11.1°.
+Run time 7 s headless.
+
+| Speed, kn | Fn | RF, kN | RW, kN | RTR, kN | RA, kN | RT, kN | PE, kW |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 5 | 0.152 | 1.21 | 0.01 | 0.17 | 0.38 | 2.01 | 5.2 |
+| 6 | 0.183 | 1.70 | 0.07 | 0.19 | 0.55 | 2.85 | 8.8 |
+| 7 | 0.213 | 2.26 | 0.28 | 0.19 | 0.75 | 3.93 | 14.1 |
+| 8 | 0.244 | 2.89 | 0.67 | 0.15 | 0.98 | 5.27 | 21.7 |
+| **9 (cruise)** | **0.274** | **3.60** | **1.98** | **0.07** | **1.24** | **7.60** | **35.2** |
+| 10 | 0.305 | 4.38 | 3.46 | 0.00 | 1.54 | 10.24 | 52.7 |
+| 11 | 0.335 | 5.23 | 4.43 | 0.00 | 1.86 | 12.55 | 71.0 |
+| 12 | 0.366 | 6.14 | 7.06 | 0.00 | 2.21 | 16.63 | 102.7 |
+
+1+k1 is 1.198. RT includes (1+k1)·RF.
+
+Findings:
+
+1. **iE.** The measured iE is 11.1°. Holtrop's formula gives 23.7° for this hull. With the
+   formula iE, RT at 9 kn is 8.14 kN (+7 %). The measured value is the better input,
+   because the formula only knows the main dimensions.
+2. **B/T is 4.95.** This is wide for the ships in Holtrop's data. Step R4 (Van Oortmerssen,
+   small ships) and step R5 (OpenFOAM) are the cross-checks.
+3. **RA is 16 % of RT at 9 kn.** Holtrop's correlation allowance CA is for ships; at
+   L = 29 m it is large (CA = 0.00071). Use it with care for small craft.
+4. **The transom is immersed 150 mm at the DWL.** RTR goes to 0 above about 9.6 kn, where the
+   transom runs dry (FnT > 5).
+
+## Limits
+
+- The 1982 wave resistance formula is for Fn up to about 0.45. A row above that gets a
+  note. The 1984 high-speed formula is not in this step.
+- Even keel only. TF = TA = the draft.
+- One 1+k2 for all appendages. The module has the typical values of the paper in `K2`.
+- Viscosity: ITTC values at 15 °C; seawater for a density of 1.01 t/m³ or more, else fresh
+  water.
+
+## Tests
+
+`tests/test_resistance.py`: V-06 (no CAD), the box barge with a box bulb and a box rudder
+(AT, ABT, hB, SAPP, LCB in closed form), the Wigley hull (iE in closed form), and the
+command on the 100 ft hull.

@@ -1,0 +1,363 @@
+"""Calm-water resistance of displacement hulls (spec RP-01 to RP-03, phase 5 step R1).
+
+- ``cf_ittc57``: the ITTC-1957 model-ship correlation line (RP-01).
+- ``holtrop_mennen``: the resistance components of Holtrop and Mennen, "An approximate power
+  prediction method", International Shipbuilding Progress 29 (335), 1982 (RP-02).
+- ``measure``: the inputs of the method, measured on the exact B-rep at a draft (RP-03): the
+  upright hydrostatics, the half-angle of entrance iE, the immersed transom area AT, the bulb
+  area ABT and its centre height hB, and the wetted area of the appendages.
+
+The formulas are the 1982 ones. Gate V-06 checks them against the worked example of the 1982
+paper (``EXAMPLE_1982``). The 1982 wave resistance formula is for Fn up to about 0.45: a row
+above that gets a note.
+
+Units: m, m², m³, kg/m³, N, W. Speeds are in knots on input.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import asdict, dataclass, field, replace
+from typing import Sequence
+
+import numpy as np
+
+from .cad import Cad
+from .hydrostatics import (CUT_TOL, ON_PLANE, Hull, _faces_on_plane, _ship_extent, _ship_z_range, _split_at,
+                           upright, with_openings)
+from .units import MM, MM2
+
+G = 9.81                  # m/s²
+KNOT = 1852.0 / 3600.0    # m/s
+#: Kinematic viscosity at 15 °C (m²/s), ITTC 7.5-02-01-03 (2011).
+NU_SEAWATER_15C = 1.18831e-6
+NU_FRESHWATER_15C = 1.13902e-6
+
+#: The stern shape parameter Cstern of the 1982 paper.
+STERN = {"pram": -25.0, "v": -10.0, "normal": 0.0, "u": 10.0}
+
+#: Typical 1+k2 values of appendages, from the 1982 paper (a range gives its middle).
+K2 = {
+    "rudder behind skeg": 1.75, "rudder behind stern": 1.4, "twin-screw balance rudders": 2.8,
+    "shaft brackets": 3.0, "skeg": 1.75, "strut bossings": 3.0, "hull bossings": 2.0,
+    "shafts": 3.0, "stabilizer fins": 2.8, "dome": 2.7, "bilge keels": 1.4,
+}
+
+#: Above this Froude number the 1982 wave resistance formula is outside its data.
+FN_MAX = 0.45
+
+
+def cf_ittc57(rn: float) -> float:
+    """The ITTC-1957 friction coefficient for a Reynolds number."""
+    return 0.075 / (math.log10(rn) - 2.0) ** 2
+
+
+def viscosity(density_t_m3: float) -> float:
+    """Kinematic viscosity (m²/s) at 15 °C: seawater for a density of 1.01 t/m³ or more, else fresh water."""
+    return NU_SEAWATER_15C if density_t_m3 >= 1.01 else NU_FRESHWATER_15C
+
+
+@dataclass
+class Particulars:
+    """The inputs of the Holtrop-Mennen method. L is the waterline length."""
+
+    L: float                  # m, LWL
+    B: float                  # m, BWL
+    TF: float                 # m, draft at FP
+    TA: float                 # m, draft at AP
+    volume: float             # m³, moulded displacement volume
+    lcb: float                # % of L, + forward of 0.5 L
+    cm: float
+    cwp: float
+    S: float | None = None    # m², wetted area of the bare hull; None: Holtrop's formula
+    abt: float = 0.0          # m², transverse bulb area at FP
+    hb: float = 0.0           # m, height of the centre of ABT above the keel
+    at: float = 0.0           # m², immersed transom area at zero speed
+    sapp: float = 0.0         # m², wetted area of the appendages
+    k2: float = 1.5           # 1+k2 of the appendages
+    cstern: float = 0.0       # see STERN
+    ie: float | None = None   # degrees, half-angle of entrance; None: Holtrop's formula
+    rho: float = 1025.0       # kg/m³
+    nu: float = NU_SEAWATER_15C  # m²/s
+
+    @property
+    def T(self) -> float:
+        return (self.TF + self.TA) / 2
+
+    @property
+    def cb(self) -> float:
+        return self.volume / (self.L * self.B * self.T)
+
+    @property
+    def cp(self) -> float:
+        return self.cb / self.cm
+
+    @property
+    def lr(self) -> float:
+        """Length of the run (m)."""
+        cp = self.cp
+        return self.L * (1 - cp + 0.06 * cp * self.lcb / (4 * cp - 1))
+
+    @property
+    def ie_formula(self) -> float:
+        """Holtrop's estimate of the half-angle of entrance (degrees)."""
+        L, B, cp = self.L, self.B, self.cp
+        return 1 + 89 * math.exp(-(L / B) ** 0.80856 * (1 - self.cwp) ** 0.30484
+                                 * (1 - cp - 0.0225 * self.lcb) ** 0.6367
+                                 * (self.lr / B) ** 0.34574 * (100 * self.volume / L ** 3) ** 0.16302)
+
+    @property
+    def s_formula(self) -> float:
+        """Holtrop's estimate of the wetted area of the bare hull (m²)."""
+        L, B, T, cm, cb = self.L, self.B, self.T, self.cm, self.cb
+        return (L * (2 * T + B) * math.sqrt(cm)
+                * (0.453 + 0.4425 * cb - 0.2862 * cm - 0.003467 * B / T + 0.3696 * self.cwp)
+                + 2.38 * self.abt / cb)
+
+    @property
+    def k1(self) -> float:
+        """The form factor 1+k1 of the bare hull."""
+        tl = self.T / self.L
+        if tl > 0.05:
+            c12 = tl ** 0.2228446
+        elif tl > 0.02:
+            c12 = 48.20 * (tl - 0.02) ** 2.078 + 0.479948
+        else:
+            c12 = 0.479948
+        c13 = 1 + 0.003 * self.cstern
+        cp = self.cp
+        return c13 * (0.93 + c12 * (self.B / self.lr) ** 0.92497 * (0.95 - cp) ** -0.521448
+                      * (1 - cp + 0.0225 * self.lcb) ** 0.6906)
+
+    def as_dict(self) -> dict:
+        d = asdict(self)
+        d.update(T=self.T, cb=self.cb, cp=self.cp, lr=self.lr, k1=self.k1,
+                 ie_formula=self.ie_formula, s_formula=self.s_formula)
+        return d
+
+
+@dataclass
+class Row:
+    """The resistance at one speed. Forces in kN, power in kW."""
+
+    speed: float     # kn
+    v: float         # m/s
+    fn: float
+    rn: float
+    cf: float
+    k1: float        # 1+k1
+    rf: float        # frictional, the flat plate
+    rapp: float      # appendages
+    rw: float        # wave making and wave breaking
+    rb: float        # bulbous bow near the surface
+    rtr: float       # immersed transom
+    ra: float        # model-ship correlation
+    rt: float        # total
+    pe: float        # effective power, kW
+    ct: float        # RT / (0.5 rho V² S)
+    notes: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+COLUMNS = [f for f in Row.__dataclass_fields__ if f != "notes"]
+
+
+def holtrop_mennen(p: Particulars, speeds_kn: Sequence[float]) -> list[Row]:
+    """The resistance components at each speed (kn), by Holtrop and Mennen (1982)."""
+    L, B, T, TF, V = p.L, p.B, p.T, p.TF, p.volume
+    cp, cb, cm = p.cp, p.cb, p.cm
+    S = p.S if p.S is not None else p.s_formula
+    ie = p.ie if p.ie is not None else p.ie_formula
+    k1 = p.k1
+    rho, g = p.rho, G
+
+    # Wave resistance: the speed-independent coefficients.
+    bl = B / L
+    c7 = 0.229577 * bl ** 0.33333 if bl < 0.11 else (bl if bl < 0.25 else 0.5 - 0.0625 * L / B)
+    c1 = 2223105 * c7 ** 3.78613 * (T / B) ** 1.07961 * (90 - ie) ** -1.37565
+    if p.abt > 0:
+        c3 = 0.56 * p.abt ** 1.5 / (B * T * (0.31 * math.sqrt(p.abt) + TF - p.hb))
+    else:
+        c3 = 0.0
+    c2 = math.exp(-1.89 * math.sqrt(c3))
+    c5 = 1 - 0.8 * p.at / (B * T * cm)
+    c16 = 8.07981 * cp - 13.8673 * cp ** 2 + 6.984388 * cp ** 3 if cp < 0.8 else 1.73014 - 0.7067 * cp
+    m1 = 0.0140407 * L / T - 1.75254 * V ** (1 / 3) / L - 4.79323 * B / L - c16
+    r = L ** 3 / V
+    c15 = -1.69385 if r < 512 else (0.0 if r > 1727 else -1.69385 + (L / V ** (1 / 3) - 8) / 2.36)
+    lam = 1.446 * cp - 0.03 * L / B if L / B < 12 else 1.446 * cp - 0.36
+    # Model-ship correlation allowance.
+    c4 = min(TF / L, 0.04)
+    ca = 0.006 * (L + 100) ** -0.16 - 0.00205 + 0.003 * math.sqrt(L / 7.5) * cb ** 4 * c2 * (0.04 - c4)
+
+    rows = []
+    for kn in speeds_kn:
+        v = kn * KNOT
+        notes: list[str] = []
+        if v <= 0:
+            rows.append(Row(kn, v, 0.0, 0.0, 0.0, k1, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, notes))
+            continue
+        q = 0.5 * rho * v * v
+        fn = v / math.sqrt(g * L)
+        rn = v * L / p.nu
+        cf = cf_ittc57(rn)
+        rf = q * S * cf
+        rapp = q * p.sapp * p.k2 * cf
+        m2 = c15 * cp ** 2 * math.exp(-0.1 * fn ** -2)
+        rw = c1 * c2 * c5 * V * rho * g * math.exp(m1 * fn ** -0.9 + m2 * math.cos(lam * fn ** -2))
+        rb = 0.0
+        if p.abt > 0:
+            pb = 0.56 * math.sqrt(p.abt) / (TF - 1.5 * p.hb)
+            fni = v / math.sqrt(g * (TF - p.hb - 0.25 * math.sqrt(p.abt)) + 0.15 * v * v)
+            rb = 0.11 * math.exp(-3 * pb ** -2) * fni ** 3 * p.abt ** 1.5 * rho * g / (1 + fni ** 2)
+        rtr = 0.0
+        if p.at > 0:
+            fnt = v / math.sqrt(2 * g * p.at / (B + B * p.cwp))
+            rtr = q * p.at * (0.2 * (1 - 0.2 * fnt) if fnt < 5 else 0.0)
+        ra = q * S * ca
+        rt = rf * k1 + rapp + rw + rb + rtr + ra
+        if fn > FN_MAX:
+            notes.append(f"Fn {fn:.3f} is above {FN_MAX}: the 1982 wave resistance formula is outside its data")
+        rows.append(Row(speed=kn, v=v, fn=fn, rn=rn, cf=cf, k1=k1, rf=rf / 1e3, rapp=rapp / 1e3, rw=rw / 1e3,
+                        rb=rb / 1e3, rtr=rtr / 1e3, ra=ra / 1e3, rt=rt / 1e3, pe=rt * v / 1e3,
+                        ct=rt / (q * S), notes=notes))
+    return rows
+
+
+#: The worked example of the 1982 paper (single screw, 25 kn). Gate V-06.
+EXAMPLE_1982 = Particulars(
+    L=205.0, B=32.0, TF=10.0, TA=10.0, volume=37500.0, lcb=-0.75, cm=0.98, cwp=0.75,
+    abt=20.0, hb=4.0, at=16.0, sapp=50.0, k2=1.5, cstern=10.0, ie=12.08,
+)
+#: The results that the paper prints for the example at 25 kn (kN, kW, m², degrees).
+EXAMPLE_1982_RESULTS = {"S": 7381.45, "lr": 81.385, "ie_formula": 12.08, "rf": 869.63, "rapp": 8.83,
+                        "rw": 557.11, "rb": 0.049, "rtr": 0.0, "ra": 221.98, "rt": 1793.26, "pe": 23063.0}
+
+
+# -- measurement on the B-rep (RP-03) ---------------------------------------------------------
+
+@dataclass
+class Measured:
+    """What ``measure`` found, in m, m² and degrees, with how it found it."""
+
+    particulars: Particulars
+    x_ap: float               # m, aft end of the waterline (ship frame)
+    x_fp: float               # m, forward end of the waterline
+    ie_fit: list[float]       # m from FP, the stations of the iE fit
+    notes: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict:
+        return {"particulars": self.particulars.as_dict(), "x_ap": self.x_ap, "x_fp": self.x_fp,
+                "ie_fit": self.ie_fit, "notes": self.notes}
+
+
+#: The iE fit uses half-breadths from 1 % to 5 % of LWL aft of FP: this skips the local shape at the stem.
+IE_FIT = (0.01, 0.02, 0.03, 0.04, 0.05)
+
+
+def _section(cad: Cad, frame, pieces, x: float, normal: np.ndarray, notes: list[str]) -> tuple[float, float]:
+    """Area (mm²) and centroid height (mm) of the section of the pieces at ``x`` (mm). A piece
+    that ends on the plane gives its end face; a piece that crosses the plane is cut."""
+    fwd = frame.fwd
+    area = moment = 0.0
+    for b in pieces:
+        bx0, bx1 = _ship_extent(frame, [b], 0)
+        faces = []
+        if bx0 + ON_PLANE < x < bx1 - ON_PLANE:
+            for piece in _split_at(cad, frame, b.name, frame.to_model([x, 0.0, 0.0]), fwd, notes):
+                faces += _faces_on_plane(cad, frame, piece, 0, x, fwd)
+        elif abs(bx0 - x) <= ON_PLANE:
+            faces += _faces_on_plane(cad, frame, b.name, 0, x, -fwd)
+        elif abs(bx1 - x) <= ON_PLANE:
+            faces += _faces_on_plane(cad, frame, b.name, 0, x, fwd)
+        for f in faces:
+            area += f.area
+            moment += f.area * frame.to_ship(f.centroid)[2]
+    return area, (moment / area if area else 0.0)
+
+
+def _wetted(cad: Cad, frame, bodies: Sequence[str], T: float, notes: list[str]) -> float:
+    """Wetted area (mm²) of bodies below the waterplane z = T (mm), the waterplane faces excluded."""
+    up = frame.upv
+    total = 0.0
+    measured = cad.measure(list(bodies))
+    for name, b in measured.items():
+        lo, hi = _ship_z_range(frame, b)
+        if hi <= T:
+            total += b.area
+        elif lo < T:
+            for piece, pb in cad.measure(_split_at(cad, frame, name, frame.to_model([0.0, 0.0, T]), up, notes)).items():
+                if _ship_z_range(frame, pb)[1] <= T + CUT_TOL:
+                    total += pb.area - sum(f.area for f in _faces_on_plane(cad, frame, piece, 2, T, up, CUT_TOL))
+    return total
+
+
+@with_openings
+def measure(cad: Cad, hull: Hull, draft_m: float, *, cstern: float = 0.0, appendages: Sequence[str] = (),
+            k2: float = 1.5, sapp: float | None = None) -> Measured:
+    """The Holtrop-Mennen inputs of the hull upright at an even-keel draft (m).
+
+    - L, B, volume, LCB, Cm, Cwp and S come from ``hydrostatics.upright``.
+    - x_ap and x_fp are the ends of the waterline. LCB is in % of L from its middle.
+    - AT is the area, below the waterplane, of the hull's faces on the aft end plane of the
+      waterline's hull pieces (a transom normal to x). A raked or a pointed stern gives 0.
+    - ABT and hB are the area and centroid height of the section at x_fp of the hull pieces
+      that go forward of it (a bulb). With no bulb, ABT is 0.
+    - iE is the angle of a least-squares line through the half-breadths of the waterline at
+      1 % to 5 % of LWL aft of x_fp (``IE_FIT``).
+    - SAPP is the wetted area of the appendage bodies, or the value given.
+    """
+    from .offsets import offsets
+
+    frame = hull.frame
+    up = frame.upv
+    (row,) = upright(cad, hull, [draft_m])
+    notes = list(row.notes)
+    T = draft_m / MM
+    with cad.scratch():
+        whole = cad.measure(hull.bodies)
+        pieces: list[str] = []
+        for body in hull.bodies:
+            lo, hi = _ship_z_range(frame, whole[body])
+            if hi <= T:
+                pieces.append(body)
+            elif lo < T:
+                pieces += _split_at(cad, frame, body, frame.to_model([0.0, 0.0, T]), up, notes)
+        sub = [b for b in cad.measure(pieces).values() if _ship_z_range(frame, b)[1] <= T + CUT_TOL]
+        # The waterline's ends: the extent of the pieces that reach the waterplane.
+        wl = [b for b in sub if _ship_z_range(frame, b)[1] >= T - CUT_TOL
+              and _faces_on_plane(cad, frame, b.name, 2, T, up, CUT_TOL)]
+        x_ap, x_fp = _ship_extent(frame, wl, 0)
+        # Transom: faces on the aft end plane of the waterline pieces, normal aft.
+        at = sum(f.area for b in wl if abs(_ship_extent(frame, [b], 0)[0] - x_ap) <= ON_PLANE
+                 for f in _faces_on_plane(cad, frame, b.name, 0, x_ap, -frame.fwd))
+        # Bulb: the section at FP of the pieces that go forward of it.
+        ahead = [b for b in sub if _ship_extent(frame, [b], 0)[1] > x_fp + ON_PLANE]
+        abt, hb = _section(cad, frame, ahead, x_fp, frame.fwd, notes) if ahead else (0.0, 0.0)
+        s_app = _wetted(cad, frame, appendages, T, notes) * MM2 if appendages and sapp is None else (sapp or 0.0)
+    lwl = (x_fp - x_ap)
+    if abs(lwl * MM - row.lwl) > 1e-3:
+        notes.append(f"the waterline ends give LWL {lwl * MM:.3f} m, the hydrostatics {row.lwl:.3f} m")
+    xs = [x_fp - k * lwl for k in IE_FIT]
+    off = offsets(cad, hull, xs, [T])
+    hbr = off.hb[:, 0]
+    slope = -np.polyfit(np.array(xs), hbr, 1)[0]   # half-breadth grows aft
+    ie = math.degrees(math.atan(max(slope, 0.0)))
+    if slope <= 0:
+        notes.append("the waterline does not narrow toward the bow near FP: iE is 0; give iE or use the formula")
+    x_mid = (x_ap + x_fp) / 2
+    rho = hull.density * 1000
+    p = Particulars(
+        L=row.lwl, B=row.bwl, TF=draft_m, TA=draft_m, volume=row.volume,
+        lcb=(row.lcb - x_mid * MM) / row.lwl * 100, cm=row.cm, cwp=row.cwp, S=row.wsa,
+        abt=abt * MM2, hb=hb * MM, at=at * MM2, sapp=s_app, k2=k2, cstern=cstern, ie=ie,
+        rho=rho, nu=viscosity(hull.density),
+    )
+    return Measured(p, x_ap=x_ap * MM, x_fp=x_fp * MM, ie_fit=[k * lwl * MM for k in IE_FIT], notes=notes)
+
+
+def with_formulas(p: Particulars, ie: bool = False, s: bool = False) -> Particulars:
+    """The particulars with Holtrop's formula for iE and/or S in place of the measured values."""
+    return replace(p, ie=None if ie else p.ie, S=None if s else p.S)
