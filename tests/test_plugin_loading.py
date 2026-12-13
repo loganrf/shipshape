@@ -102,3 +102,48 @@ def test_stability_from_condition(cad, design):
     assert res["assessment"]["flooding_angle"] == pytest.approx(cs.assessment.flooding_angle, abs=1e-6)
     with pytest.raises(Exception, match="no condition"):
         entry(cad, "stab-gz", hull=[{"type": "body", "name": "Barge"}], forward="+X", condition="Nope")
+
+
+WEATHER = {"windage": [{"name": "House", "area": 10.0, "z": 4.5}], "hull_windage": True, "deck_edge": True,
+           "bilge_keel_area": 0.0, "sharp_bilge": False}
+
+
+@pytest.mark.parametrize("tcg", [0.0, 0.3])
+def test_weather_criterion(cad, design, tcg):
+    """stab-gz with is2008-general: the same 2.3 results as condition_stability, on both sides."""
+    data = json.loads(json.dumps(DATA))
+    data["items"][1]["tcg"] = tcg
+    data["weather"] = WEATHER
+    entry(cad, "loading-data", data=json.dumps(data), mode="replace")
+    heels = list(range(0, 55, 5))
+    res = entry(cad, "stab-gz", hull=[{"type": "body", "name": "Barge"}], forward="+X", condition="Departure",
+                criteria="is2008-general", heel_max_deg=50, heel_step_deg=5)
+    cs = condition_stability(cad, design, Loading.from_json(data), "Departure", criteria="is2008-general", heels=heels)
+    got, want = res["assessment"], cs.assessment.as_dict()
+    assert got["set_name"] == want["set_name"]
+    assert len(got["weather"]) == len(want["weather"]) == 2
+    for g, w in zip(got["weather"], want["weather"]):
+        assert g["direction"] == w["direction"]
+        for k in ("lw1", "lw2", "z", "theta0", "theta1", "theta_e", "theta2", "area_a", "area_b", "theta0_limit",
+                  "x1", "x2", "k", "s", "r", "roll_period"):
+            assert g[k] == pytest.approx(w[k], rel=1e-5, abs=1e-6), (w["direction"], k)
+        assert (g["theta_c"] is None) == (w["theta_c"] is None)
+        assert g["warnings"] == w["warnings"]
+    assert [c["id"] for c in got["checks"]] == [c["id"] for c in want["checks"]]
+    for g, w in zip(got["checks"], want["checks"]):
+        assert g["value"] == pytest.approx(w["value"], rel=1e-5, abs=1e-6), w["id"]
+        assert g["passed"] == w["passed"], w["id"]
+    assert got["passed"] == want["passed"]
+
+
+def test_weather_inputs_entry(cad, design):
+    entry(cad, "loading-data", data=json.dumps(DATA), mode="replace")
+    entry(cad, "weather-inputs", windage="House 10 4.5; Mast 1,5 8", bilge_keel_area_m2=2.0, roll_period_s=0)
+    w = stored(cad)["weather"]
+    assert w == {"windage": [{"name": "House", "area": 10.0, "z": 4.5}, {"name": "Mast", "area": 1.5, "z": 8.0}],
+                 "hull_windage": True, "deck_edge": True, "bilge_keel_area": 2.0, "sharp_bilge": False}
+    with pytest.raises(Exception, match="give a name"):
+        entry(cad, "weather-inputs", windage="10 4.5")
+    with pytest.raises(Exception, match="50°"):
+        entry(cad, "stab-gz", hull=[{"type": "body", "name": "Barge"}], forward="+X", condition="Departure",
+              criteria="is2008-general", heel_max_deg=40)

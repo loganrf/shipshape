@@ -86,10 +86,19 @@ pub fn stab_text(out: &Value) -> String {
         let verdict = if a["passed"].as_bool() == Some(true) { "PASS" } else { "FAIL" };
         s.push_str(&format!("{}: {verdict}\n", a["set_name"].as_str().unwrap_or_default()));
         for k in a["checks"].as_array().into_iter().flatten() {
-            s.push_str(&format!("{} {}: {} (min {:.3}) {}  {}\n", k["id"].as_str().unwrap_or_default(),
+            let bound = if k["id"] == "2.3.1.1" { "max" } else { "min" };
+            s.push_str(&format!("{} {}: {} ({bound} {:.3}) {}  {}\n", k["id"].as_str().unwrap_or_default(),
                                 k["text"].as_str().unwrap_or_default(), opt(&k["value"], 3), num(&k["limit"]),
                                 k["unit"].as_str().unwrap_or_default(),
                                 if k["passed"].as_bool() == Some(true) { "pass" } else { "FAIL" }));
+        }
+        for w in a["weather"].as_array().into_iter().flatten() {
+            s.push_str(&format!("  Wind to {}: lw1 {:.4} m, θ0 {:.2}°, θ1 {:.2}°, θ2 {:.2}°, area a {:.4}, area b {:.4} m·rad\n",
+                                w["direction"].as_str().unwrap_or_default(), num(&w["lw1"]), num(&w["theta0"]),
+                                num(&w["theta1"]), num(&w["theta2"]), num(&w["area_a"]), num(&w["area_b"])));
+            for t in w["warnings"].as_array().into_iter().flatten() {
+                s.push_str(&format!("    Warning: {}\n", t.as_str().unwrap_or_default()));
+            }
         }
         s.push_str(a["note"].as_str().unwrap_or_default());
     }

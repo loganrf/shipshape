@@ -16,11 +16,12 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | Entry | What it does |
 | --- | --- |
 | `hydro-table` (Hydrostatics) | The upright hydrostatic table at drafts in equal steps: the same keys as `shipshape.hydrostatics.Row` (∇, Δ, LCB, TCB, KB, Awp, LCF, TCF, IT, IL, BMt, BMl, KMt, KMl, TPC, MCT, WSA, LWL, BWL, Am, Cb, Cp, Cm, Cwp). A long job. |
-| `stab-gz` (Stability (GZ and criteria)) | For one loading: the free-floating equilibrium with GMt, the GZ curve with free trim, the heel at which each downflooding point goes under, and the IMO 2008 IS Code, Part A, 2.2 checks. A long job. |
+| `stab-gz` (Stability (GZ and criteria)) | For one loading: the free-floating equilibrium with GMt, the GZ curve with free trim, the heel at which each downflooding point goes under, and the IMO 2008 IS Code, Part A, 2.2 checks, and the 2.3 weather criterion if you select it. A long job. |
 | `weight-item` (Weight item) | Adds, changes or removes one weight item: a mass and its centre, or a body whose material gives them. |
 | `tank` (Tank) | Adds, changes or removes one tank: a closed body, or the hull's inside cut by a box. |
 | `condition` (Loading condition) | Adds, changes or removes one loading condition: the items on board and the tank fills. |
 | `loading-data` (Loading data) | Shows all the loading data in a note. It can also add or replace the data from JSON, and set the downflooding points. |
+| `weather-inputs` (Weather criterion inputs) | Sets the inputs of the IS Code 2.3 weather criterion in the loading data. |
 | `loading-report` (Loading conditions report) | Δ, LCG, TCG, KG and FSM of each loading condition, in a note and a drawing. A long job. |
 | `kn-table` (KN cross curves) | KN at displacements in equal steps and at each heel. G is on the baseline at the upright LCB. A long job. |
 
@@ -53,7 +54,10 @@ The hull and frame fields are the same as for Hydrostatics.
 - **TCG** (m, + to port), **Free surface moment** (t·m): KG_fluid = KG + FSM / Δ.
 - **Last heel**, **Heel step** (°): default 0° to 80° in 5° steps. The criteria need 40° or more.
 - **Free trim**: on by default, as in the Python code.
-- **Criteria**: IS Code 2.2, or none.
+- **Criteria**: IS Code 2.2, IS Code 2.2 and 2.3 (weather), or none. 2.3 needs the GZ curve to
+  50°. It takes its inputs from the loading data (see **Weather criterion inputs**). With TCG = 0
+  the wind to port is the mirror of the wind to starboard; else the plugin also finds the GZ
+  curve to port, so the run takes about twice as long. The worse side counts.
 - **Downflooding points**: one line of text, `name x y z` for each point, with `;` between
   points. x is from AP, y to port, z above the baseline, all in m. For example:
   `Vent 20 -2 3; Hatch 12 1.5 2.8`. The smallest heel at which one goes under is φf for the
@@ -94,6 +98,14 @@ the data before it saves it, and writes the data in the note "Shipshape: loading
 level comes from the Illinois search on the tank volume, as in Python. The FSM of a tank is ρ·i
 of its free surface at that level.
 
+- **Weather criterion inputs**: **Windage items**: a name, the area in m² and its centre height
+  in m above the baseline, with `;` between (for example `Wheelhouse 14 5.2; Mast 2 8`). Add
+  deckhouses, masts and deck cargo here. **Add the hull's profile from the design**: on by
+  default; off: give all the windage as items, and Z is then measured to half the mean draught.
+  **Find the deck edge from the design**: on by default; it gives the deck edge immersion
+  angle for the θ0 limit (80 % of it, or 16°). **Bilge keel and bar keel area** (m²),
+  **Sharp bilges** (k = 0.7), **Roll period** (s; 0: the formula of 2.3.4).
+
 In **Stability**, a **Loading condition** name gives Δ, LCG, TCG, KG and FSM from the data. The
 typed numbers are then not used.
 
@@ -115,7 +127,8 @@ The reply also has `frame` (the ship frame used) and `budget` (host calls, guest
 - One midship station for all drafts (see above).
 - `stab-gz` and `kn-table` cut the hull in two at the reference station first, then cut each
   half with the inclined waterplane.
-- `stab-gz` does not have the weather criterion (IS Code 2.3) yet (docs/phase3.md, step 3b).
+- The deck edge points come from a cut at each of 11 stations, with no retries. On the 100 ft
+  hull all the cuts work.
 
 ## Build, test and install
 

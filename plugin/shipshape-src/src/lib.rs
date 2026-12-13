@@ -7,9 +7,10 @@
 //! Entries:
 //! - `hydro-table`: the upright hydrostatic table (HS-01 to HS-03, HS-07).
 //! - `stab-gz`: the equilibrium, the GZ curve with free trim, downflooding angles and the IS Code
-//!   2.2 criteria for one loading (HS-05, ST-01, ST-03, ST-04).
+//!   2.2 criteria, and the 2.3 weather criterion with `is2008-general`, for one loading (HS-05,
+//!   ST-01, ST-03, ST-04).
 //! - `kn-table`: KN cross curves (ST-02).
-//! - `weight-item`, `tank`, `condition`, `loading-data`: the loading data kept in the design
+//! - `weight-item`, `tank`, `condition`, `loading-data`, `weather-inputs`: the loading data kept in the design
 //!   (WT-01 to WT-06); `loading-report`: the weight and centre of each condition.
 
 wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
@@ -23,6 +24,7 @@ pub mod loading;
 pub mod note;
 pub mod plots;
 pub mod stab;
+pub mod weather;
 
 use craft::host::limits;
 use craft::plugin::types::{FieldFailure, PluginError};
@@ -47,6 +49,7 @@ impl Guest for Plugin {
             "tank" => tank(&p)?,
             "condition" => condition(&p)?,
             "loading-data" => loading_data(&p)?,
+            "weather-inputs" => weather_inputs(&p)?,
             "loading-report" => loading_report(&p)?,
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
         };
@@ -81,7 +84,12 @@ fn stab_gz(p: &Value) -> Result<Value, PluginError> {
     let x_ref = p["x_ref_mm"].as_f64();
     // A loading condition from the design's loading data, else the numbers of the form.
     let cond_name = p["condition"].as_str().map(str::trim).filter(|s| !s.is_empty());
-    let doc = if cond_name.is_some() || p["downflooding_from_data"].as_bool().unwrap_or(true) {
+    let criteria = p["criteria"].as_str().unwrap_or("is2008-2.2");
+    if !matches!(criteria, "is2008-2.2" | "is2008-general" | "none") {
+        return Err(PluginError::Unsupported(format!("the criteria set `{criteria}`: use is2008-2.2, is2008-general or none")));
+    }
+    let general = criteria == "is2008-general";
+    let doc = if general || cond_name.is_some() || p["downflooding_from_data"].as_bool().unwrap_or(true) {
         Some(loading::load()?)
     } else {
         None
@@ -104,12 +112,9 @@ fn stab_gz(p: &Value) -> Result<Value, PluginError> {
     };
     let kg_fluid = kg + fsm / disp;
     let heels = heels(p)?;
-    let criteria = p["criteria"].as_str().unwrap_or("is2008-2.2");
-    if !matches!(criteria, "is2008-2.2" | "none") {
-        return Err(PluginError::Unsupported(format!("the criteria set `{criteria}`: use is2008-2.2 or none")));
-    }
-    if criteria != "none" && *heels.last().unwrap() < criteria::NEEDS_HEEL {
-        return Err(invalid("heel_max_deg", format!("the criteria need the GZ curve to {}°", criteria::NEEDS_HEEL)));
+    let needs = if general { criteria::NEEDS_HEEL_WEATHER } else { criteria::NEEDS_HEEL };
+    if criteria != "none" && *heels.last().unwrap() < needs {
+        return Err(invalid("heel_max_deg", format!("the criteria need the GZ curve to {needs}°")));
     }
     let mut points = flooding_points(p)?;
     if let Some(d) = &doc {
@@ -124,17 +129,119 @@ fn stab_gz(p: &Value) -> Result<Value, PluginError> {
         None => stab::upright_lcb(&hull, disp, x_ref)?,
     };
     let g = [lcg, tcg, kg_fluid];
-    control::progress(0.0, "equilibrium");
+    let flood_names: Vec<String> = points.iter().map(|(k, _)| k.clone()).collect();
+    // The weather criterion also needs the deck edge points, on both sides. With TCG = 0 a heel
+    // to port is the mirror of a heel to starboard, so mirrored points ("name~") give both.
+    let wcfg = doc.as_ref().map(|d| d["weather"].clone()).unwrap_or(Value::Null);
+    let symmetric = tcg.abs() < 1e-9;
+    let mut deck = Vec::new();
+    if general && wcfg["deck_edge"].as_bool().unwrap_or(true) {
+        control::progress(0.0, "deck edge");
+        deck = weather::deck_edge(&hull)?;
+    }
+    let mut all_points = points.clone();
+    all_points.extend(deck.iter().cloned());
+    if general && symmetric {
+        let mirrored: Vec<(String, V3)> = all_points.iter().map(|(k, v)| (format!("{k}~"), [v[0], -v[1], v[2]])).collect();
+        all_points.extend(mirrored);
+    }
+    control::progress(0.05, "equilibrium");
     let fl = stab::equilibrium(&hull, disp, g, x_ref, true)?;
-    let curve = stab::gz_curve(&hull, disp, g, &heels, &points, x_ref, p["free_trim"].as_bool().unwrap_or(true),
-                               |f| control::progress((0.1 + 0.9 * f) as f32, "GZ curve"))?;
-    let flood_angle = curve.flooding.iter().filter_map(|(_, a)| *a).reduce(f64::min);
+    let free_trim = p["free_trim"].as_bool().unwrap_or(true);
+    let curve = stab::gz_curve(&hull, disp, g, &heels, &all_points, x_ref, free_trim,
+                               |f| control::progress((0.1 + if general { 0.5 } else { 0.9 } * f) as f32, "GZ curve"))?;
+    let first_of = |c: &stab::GzCurve, names: &[String]| c.flooding.iter()
+        .filter(|(k, _)| names.contains(k)).filter_map(|(_, a)| *a).reduce(f64::min);
+    let flood_angle = first_of(&curve, &flood_names);
     let gz: Vec<f64> = curve.points.iter().map(|q| q.gz).collect();
+    let gm0 = fl["gmt"].as_f64().unwrap_or(f64::NAN);
+    let weather_results = if general {
+        // As stability._weather_both_sides.
+        let fr = hull.frame;
+        let whole_b = host::measure(&hull.bodies)?;
+        let ext = |k: usize| whole_b.iter().map(|b| fr.extent(b.lo, b.hi, k))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |a, e| (a.0.min(e.0), a.1.max(e.1)));
+        let ((_, x1), (y0, y1)) = (ext(0), ext(1));
+        let l = hull.lpp.unwrap_or(x1) * 1e-3;
+        let (ap, fp) = (host::num(&fl["draft_ap"]), host::num(&fl["draft_fp"]));
+        let d = (ap + fp) / 2.0;
+        let wl = move |x: f64| ap + (fp - ap) * x / l;
+        let mut parts: Vec<(f64, f64)> = Vec::new();
+        for w in wcfg["windage"].as_array().into_iter().flatten() {
+            parts.push((host::num(&w["area"]), host::num(&w["z"])));
+        }
+        let mut under_z = d / 2.0;
+        if wcfg["hull_windage"].as_bool().unwrap_or(true) {
+            control::progress(0.6, "windage");
+            let (au, zu, _, zd) = weather::windage(&hull, &wl)?;
+            parts.push((au, zu));
+            under_z = zd;
+        }
+        let area: f64 = parts.iter().map(|p| p.0).sum();
+        let za = if area > 0.0 { parts.iter().map(|p| p.0 * p.1).sum::<f64>() / area } else { f64::NAN };
+        if !(area > 0.0) {
+            return Err(invalid("criteria", "the weather criterion needs a windage area: give windage items or use the hull's"));
+        }
+        let rows = hydro::upright(&hull, &[d * 1e3], |_| {})?;
+        let row = hydro::row(&rows[0], hull.density, hull.lpp);
+        let (heels_all, gz_all, port_curve) = if symmetric {
+            let mut hs: Vec<f64> = heels.iter().map(|h| -h).chain(heels.iter().copied()).collect();
+            hs.sort_by(f64::total_cmp);
+            hs.dedup();
+            let gzs = hs.iter().map(|&h| {
+                let q = curve.points.iter().find(|q| q.heel == h.abs()).unwrap();
+                if h >= 0.0 { q.gz } else { -q.gz }
+            }).collect::<Vec<_>>();
+            (hs, gzs, None)
+        } else {
+            control::progress(0.7, "GZ curve to port");
+            let port_heels: Vec<f64> = heels.iter().map(|h| -h).collect();
+            let pc = stab::gz_curve(&hull, disp, g, &port_heels, &all_points, x_ref, free_trim,
+                                    |f| control::progress((0.7 + 0.3 * f) as f32, "GZ curve to port"))?;
+            let mut merged: Vec<(f64, f64)> = pc.points.iter().map(|q| (q.heel, q.gz)).collect();
+            for q in &curve.points {
+                merged.retain(|m| m.0 != q.heel);
+                merged.push((q.heel, q.gz));
+            }
+            merged.sort_by(|a, b| a.0.total_cmp(&b.0));
+            (merged.iter().map(|m| m.0).collect(), merged.iter().map(|m| m.1).collect(), Some(pc))
+        };
+        let sp = criteria::Spline::new(&heels_all, &gz_all).map_err(|e| invalid("heel_max_deg", e))?;
+        let sides = weather::Sides { spline: &sp, lo: heels_all[0], hi: *heels_all.last().unwrap() };
+        let deck_names = |pre: &str, tilde: bool| -> Vec<String> {
+            deck.iter().filter(|(k, _)| k.starts_with(pre)).map(|(k, _)| if tilde { format!("{k}~") } else { k.clone() }).collect()
+        };
+        let mut out = Vec::new();
+        for (sign, side) in [(1.0, "starboard"), (-1.0, "port")] {
+            let (f_names, d_names, src): (Vec<String>, Vec<String>, &stab::GzCurve) = if side == "starboard" {
+                (flood_names.clone(), deck_names("deck_s", false), &curve)
+            } else if symmetric {
+                (flood_names.iter().map(|k| format!("{k}~")).collect(), deck_names("deck_p", true), &curve)
+            } else {
+                (flood_names.clone(), deck_names("deck_p", false), port_curve.as_ref().unwrap())
+            };
+            let phi_f = first_of(src, &f_names).map(f64::abs);
+            let deck_angle = first_of(src, &d_names).map(f64::abs);
+            let w = weather::Inputs {
+                displacement: disp, windage_area: area, windage_z: za, underwater_z: under_z,
+                breadth: (y1 - y0) * 1e-3, draft: d, lwl: host::num(&row["lwl"]), cb: host::num(&row["cb"]),
+                kg: kg_fluid, gm: gm0,
+                bilge_keel_area: wcfg["bilge_keel_area"].as_f64().unwrap_or(0.0),
+                sharp_bilge: wcfg["sharp_bilge"].as_bool().unwrap_or(false),
+                roll_period: wcfg["roll_period"].as_f64(),
+                deck_edge_angle: deck_angle,
+            };
+            out.push(sides.side(sign, &w, phi_f).map_err(|e| invalid("criteria", e))?);
+        }
+        Some(out)
+    } else {
+        None
+    };
     let assessment = if criteria == "none" {
         Value::Null
     } else {
-        let gm0 = fl["gmt"].as_f64().unwrap_or(f64::NAN);
-        criteria::assess(&heels, &gz, gm0, flood_angle, disp, kg_fluid).map_err(|e| invalid("heel_max_deg", e))?
+        criteria::assess(&heels, &gz, gm0, flood_angle, disp, kg_fluid, weather_results.as_deref())
+            .map_err(|e| invalid("heel_max_deg", e))?
     };
     let flooding: serde_json::Map<String, Value> = curve.flooding.iter().map(|(k, a)| (k.clone(), json!(a))).collect();
     let mut out = json!({
@@ -296,6 +403,35 @@ fn condition(p: &Value) -> Result<Value, PluginError> {
     let fills = loading::parse_fills(p["fills"].as_str().unwrap_or("")).map_err(|e| invalid("fills", e))?;
     loading::upsert(&mut doc, "conditions", json!({"name": name, "items": items, "fills": fills}));
     save_loading(p, doc, format!("condition {name}"))
+}
+
+/// `weather-inputs`: the inputs of the weather criterion (IS Code 2.3) in the loading data, as
+/// the `weather` entry of a Python loading file.
+fn weather_inputs(p: &Value) -> Result<Value, PluginError> {
+    let mut doc = loading::load()?;
+    let mut windage = Vec::new();
+    for part in p["windage"].as_str().unwrap_or("").split(';').map(str::trim).filter(|s| !s.is_empty()) {
+        let mut words: Vec<&str> = part.split_whitespace().collect();
+        let num = |w: Option<&str>| w.and_then(|w| w.replace(',', ".").parse::<f64>().ok());
+        let z = num(words.pop());
+        let area = num(words.pop());
+        match (area, z, words.is_empty()) {
+            (Some(a), Some(z), false) if a >= 0.0 => windage.push(json!({"name": words.join(" "), "area": a, "z": z})),
+            _ => return Err(invalid("windage", format!("`{part}`: give a name, the area in m² and its centre height in m"))),
+        }
+    }
+    let mut w = json!({
+        "windage": windage,
+        "hull_windage": p["hull_windage"].as_bool().unwrap_or(true),
+        "deck_edge": p["deck_edge"].as_bool().unwrap_or(true),
+        "bilge_keel_area": p["bilge_keel_area_m2"].as_f64().unwrap_or(0.0),
+        "sharp_bilge": p["sharp_bilge"].as_bool().unwrap_or(false),
+    });
+    if let Some(t) = p["roll_period_s"].as_f64().filter(|t| *t > 0.0) {
+        w["roll_period"] = json!(t);
+    }
+    doc["weather"] = w;
+    save_loading(p, doc, "weather criterion inputs".into())
 }
 
 /// `loading-data`: shows the loading data, or merges in (or replaces it with) a loading file's

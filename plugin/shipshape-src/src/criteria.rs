@@ -1,7 +1,7 @@
 //! Stability criteria (spec ST-04 to ST-06), as `shipshape.criteria`.
 //!
-//! The plugin has the IMO 2008 IS Code, Part A, 2.2 set. The weather criterion (Part A, 2.3)
-//! needs the windage of the design, which is not in the plugin yet (docs/phase3.md).
+//! The plugin has two sets: `is2008-2.2` (IMO 2008 IS Code, Part A, 2.2) and `is2008-general`
+//! (2.2 and the weather criterion of 2.3, from `weather`).
 //! Between the computed heels, GZ is a natural cubic spline.
 
 use serde_json::{Value, json};
@@ -112,12 +112,20 @@ const IS_CODE_2_2: [Criterion; 6] = [
 pub const SET_NAME: &str = "IMO 2008 IS Code, Part A, 2.2";
 pub const SET_NOTE: &str = "Part A, 2.3 (severe wind and rolling, the weather criterion) is also mandatory and is not checked here.";
 
+pub const GENERAL_NAME: &str = "IMO 2008 IS Code, Part A, chapter 2 (general criteria: 2.2 and 2.3)";
+pub const GENERAL_NOTE: &str = "2.3 uses the tables of 2.3.4. Check its windage inputs: the hull's profile comes from the design; add deckhouses, masts and deck cargo as windage items.";
+
 /// The largest heel (degrees) that the set needs on the GZ curve.
 pub const NEEDS_HEEL: f64 = 40.0;
+/// The largest heel that the weather criterion needs (θ2 is 50° or less).
+pub const NEEDS_HEEL_WEATHER: f64 = 50.0;
 
 /// Checks a GZ curve (degrees, m) against IS Code Part A, 2.2 (ST-04). The result has the keys
 /// of `criteria.Assessment.as_dict`.
-pub fn assess(heels: &[f64], gz: &[f64], gm0: f64, flooding_angle: Option<f64>, displacement: f64, kg_fluid: f64) -> Result<Value, String> {
+/// With `weather` (one 2.3 result for each side, from `weather::assess`), the set is
+/// `is2008-general`, with the checks 2.3.1.1 and 2.3.1.2 for the worse side.
+pub fn assess(heels: &[f64], gz: &[f64], gm0: f64, flooding_angle: Option<f64>, displacement: f64, kg_fluid: f64,
+              weather: Option<&[Value]>) -> Result<Value, String> {
     let sp = Spline::new(heels, gz)?;
     let end = *heels.last().unwrap();
     let rad = std::f64::consts::PI / 180.0;
@@ -159,7 +167,50 @@ pub fn assess(heels: &[f64], gz: &[f64], gm0: f64, flooding_angle: Option<f64>, 
         checks.push(json!({"id": id, "text": text, "value": value, "limit": limit, "unit": unit,
                            "margin": value - limit, "passed": passed, "detail": detail}));
     }
-    Ok(json!({"set_name": SET_NAME, "note": SET_NOTE, "condition": "", "displacement": displacement,
+    let (name, note) = match weather {
+        Some(w) => {
+            for c in weather_checks(w)? {
+                all &= c["passed"] == true;
+                checks.push(c);
+            }
+            (GENERAL_NAME, GENERAL_NOTE)
+        }
+        None => (SET_NAME, SET_NOTE),
+    };
+    Ok(json!({"set_name": name, "note": note, "condition": "", "displacement": displacement,
               "kg_fluid": kg_fluid, "gm0": gm0, "flooding_angle": flooding_angle, "checks": checks,
-              "weather": [], "passed": all}))
+              "weather": weather.unwrap_or(&[]), "passed": all}))
+}
+
+/// 2.3.1.1 (θ0 ≤ 16° and 80 % of the deck edge angle) and 2.3.1.2 (area b ≥ area a), each for
+/// the worse side, as `criteria._weather_check`.
+fn weather_checks(results: &[Value]) -> Result<Vec<Value>, String> {
+    let f = |w: &Value, k: &str| w[k].as_f64().unwrap_or(f64::NAN);
+    let worst = |key: &dyn Fn(&Value) -> f64| -> &Value {
+        results.iter().fold(None::<&Value>, |best, w| match best {
+            Some(b) if key(b) >= key(w) => Some(b),
+            _ => Some(w),
+        }).unwrap()
+    };
+    if results.is_empty() {
+        return Err("the weather criterion needs its inputs".into());
+    }
+    let warn = |w: &Value| {
+        let ws: Vec<&str> = w["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        if ws.is_empty() { String::new() } else { format!("; {}", ws.join("; ")) }
+    };
+    let heel = worst(&|w| f(w, "theta0") - f(w, "theta0_limit").min(16.0));
+    let limit = f(heel, "theta0_limit").min(16.0);
+    let m1 = limit - f(heel, "theta0");
+    let area = worst(&|w| -(f(w, "area_b") - f(w, "area_a")));
+    let m2 = f(area, "area_b") - f(area, "area_a");
+    Ok(vec![
+        json!({"id": "2.3.1.1", "text": "Steady wind heel θ0", "value": f(heel, "theta0"), "limit": limit, "unit": "°",
+               "margin": m1, "passed": m1 >= 0.0,
+               "detail": format!("wind to {}; lw1 = {:.4} m{}", heel["direction"].as_str().unwrap_or(""), f(heel, "lw1"), warn(heel))}),
+        json!({"id": "2.3.1.2", "text": "Area b ≥ area a", "value": f(area, "area_b"), "limit": f(area, "area_a"),
+               "unit": "m·rad", "margin": m2, "passed": m2 >= 0.0,
+               "detail": format!("wind to {}; θ1 = {:.1}°, θ2 = {:.1}°, lw2 = {:.4} m{}", area["direction"].as_str().unwrap_or(""),
+                                 f(area, "theta1"), f(area, "theta2"), f(area, "lw2"), warn(area))}),
+    ])
 }

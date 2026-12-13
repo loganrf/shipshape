@@ -205,10 +205,15 @@
           "title": "IMO 2008 IS Code, Part A, 2.2"
         },
         {
+          "const": "is2008-general",
+          "title": "IMO 2008 IS Code, Part A, 2.2 and 2.3 (weather)"
+        },
+        {
           "const": "none",
           "title": "None"
         }
-      ]
+      ],
+      "description": "2.3 (the weather criterion) takes its inputs from the loading data (Weather criterion inputs), and needs the GZ curve to 50°."
     },
     "flooding": {
       "type": "string",
@@ -458,6 +463,41 @@
       "type": "number",
       "title": "Box z to",
       "unit": "m"
+    },
+    "windage_text": {
+      "type": "string",
+      "title": "Windage items",
+      "default": "",
+      "description": "Lateral areas above the water that are not the hull: a name, the area in m² and its centre height in m above the baseline, with ';' between. For example: Wheelhouse 14 5.2; Mast 2 8"
+    },
+    "hull_windage": {
+      "type": "boolean",
+      "title": "Add the hull's profile from the design",
+      "default": true
+    },
+    "deck_edge": {
+      "type": "boolean",
+      "title": "Find the deck edge from the design (θ0 limit)",
+      "default": true
+    },
+    "bilge_keel_area": {
+      "type": "number",
+      "title": "Bilge keel and bar keel area",
+      "default": 0,
+      "minimum": 0,
+      "unit": "m²"
+    },
+    "sharp_bilge": {
+      "type": "boolean",
+      "title": "Sharp bilges (k = 0.7)",
+      "default": false
+    },
+    "roll_period": {
+      "type": "number",
+      "title": "Roll period (0: the 2.3.4 formula)",
+      "default": 0,
+      "minimum": 0,
+      "unit": "s"
     }
   },
   "runtime": {
@@ -481,7 +521,8 @@
       "drawing.view.base",
       "drawing.open",
       "storage.get",
-      "storage.set"
+      "storage.set",
+      "inspect.classify_points"
     ],
     "entries": [
       {
@@ -848,6 +889,40 @@
             },
             "flooding": {
               "$ref": "#/$defs/flooding"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "weather-inputs",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Weather criterion inputs",
+          "x-solidcraft-icon": "icons/weather-inputs.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [],
+          "properties": {
+            "windage": {
+              "$ref": "#/$defs/windage_text"
+            },
+            "hull_windage": {
+              "$ref": "#/$defs/hull_windage"
+            },
+            "deck_edge": {
+              "$ref": "#/$defs/deck_edge"
+            },
+            "bilge_keel_area_m2": {
+              "$ref": "#/$defs/bilge_keel_area"
+            },
+            "sharp_bilge": {
+              "$ref": "#/$defs/sharp_bilge"
+            },
+            "roll_period_s": {
+              "$ref": "#/$defs/roll_period"
             },
             "note": {
               "$ref": "#/$defs/note"
