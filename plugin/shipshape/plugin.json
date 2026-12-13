@@ -509,31 +509,92 @@
       "type": "string",
       "title": "Name (for example Wheelhouse, Mast, Sail)",
       "description": "A new name adds an item; the name of one that is there changes it."
+    },
+    "file_stem": {
+      "type": "string",
+      "title": "File name (no extension)",
+      "default": "hull",
+      "maxLength": 64
+    },
+    "stl_units": {
+      "type": "string",
+      "title": "STL units",
+      "default": "m",
+      "oneOf": [
+        {
+          "const": "m",
+          "title": "Metres"
+        },
+        {
+          "const": "mm",
+          "title": "Millimetres"
+        }
+      ]
+    },
+    "half": {
+      "type": "boolean",
+      "title": "Half hull (port side, closed on the centreplane)",
+      "default": false
+    },
+    "chord": {
+      "type": "number",
+      "title": "Chord tolerance",
+      "default": 1,
+      "minimum": 0.001,
+      "maximum": 1000,
+      "unit": "mm"
+    },
+    "ship_frame": {
+      "type": "boolean",
+      "title": "Ship coordinates (x from AP, y to port, z from the baseline)",
+      "default": true
+    },
+    "cfd_draft": {
+      "type": "number",
+      "title": "Draft for the sidecar data (blank: none)",
+      "minimum": 0,
+      "unit": "mm"
+    },
+    "cfd_lcg": {
+      "type": "number",
+      "title": "LCG from AP for the sidecar (blank: LCB)",
+      "unit": "m"
+    },
+    "openfoam": {
+      "type": "boolean",
+      "title": "Also write an OpenFOAM case stub",
+      "default": false
+    },
+    "write_files": {
+      "type": "boolean",
+      "title": "Write the files (off: only check)",
+      "default": true
     }
   },
   "runtime": {
     "module": "shipshape.wasm",
     "commands": [
-      "edit.checkpoint",
-      "edit.restore_checkpoint",
-      "solid.split_body",
-      "solid.extrude",
-      "inspect.measure",
-      "model.faces",
       "component.properties",
-      "note.list",
-      "note.add",
-      "note.update",
-      "drawing.list",
-      "drawing.delete",
       "drawing.create",
+      "drawing.delete",
+      "drawing.list",
+      "drawing.open",
       "drawing.symbol.define",
       "drawing.symbol.place",
       "drawing.view.base",
-      "drawing.open",
+      "edit.checkpoint",
+      "edit.restore_checkpoint",
+      "inspect.classify_points",
+      "inspect.measure",
+      "model.faces",
+      "model.mesh",
+      "note.add",
+      "note.list",
+      "note.update",
+      "solid.extrude",
+      "solid.split_body",
       "storage.get",
-      "storage.set",
-      "inspect.classify_points"
+      "storage.set"
     ],
     "entries": [
       {
@@ -1013,6 +1074,76 @@
           }
         },
         "job": true
+      },
+      {
+        "name": "export-cfd",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "CFD export (STL)",
+          "x-solidcraft-icon": "icons/export-cfd.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "hull"
+          ],
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "name": {
+              "$ref": "#/$defs/file_stem"
+            },
+            "units": {
+              "$ref": "#/$defs/stl_units"
+            },
+            "half": {
+              "$ref": "#/$defs/half"
+            },
+            "chord_mm": {
+              "$ref": "#/$defs/chord"
+            },
+            "ship_frame": {
+              "$ref": "#/$defs/ship_frame"
+            },
+            "draft_mm": {
+              "$ref": "#/$defs/cfd_draft"
+            },
+            "lcg_m": {
+              "$ref": "#/$defs/cfd_lcg"
+            },
+            "openfoam": {
+              "$ref": "#/$defs/openfoam"
+            },
+            "write_files": {
+              "$ref": "#/$defs/write_files"
+            },
+            "density": {
+              "$ref": "#/$defs/density"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            },
+            "lpp_mm": {
+              "$ref": "#/$defs/lpp"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
       }
     ],
     "limits": {
@@ -1020,6 +1151,14 @@
       "memory_mib": 64,
       "deadline_ms": 30000
     },
-    "data_format": 1
+    "data_format": 1,
+    "permissions": {
+      "files": [
+        {
+          "name": "exports",
+          "write": true
+        }
+      ]
+    }
   }
 }

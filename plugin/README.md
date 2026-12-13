@@ -2,7 +2,7 @@
 
 The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Python prototype in
 `src/shipshape`, and they call the same SolidCraft commands. The tests in
-`tests/test_plugin.py` and `tests/test_plugin_loading.py` compare its results with the Python results.
+`tests/test_plugin.py`, `tests/test_plugin_loading.py` and `tests/test_plugin_export.py` compare its results with the Python results.
 
 | Path | What it is |
 | --- | --- |
@@ -24,6 +24,7 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `windage-item` (Windage item) | Adds, changes or removes one windage item of the weather criterion: a deckhouse, mast, sail or deck cargo. |
 | `weather-inputs` (Weather criterion settings) | Sets the other inputs of the IS Code 2.3 weather criterion in the loading data. |
 | `loading-report` (Loading conditions report) | Δ, LCG, TCG, KG and FSM of each loading condition, in a note and a drawing. A long job. |
+| `export-cfd` (CFD export (STL)) | Writes the hull as a closed binary STL, with a sidecar JSON and, if you select it, an OpenFOAM case stub. A long job. |
 | `kn-table` (KN cross curves) | KN at displacements in equal steps and at each heel. G is on the baseline at the upright LCB. A long job. |
 
 ### Hydrostatics fields
@@ -115,6 +116,37 @@ of its free surface at that level.
 In **Stability**, a **Loading condition** name gives Δ, LCG, TCG, KG and FSM from the data. The
 typed numbers are then not used.
 
+### CFD export
+
+The plugin writes files only in one folder: the folder that you approve for it at Install (the
+folder grant `exports`). Install the package again after this change, and give the folder. If
+the plugin has no folder, the entry stops with "permission denied: files.write:exports".
+
+- **File name (no extension)**: default `hull`. The entry writes `hull.stl` and `hull.json`.
+- **STL units**: metres (default) or millimetres.
+- **Half hull**: the port half (y ≥ 0), closed on the centreplane.
+- **Chord tolerance**: default 1 mm. SolidCraft gives a plugin at most 16384 triangles for one
+  body. When the tolerance needs more, the plugin uses the smallest tolerance that is safe, and
+  the note and the sidecar give it (100 ft hull: 3.1 mm for the full hull). For a finer mesh,
+  use File > Export > STL in the app.
+- **Ship coordinates**: on (default): x forward from AP, y to port, z up from the baseline.
+  Off: the model's axes.
+- **Draft for the sidecar data**: with a draft, the sidecar has LWL, BWL, ∇, Δ, the wetted
+  surface, LCB and KB at that draft, upright and at even keel (EX-08). **LCG from AP**: blank
+  gives LCB.
+- **Also write an OpenFOAM case stub**: the folder `<name>-openfoam` with
+  `constant/triSurface/<name>.stl` (metres, ship coordinates), `system/blockMeshDict` (a box
+  domain from the hull size), a `system/snappyHexMeshDict` skeleton and a `README.txt` (EX-09).
+  It is not a complete case.
+- **Write the files**: off: the entry only makes the mesh and checks it.
+
+The entry checks that the mesh is closed and that the normals point out. The sidecar
+(`shipshape-cfd/1`) records this, with the triangle count, the box, the volume and the area.
+
+STEP (EX-06): use File > Export > STEP in the app. SolidCraft 0.62 does not let a plugin call
+`file.export_step` or `file.export_stl` with a path, so the plugin makes its STL from
+`model.mesh`.
+
 ### Drawings
 
 Each entry has its own drawing: "Shipshape hydrostatics", "Shipshape stability",
@@ -145,8 +177,10 @@ plugin/package.sh                      # makes plugin/dist/shipshape.zip
 source .venv/bin/activate
 solidcraft plugin check plugin/shipshape
 solidcraft plugin test plugin/shipshape
-python -m pytest -q tests/test_plugin.py
+python -m pytest -q tests/test_plugin.py tests/test_plugin_loading.py tests/test_plugin_export.py
 ```
 
 Install `plugin/dist/shipshape.zip` as the README describes for the spike (step 4), with the
-id `shipshape`. CI also attaches the zip to each run (the `shipshape-plugin` artifact).
+id `shipshape`. The plugin asks for one folder with write access (`exports`), for the files of
+CFD export: give the folder at Install. From the command line, approve it in `plugin.install`:
+`"approve": {"folders": [{"name": "exports", "path": "/abs/folder", "read": false, "write": true}]}`. CI also attaches the zip to each run (the `shipshape-plugin` artifact).

@@ -9,7 +9,7 @@ with the Python code on the validation bodies.
 | 1 | `hydro-table`: upright hydrostatics (HS-01 to HS-03, HS-07) | Done 13 Dec 2026 |
 | 2 | `stab-gz`, `kn-table`: equilibrium (HS-05), GZ (ST-01), KN (ST-02), downflooding (ST-03), IS Code 2.2 (ST-04) | Done 13 Dec 2026 |
 | 3 | `weights.edit`: items, tanks and loading conditions, kept in the design (entries `weight-item`, `tank`, `condition`, `loading-data`, `loading-report`) | 3a done (PR 15); 3b: weather criterion (IS Code 2.3) |
-| 4 | `export.lines`, `export.cfd` (the results drawing is done) | |
+| 4 | `export.lines`, `export.cfd` (the results drawing is done) | 4a done: `export-cfd`; 4b: `export-lines` |
 | 5 | `hull.setup`, `hull.loft`; Gate 3 | |
 
 Gate 3: CI is green, and a design file opens without the plugin.
@@ -84,6 +84,30 @@ they agree to 1e-6. That run uses 458 host calls and takes about 140 s headless 
 
 The 2.3.4 tables are the same as in Python. Logan has still to check them against a copy of
 the IS Code (docs/is-code-check.md).
+
+## Step 4a results
+
+`export-cfd` writes the hull for CFD (EX-07 to EX-09). Findings on SolidCraft 0.62:
+
+- A plugin writes files with the `files` interface, in a folder that the user approves at
+  Install (manifest `runtime.permissions.files`, grant `exports`). The entry must be an `edit`
+  entry. A write with no approved folder stops the run.
+- `file.export_stl` and `file.export_step` with a path fail from a plugin ("outside the folders
+  this agent may use (none)"), also with the `file` command group approved. So the plugin makes
+  the STL from `model.mesh`. STEP stays with File > Export in the app (EX-06).
+- `model.mesh` gives at most 16384 triangles for one body, and a refused call stops the run. The
+  plugin starts coarse and makes the chord tolerance smaller in steps that it predicts to be
+  safe (at most 3 calls for one body).
+
+Results: the box barge and the Wigley half hull give closed meshes with outward normals and the
+correct volume. The 100 ft hull gives 10266 triangles at a chord of 3.1 mm (asked: 1 mm), closed,
+with the volume within 0.05 %, in 9 host calls. The sidecar data at a draft agrees with
+`upright`. Tests: `tests/test_plugin_export.py` (they install the package in a scratch data
+folder, with a scratch export folder).
+
+CI now also runs `tests/test_plugin_loading.py` and `tests/test_plugin_export.py` in the plugin
+job. Before, the loading tests did not run in CI, because only the plugin job builds the
+component.
 
 ## Results drawings (before step 3)
 

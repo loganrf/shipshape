@@ -1,0 +1,41 @@
+{
+  "entry": "export-cfd",
+  "design": "barge-design.json",
+  "params": {
+    "hull": [
+      {
+        "type": "body",
+        "name": "Hull"
+      }
+    ],
+    "forward": "+X",
+    "draft_mm": 1500.0,
+    "write_files": false,
+    "note": false
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "written": false,
+        "files": [
+          "hull.stl",
+          "hull.json"
+        ],
+        "sidecar": {
+          "stl": {
+            "triangles": 12,
+            "closed": true,
+            "volume_m3": 360.0
+          },
+          "floating": {
+            "volume": 180.0,
+            "lwl": 20.0
+          }
+        }
+      }
+    },
+    "model": {
+      "body_count": 1
+    }
+  }
+}

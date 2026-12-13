@@ -10,6 +10,9 @@ use crate::host::{call, num};
 /// The first words of the hydrostatics note.
 pub const HYDRO: &str = "Shipshape: upright hydrostatics";
 
+/// The first words of the CFD export note.
+pub const CFD: &str = "Shipshape: CFD export";
+
 /// The table as text: one line for each draft.
 pub fn hydro_text(rows: &[Value], density: f64) -> String {
     let mut out = format!("{HYDRO} (density {density} t/m³)\n");
@@ -39,6 +42,7 @@ pub fn show(title: &str, text: &str, lo: V3, hi: V3) -> Result<(), PluginError> 
                 KN => 0.8,
                 LOADING => 0.05,
                 REPORT => 0.35,
+                CFD => 0.65,
                 _ => 0.5,
             };
             let at = [lo[0] + t * (hi[0] - lo[0]), lo[1] + t * (hi[1] - lo[1]), hi[2]];
