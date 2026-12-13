@@ -1,0 +1,31 @@
+{
+  "entry": "loading-report",
+  "design": "barge-loading.sc",
+  "params": {
+    "hull": [
+      {
+        "type": "body",
+        "name": "Hull"
+      }
+    ],
+    "forward": "+X",
+    "note": false
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "conditions": [
+          {
+            "name": "Departure",
+            "displacement": 179.42,
+            "fsm": 36.9,
+            "kg": 1.919987
+          }
+        ]
+      }
+    },
+    "model": {
+      "body_count": 1
+    }
+  }
+}

@@ -258,3 +258,34 @@ pub fn kn(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginErr
                         lcg.join(", "));
     draw::publish(KN, &title, art).map(Some)
 }
+
+/// The drawing name of the loading report.
+pub const LOADING: &str = "Shipshape loading";
+
+/// `loading-report`: a table of the conditions and, for the first one, a table of its weights.
+pub fn loading(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginError> {
+    if !on(p, "draw_table") {
+        return Ok(None);
+    }
+    let conds = arr(&out["conditions"]);
+    let panels = draw::panels(3);
+    let mut art = Art::default();
+    let txt = |rows: &[Value], k: &str| rows.iter().map(|r| r[k].as_str().unwrap_or_default().to_string()).collect::<Vec<_>>();
+    let c = |rows: &[Value], h: &str, k: &str, dp: usize| (h.to_string(), col(rows, k, dp));
+    table(&mut art, Rect { w: 390.0, ..panels[0] }, "Loading conditions", &[
+        ("Condition".into(), txt(&conds, "name")), c(&conds, "Δ (t)", "displacement", 2), c(&conds, "LCG (m)", "lcg", 3),
+        c(&conds, "TCG (m)", "tcg", 3), c(&conds, "KG (m)", "kg", 3), c(&conds, "FSM (t·m)", "fsm", 2),
+        c(&conds, "KG fluid (m)", "kg_fluid", 3),
+    ]);
+    if let Some(first) = conds.first() {
+        let lines = arr(&first["lines"]);
+        let pct: Vec<String> = lines.iter().map(|l| l["percent"].as_f64().map(|v| format!("{v:.0}")).unwrap_or_default()).collect();
+        table(&mut art, Rect { w: 205.0, ..panels[2] }, &format!("Weights: {}", first["name"].as_str().unwrap_or_default()), &[
+            ("Item or tank".into(), txt(&lines, "name")), ("Group".into(), txt(&lines, "group")), ("Fill (%)".into(), pct),
+            c(&lines, "Mass (t)", "mass", 2), c(&lines, "LCG (m)", "lcg", 3), c(&lines, "TCG (m)", "tcg", 3),
+            c(&lines, "VCG (m)", "vcg", 3), c(&lines, "FSM (t·m)", "fsm", 2),
+        ]);
+    }
+    let title = format!("Loading conditions: {hull}. Masses in t, centres in m in the ship frame. KG fluid = KG + FSM / Δ.");
+    draw::publish(LOADING, &title, art).map(Some)
+}

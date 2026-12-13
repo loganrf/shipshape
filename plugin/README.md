@@ -2,7 +2,7 @@
 
 The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Python prototype in
 `src/shipshape`, and they call the same SolidCraft commands. The tests in
-`tests/test_plugin.py` compare its results with the Python results.
+`tests/test_plugin.py` and `tests/test_plugin_loading.py` compare its results with the Python results.
 
 | Path | What it is |
 | --- | --- |
@@ -17,6 +17,11 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | --- | --- |
 | `hydro-table` (Hydrostatics) | The upright hydrostatic table at drafts in equal steps: the same keys as `shipshape.hydrostatics.Row` (∇, Δ, LCB, TCB, KB, Awp, LCF, TCF, IT, IL, BMt, BMl, KMt, KMl, TPC, MCT, WSA, LWL, BWL, Am, Cb, Cp, Cm, Cwp). A long job. |
 | `stab-gz` (Stability (GZ and criteria)) | For one loading: the free-floating equilibrium with GMt, the GZ curve with free trim, the heel at which each downflooding point goes under, and the IMO 2008 IS Code, Part A, 2.2 checks. A long job. |
+| `weight-item` (Weight item) | Adds, changes or removes one weight item: a mass and its centre, or a body whose material gives them. |
+| `tank` (Tank) | Adds, changes or removes one tank: a closed body, or the hull's inside cut by a box. |
+| `condition` (Loading condition) | Adds, changes or removes one loading condition: the items on board and the tank fills. |
+| `loading-data` (Loading data) | Shows all the loading data in a note. It can also add or replace the data from JSON, and set the downflooding points. |
+| `loading-report` (Loading conditions report) | Δ, LCG, TCG, KG and FSM of each loading condition, in a note and a drawing. A long job. |
 | `kn-table` (KN cross curves) | KN at displacements in equal steps and at each heel. G is on the baseline at the upright LCB. A long job. |
 
 ### Hydrostatics fields
@@ -67,10 +72,35 @@ the heel fields. The reply has `displacements`, `heels`, `kn` (one row for each 
 and `lcg`. **Drawing: KN chart** draws KN against displacement, one curve for each heel (KN
 against heel for one displacement). **Drawing: table** puts the table in the drawing.
 
+### Loading data
+
+The plugin keeps one set of loading data in the design file. It is the JSON of
+`shipshape.loading` (items, tanks, conditions, downflooding, weather). Each edit entry checks
+the data before it saves it, and writes the data in the note "Shipshape: loading data".
+
+- **Weight item**: **Name**, **Group** (lightship or deadweight), **Body** (optional), **Mass**
+  (t), **LCG from AP**, **TCG** (+ to port), **VCG above the baseline** (m). Without a body, give all four numbers.
+  With a body, a typed mass replaces the mass from its material.
+- **Tank**: **Name**, **Tank body** or a box (**Box x from/to**, **y from/to**, **z from/to**,
+  in m of the ship frame; leave out an axis for no cut), **Content density** (t/m³).
+- **Loading condition**: **Name**, **Items on board** (names with `,` between), **Tank fills**: a tank
+  name and a fill in % or m³, with `;` between. For example: `FO 1P 98; FW 0.25 m3`.
+- **Remove it**: takes the entry of that name out. The data must still be correct: remove a
+  condition before the items it names.
+- **Loading data**: **Loading data (JSON)** (blank: only show the data), **Mode** (add, or replace all),
+  **Downflooding points** (the same text as in Stability).
+
+`loading-report` takes the hull and frame fields, and **Loading condition** (blank: all). A tank
+level comes from the Illinois search on the tank volume, as in Python. The FSM of a tank is ρ·i
+of its free surface at that level.
+
+In **Stability**, a **Loading condition** name gives Δ, LCG, TCG, KG and FSM from the data. The
+typed numbers are then not used.
+
 ### Drawings
 
-Each entry has its own drawing: "Shipshape hydrostatics", "Shipshape stability" and
-"Shipshape KN", on one A3 sheet. A drawing box on the form adds that chart or table. A new run
+Each entry has its own drawing: "Shipshape hydrostatics", "Shipshape stability",
+"Shipshape KN" and "Shipshape loading", on one A3 sheet. A drawing box on the form adds that chart or table. A new run
 replaces the drawing of the same name. The charts and tables are one drawing symbol in paper
 mm, because a sheet sketch needs the app's Drawing workspace (docs/plugin-spike.md). A drawing
 symbol takes at most 64 texts, so long tables show every n-th row; the reply has all rows.
@@ -85,8 +115,7 @@ The reply also has `frame` (the ship frame used) and `budget` (host calls, guest
 - One midship station for all drafts (see above).
 - `stab-gz` and `kn-table` cut the hull in two at the reference station first, then cut each
   half with the inclined waterplane.
-- `stab-gz` does not have the weather criterion (IS Code 2.3) yet, and it takes Δ and G as
-  numbers, not a loading condition (docs/phase3.md).
+- `stab-gz` does not have the weather criterion (IS Code 2.3) yet (docs/phase3.md, step 3b).
 
 ## Build, test and install
 

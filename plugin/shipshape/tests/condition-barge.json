@@ -1,0 +1,15 @@
+{
+  "entry": "condition",
+  "design": "barge-loading.sc",
+  "params": {
+    "name": "Arrival",
+    "items": "Lightship",
+    "fills": "Hold 10",
+    "note": false
+  },
+  "expect": {
+    "model": {
+      "body_count": 1
+    }
+  }
+}

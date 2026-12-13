@@ -8,7 +8,7 @@ with the Python code on the validation bodies.
 | --- | --- | --- |
 | 1 | `hydro-table`: upright hydrostatics (HS-01 to HS-03, HS-07) | Done 13 Dec 2026 |
 | 2 | `stab-gz`, `kn-table`: equilibrium (HS-05), GZ (ST-01), KN (ST-02), downflooding (ST-03), IS Code 2.2 (ST-04) | Done 13 Dec 2026 |
-| 3 | `weights.edit`: items, tanks and loading conditions, kept in the design | Next |
+| 3 | `weights.edit`: items, tanks and loading conditions, kept in the design (entries `weight-item`, `tank`, `condition`, `loading-data`, `loading-report`) | 3a done (PR 15); 3b: weather criterion |
 | 4 | `export.lines`, `export.cfd` (the results drawing is done) | |
 | 5 | `hull.setup`, `hull.loft`; Gate 3 | |
 
@@ -35,9 +35,30 @@ Illinois draft search, the downflooding angles) and the IS Code 2.2 set of `ship
 Not in step 2:
 
 - The weather criterion (IS Code 2.3). It needs the windage of the design and the deck edge
-  points. It can come with step 3, where the loading conditions are kept.
-- Loading conditions from weight items and tanks. For now, give Δ, LCG, TCG, KG and the free
-  surface moment. Step 3 adds them.
+  points. Step 3b adds it.
+- Loading conditions from weight items and tanks. Step 3a added them.
+
+## Step 3a results
+
+The spec's `weights.edit` is five entries, because the app's form cannot show a list of
+objects. The loading data is the same JSON as `shipshape.loading` reads from a file. The plugin
+keeps it in the design (SolidCraft plugin storage, `storage@0.1`), so it goes with the file.
+
+- `weight-item`, `tank`, `condition`: add, change or remove one entry by name.
+- `loading-data`: paste or replace all the data (JSON), and set the downflooding points.
+- `loading-report`: Δ, LCG, TCG, KG, FSM and KG fluid of each condition, with a note and a
+  drawing ("Shipshape loading").
+- `stab-gz` has a new field, **Loading condition**. With a name, the condition gives Δ, G and
+  FSM, and the downflooding points of the data are added to the form's points.
+
+Results on the box barge with a 4 × 2 × 1.5 m tank body and a box tank cut from the hull:
+Δ, LCG, TCG, KG, FSM and KG fluid of each condition agree with `Loading.evaluate` to 1e-6. The
+box tank at 40 % has the closed-form FSM (ρ·l·b³/12). `stab-gz` from a condition agrees with
+`condition_stability` (equilibrium, GZ, flooding angle) to 1e-6. Tests:
+`tests/test_plugin_loading.py`.
+
+Not in 3a: the weather criterion (IS Code 2.3). It comes next, as step 3b. The data already
+keeps the `weather` inputs, as in Python.
 
 ## Results drawings (before step 3)
 

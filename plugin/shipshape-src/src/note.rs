@@ -37,6 +37,8 @@ pub fn show(title: &str, text: &str, lo: V3, hi: V3) -> Result<(), PluginError> 
             let t = match title {
                 STAB => 0.2,
                 KN => 0.8,
+                LOADING => 0.05,
+                REPORT => 0.35,
                 _ => 0.5,
             };
             let at = [lo[0] + t * (hi[0] - lo[0]), lo[1] + t * (hi[1] - lo[1]), hi[2]];
@@ -48,6 +50,9 @@ pub fn show(title: &str, text: &str, lo: V3, hi: V3) -> Result<(), PluginError> 
 
 /// The first words of the stability note.
 pub const STAB: &str = "Shipshape: stability";
+/// The first words of the loading notes.
+pub const LOADING: &str = "Shipshape: loading data";
+pub const REPORT: &str = "Shipshape: loading conditions";
 /// The first words of the KN note.
 pub const KN: &str = "Shipshape: KN cross curves";
 
@@ -65,6 +70,9 @@ pub fn stab_text(out: &Value) -> String {
     let (fl, c, a) = (&out["equilibrium"], &out["curve"], &out["assessment"]);
     let mut s = format!("{STAB} (Δ {:.2} t, KG {:.3} m, LCG {:.3} m, TCG {:.3} m)\n",
                         num(&c["displacement"]), num(&c["kg"]), num(&c["lcg"]), num(&c["tcg"]));
+    if let Some(n) = out["condition"]["name"].as_str() {
+        s.push_str(&format!("Loading condition: {n} (KG includes FSM {:.2} t·m)\n", num(&out["condition"]["fsm"])));
+    }
     s.push_str(&format!("Equilibrium: T {:.3} m, T AP {:.3} m, T FP {:.3} m, heel {:.2}°, GMt {} m\n",
                         num(&fl["draft"]), num(&fl["draft_ap"]), num(&fl["draft_fp"]), num(&fl["heel"]), opt(&fl["gmt"], 3)));
     s.push_str("Heel (°)  GZ (m)  Trim (m)\n");
