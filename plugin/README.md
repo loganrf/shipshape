@@ -263,6 +263,9 @@ Each entry has its own drawing: "Shipshape hydrostatics", "Shipshape stability",
 replaces the drawing of the same name. The charts and tables are one drawing symbol in paper
 mm, because a sheet sketch needs the app's Drawing workspace (docs/plugin-spike.md). A drawing
 symbol takes at most 64 texts, so long tables show every n-th row; the reply has all rows.
+A table uses the largest standard text height (2 mm to 3.5 mm) at which all its rows fit in
+its part of the sheet. In "Shipshape hydrostatics", the side view is across the top of the
+sheet, at the largest scale that fits.
 
 The reply also has `frame` (the ship frame used) and `budget` (host calls, guest time, fuel).
 
@@ -273,8 +276,9 @@ See [docs/phase4.md](../docs/phase4.md) for the method and the limits.
 `lines-drawing` fields: **Hull bodies**, **Sheet** (A3, A2 or A1; default A2), **Stations
 from AP to FP**, **Length between perpendiculars**, **Waterline spacing**, **Buttock
 spacing**, **DWL draft** and **Table of offsets on a second sheet**. The fields for the
-curves are the same as in `export-lines`. The scale is the largest standard scale that fits
-the sheet.
+curves are the same as in `export-lines`. The scale is the largest scale that fits
+the sheet (ISO 5455 scales and intermediate scales such as 1:75 and 1:150). The plan is in the
+middle of the sheet.
 
 `arrangement-drawing` fields: **Hull bodies**, **Sheet**, **Sections** (m from AP, with spaces
 between; blank gives one section at the middle; `none` gives no sections; 4 at most), **DWL

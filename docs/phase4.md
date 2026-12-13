@@ -19,12 +19,18 @@ the half-breadth plan with waterlines, and the body plan (forward stations on th
 stations on the left). It also shows the grid, the DWL, AP, FP and the station numbers.
 
 - The curves are the same data as the DXF export, so the sheet and the DXF agree.
-- The scale is the largest standard scale (1:1, 1:2, 1:5, 1:10, 1:20, 1:25, 1:50, 1:100, ...)
-  at which the plan fits the sheet and does not touch the title block. The 100 ft hull is at
-  1:100 on A2.
+- The scale is the largest scale of the list (1:1, 1:2, 1:2.5, 1:5, 1:10, 1:15, 1:20, 1:25,
+  1:30, 1:40, 1:50, 1:75, 1:100, 1:150, 1:200, ...) at which the plan fits the sheet and does
+  not touch the title block. The list has the ISO 5455 scales and the intermediate scales that
+  ISO 5455 permits.
+- The body plan is on the right of the profile, or under the half-breadth plan at its aft end.
+  The entry uses the layout that gives the larger scale.
+- The plan is in the middle of the sheet, or as near to the middle as it can be and stay clear
+  of the title block. The 100 ft hull is at 1:75 on A2 and at 1:100 on A3.
 - Grid lines are thin lines, the DWL is a centre line, and the hull curves are visible lines.
 - The second sheet has two tables: half-breadths at each station and waterline, and heights
-  at each station and buttock (m). Clear the box "Table of offsets on a second sheet" for the
+  at each station and buttock (m). The text height is the largest standard height (2 mm to
+  5 mm) at which both tables fit. Clear the box "Table of offsets on a second sheet" for the
   plan only.
 
 The curves are polylines of mesh cuts (see `export-lines`): the chord tolerance is 1 mm.
@@ -52,7 +58,8 @@ workspace, and they follow the model.
 Limits:
 
 - A box tank is not a body. Thus it does not show in the section views.
-- The scale is one standard scale for all views.
+- The scale is one scale for all views, from the same list as the lines plan. The views are in
+  the middle of the sheet, or as near to it as they can be. The 100 ft hull is at 1:75 on A2.
 
 On the 100 ft hull with four tanks and three weight items the entry uses 12 host calls and
 less than 1 s.
@@ -66,7 +73,9 @@ mass, LCG, TCG, VCG and the free-surface moment.
 
 - The sounding is the height of the fill plane above the lowest point of the tank. The ship is
   upright, with no trim.
-- The results go in a note and on a drawing, three tables on each A3 sheet.
+- The results go in a note and on a drawing. The tables go down the left half of an A3 sheet,
+  then down the right half above the title block, as many as fit. A sheet with 3 tables or
+  less puts them in 3 panels, with a larger text.
 - A note holds 4000 characters. If all the rows do not fit, the note shows one row of each 2
   (or 3, ...) and says so. The drawing has all the rows.
 

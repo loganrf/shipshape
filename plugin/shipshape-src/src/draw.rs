@@ -170,45 +170,88 @@ pub fn spread(want: &[f64], gap: f64) -> Vec<f64> {
     ys
 }
 
-/// The line pitch of a text with several lines, as a part of its cap height (seen in 0.62).
-const LINE_PITCH: f64 = 1.45;
+/// The line pitch of a text with several lines, as a part of its cap height (measured on a PNG
+/// export of 0.62: 3.4 mm at 2 mm and 5.8 mm at 3.5 mm).
+const LINE_PITCH: f64 = 1.67;
 
-/// A table in `r`: one text for each column, the head on the first line. Long tables show
-/// every n-th row so that they fit. SolidCraft centres a text of several lines on its `at`
-/// point, so each column's point is at the middle of its block.
-pub fn table(art: &mut Art, r: Rect, title: &str, cols: &[(String, Vec<String>)]) {
-    art.text([r.x, r.y + r.h - CAP], title, CAP, "left");
+/// The text heights that a table can use (mm), from ISO 3098: the smallest first.
+const TABLE_CAPS: [f64; 4] = [CAP_SMALL, 2.5, 3.5, 5.0];
+
+/// The width (mm) of a table at the text height `cap`.
+fn table_width(cols: &[(String, Vec<String>)], cap: f64) -> f64 {
+    cols.iter().map(|(head, vals)| {
+        let chars = vals.iter().map(|v| v.chars().count()).chain([head.chars().count()]).max().unwrap_or(4);
+        chars as f64 * cap * 0.7 + 1.5 * cap
+    }).sum()
+}
+
+/// The height (mm) of a table with all its rows at the text height `cap`: the title, the head
+/// and the rows.
+pub fn table_height(rows: usize, cap: f64) -> f64 {
+    2.0 * cap.max(CAP) + 3.0 + (rows + 1) as f64 * cap * LINE_PITCH + 2.0
+}
+
+/// The largest standard text height, not more than `max_cap`, at which the table fits in `r`
+/// with all its rows (2 mm if it does not fit at all). Use it to give tables the same height.
+pub fn table_cap(r: Rect, cols: &[(String, Vec<String>)], max_cap: f64) -> f64 {
     let rows = cols.first().map(|c| c.1.len()).unwrap_or(0);
-    let top = r.y + r.h - 2.0 * CAP - 3.0;
-    let fit = (((top - r.y - 5.0) / (CAP_SMALL * LINE_PITCH)).floor() as usize).saturating_sub(1).max(1);
+    TABLE_CAPS.into_iter().rev()
+        .filter(|c| *c <= max_cap.max(CAP_SMALL))
+        .find(|c| table_width(cols, *c) <= r.w && table_height(rows, *c) <= r.h)
+        .unwrap_or(CAP_SMALL)
+}
+
+/// A table in `r`, at the text height that fills `r` best (2 mm to 3.5 mm). See `table_up_to`.
+pub fn table(art: &mut Art, r: Rect, title: &str, cols: &[(String, Vec<String>)]) -> f64 {
+    table_up_to(art, r, title, cols, 3.5)
+}
+
+/// A table in `r`: one text for each column, the head on the first line. The text height is
+/// the largest standard height, not more than `max_cap`, at which all the rows fit in `r`.
+/// If all the rows do not fit at 2 mm, the table shows every n-th row. SolidCraft centres a
+/// text of several lines on its `at` point, so each column's point is at the middle of its
+/// block. Returns the height (mm) that the table uses, from the top of `r`.
+pub fn table_up_to(art: &mut Art, r: Rect, title: &str, cols: &[(String, Vec<String>)], max_cap: f64) -> f64 {
+    let rows = cols.first().map(|c| c.1.len()).unwrap_or(0);
+    let cap = table_cap(r, cols, max_cap);
+    let title_cap = cap.max(CAP);
+    art.text([r.x, r.y + r.h - title_cap], title, title_cap, "left");
+    let top = r.y + r.h - 2.0 * title_cap - 3.0;
+    let fit = (((top - r.y - 5.0) / (cap * LINE_PITCH)).floor() as usize).saturating_sub(1).max(1);
     let step = rows.div_ceil(fit).max(1);
     let lines = rows.div_ceil(step) + 1;
-    let mid = top - 0.5 * lines as f64 * CAP_SMALL * LINE_PITCH;
+    let mid = top - 0.5 * lines as f64 * cap * LINE_PITCH;
     let mut x = r.x;
-    let gap = 3.0;
+    let gap = 1.5 * cap;
     for (head, vals) in cols {
         let chars = vals.iter().map(|v| v.chars().count()).chain([head.chars().count()]).max().unwrap_or(4);
-        let w = chars as f64 * CAP_SMALL * 0.7;
+        let w = chars as f64 * cap * 0.7;
         // SolidCraft drops an empty line of a text, and the rows below it then move up: an
         // empty cell shows "-".
         let shown: Vec<&str> = vals.iter().step_by(step).map(|v| if v.trim().is_empty() { "-" } else { v.as_str() }).collect();
-        art.text([x + w, mid], &format!("{head}\n{}", shown.join("\n")), CAP_SMALL, "right");
+        art.text([x + w, mid], &format!("{head}\n{}", shown.join("\n")), cap, "right");
         x += w + gap;
     }
     if step > 1 {
         art.text([r.x, r.y], &format!("One row in {step} of {rows} is shown; the reply has all rows."), CAP_SMALL, "left");
+        return r.h;
     }
+    (r.y + r.h - top) + lines as f64 * cap * LINE_PITCH
 }
 
-/// The places of up to 3 panels on the sheet, under the title: top left, top right and bottom
-/// left. The bottom right has the title block.
+/// The places of up to 3 panels on the A3 sheet, under the title. The title block is in the
+/// lower right corner (x > 226 mm, y < 74 mm), so a panel on the right starts above it.
+/// - 1 panel: all the width above the title block.
+/// - 2 panels: the left half, full height, and the right half above the title block.
+/// - 3 panels: top left, the right half above the title block, and bottom left (in this order).
 pub fn panels(n: usize) -> Vec<Rect> {
-    let all = [
-        Rect { x: 18.0, y: 145.0, w: 195.0, h: 120.0 },
-        Rect { x: 220.0, y: 145.0, w: 188.0, h: 120.0 },
-        Rect { x: 18.0, y: 14.0, w: 205.0, h: 124.0 },
-    ];
-    all.into_iter().take(n).collect()
+    let right = Rect { x: 226.0, y: 80.0, w: 182.0, h: 185.0 };
+    match n {
+        0 => Vec::new(),
+        1 => vec![Rect { x: 18.0, y: 80.0, w: 390.0, h: 185.0 }],
+        2 => vec![Rect { x: 18.0, y: 14.0, w: 200.0, h: 251.0 }, right],
+        _ => vec![Rect { x: 18.0, y: 145.0, w: 200.0, h: 120.0 }, right, Rect { x: 18.0, y: 14.0, w: 200.0, h: 124.0 }],
+    }
 }
 
 /// Makes a new drawing `name`, in place of an earlier one. Returns the drawing and its sheet.
@@ -303,11 +346,16 @@ pub fn publish(name: &str, title: &str, art: Art) -> Result<Value, PluginError> 
     finish(name, dr, sheet, title, art)
 }
 
-/// The largest preset scale 1:n at which a model size (mm) fits a paper size (mm).
+/// The scales 1:n that a drawing can use. ISO 5455 recommends 1:2, 1:5 and 1:10 times a power
+/// of 10. Ship drawings also use the intermediate scales that ISO 5455 permits (1:25, 1:75,
+/// 1:150, ...), so that a hull can fill more of the sheet.
+pub const SCALES: [f64; 24] = [1.0, 2.0, 2.5, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 75.0, 100.0, 150.0, 200.0,
+                               250.0, 300.0, 400.0, 500.0, 750.0, 1000.0, 1500.0, 2000.0, 5000.0];
+
+/// The largest scale 1:n of `SCALES` at which a model size (mm) fits a paper size (mm).
 pub fn preset_scale(model: [f64; 2], paper: [f64; 2]) -> f64 {
     let need = (model[0] / paper[0]).max(model[1] / paper[1]);
-    [1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 250.0, 500.0, 1000.0, 2000.0, 5000.0]
-        .into_iter().find(|n| *n >= need).unwrap_or(10000.0)
+    SCALES.into_iter().find(|n| *n >= need).unwrap_or(10000.0)
 }
 
 /// A number from a JSON value, for the tables.

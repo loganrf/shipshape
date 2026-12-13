@@ -31,16 +31,25 @@ pub fn hydro(p: &Value, out: &Value, hull: &Hull, whole: &[Body]) -> Result<Opti
         return Ok(None);
     }
     let rows = arr(&out["rows"]);
-    let panels = draw::panels(3);
+    // The side view is long and low: it goes in a band across the top of the sheet. The table
+    // and the curves share the room under it (the table on the left, the curves on the right,
+    // above the title block). With no side view, they use the panels of `draw::panels`.
+    let (band, left, right, whole_w) = if side {
+        (Rect { x: 18.0, y: 200.0, w: 390.0, h: 65.0 }, Rect { x: 18.0, y: 14.0, w: 205.0, h: 180.0 },
+         Rect { x: 226.0, y: 80.0, w: 182.0, h: 114.0 }, Rect { x: 18.0, y: 80.0, w: 390.0, h: 114.0 })
+    } else {
+        let p2 = draw::panels(2);
+        (Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, Rect { w: 205.0, ..p2[0] }, p2[1], draw::panels(1)[0])
+    };
     let mut art = Art::default();
     let (dr, sheet) = draw::start(HYDRO)?;
     let mut title = format!("Upright hydrostatics: {}. Density {} t/m³. Drafts from the baseline.",
                             hull.bodies.join(", "), f(&out["density"]));
     if side {
-        title.push_str(&side_view(p, &rows, hull, whole, &sheet, panels[0], &mut art)?);
+        title.push_str(&side_view(p, &rows, hull, whole, &sheet, band, &mut art)?);
     }
     if curves {
-        let r = if side { panels[1] } else { Rect { w: 390.0, ..panels[0] } };
+        let r = if tab { right } else { whole_w };
         // Each quantity as a part of its largest value, so that all fit on one scale (curves of form).
         let qty: [(&str, &str, &str, f64, usize); 8] = [
             ("displacement", "Δ", "t", 1.0, 1), ("kb", "KB", "m", 1.0, 3), ("bmt", "BMt", "m", 1.0, 3),
@@ -56,12 +65,11 @@ pub fn hydro(p: &Value, out: &Value, hull: &Hull, whole: &[Body]) -> Result<Opti
                 label_at: Some((i as f64 + 0.5) / 8.0),
             }
         }).collect();
-        let _ = chart(&mut art, Rect { w: r.w - if side { 30.0 } else { 40.0 }, ..r }, "Hydrostatic curves", "Part of the largest value",
+        let _ = chart(&mut art, Rect { w: r.w - 30.0, ..r }, "Hydrostatic curves", "Part of the largest value",
               "Draft T (m)", &series, None, None);
     }
     if tab {
-        let r = if side || curves { panels[2] } else { panels[0] };
-        let r = Rect { w: 205.0, ..r };
+        let r = if curves { left } else { whole_w };
         let c = |h: &str, k: &str, dp: usize| (h.to_string(), col(&rows, k, dp));
         table(&mut art, r, "Upright hydrostatics", &[
             c("T (m)", "draft", 3), c("Δ (t)", "displacement", 2), c("Volume (m³)", "volume", 2), c("KB (m)", "kb", 3),
@@ -92,9 +100,10 @@ fn side_view(p: &Value, rows: &[Value], hull: &Hull, whole: &[Body], sheet: &Val
     let stbd = crate::frame::cross(fr.fwd, fr.up);
     let (dir, sign) = if side == "starboard" { (crate::frame::scale(stbd, -1.0), 1.0) } else { (stbd, -1.0) };
     let (u0, u1) = if sign > 0.0 { (x0, x1) } else { (-x1, -x0) };
-    let room = [r.w - 50.0, r.h - 30.0];
+    // Room for the DWL label on the left (36 mm) and the waterline labels on the right (40 mm).
+    let room = [r.w - 76.0, r.h - 30.0];
     let n = draw::preset_scale([u1 - u0, z1 - z0], room);
-    let centre = [r.x + 10.0 + room[0] / 2.0, r.y + 12.0 + room[1] / 2.0];
+    let centre = [r.x + 36.0 + room[0] / 2.0, r.y + 12.0 + room[1] / 2.0];
     let v = call("drawing.view.base", json!({"sheet": sheet, "view": {"direction": dir, "up": fr.up},
                                              "scale": format!("1:{n}"), "position_mm": centre}))?;
     let k = num(&v["scale"]["factor"]);
@@ -147,7 +156,7 @@ pub fn stab(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginE
     let (fl, c, a) = (&out["equilibrium"], &out["curve"], &out["assessment"]);
     let pts = arr(&c["points"]);
     let mut art = Art::default();
-    let mut slots = draw::panels(3).into_iter();
+    let mut slots = draw::panels(n).into_iter();
     if picks[0] {
         let r = slots.next().unwrap();
         let gz: Vec<[f64; 2]> = pts.iter().map(|q| [f(&q["heel"]), f(&q["gz"])]).collect();
@@ -222,7 +231,7 @@ pub fn kn(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginErr
     let heels: Vec<f64> = arr(&out["heels"]).iter().map(f).collect();
     let kn: Vec<Vec<f64>> = arr(&out["kn"]).iter().map(|r| arr(r).iter().map(f).collect()).collect();
     let mut art = Art::default();
-    let mut slots = draw::panels(2).into_iter();
+    let mut slots = draw::panels(curves as usize + tab as usize).into_iter();
     // At most 10 heels in the chart labels and the table, so that the texts fit.
     let step = heels.len().div_ceil(10).max(1);
     let shown: Vec<usize> = (0..heels.len()).step_by(step).collect();
@@ -248,9 +257,9 @@ pub fn kn(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginErr
         for &j in &shown {
             cols.push((format!("{:.0}°", heels[j]), kn.iter().map(|row| draw::cell(&serde_json::json!(row[j]), 3)).collect()));
         }
-        table(&mut art, r, "KN (m)", &cols);
+        let used = table(&mut art, r, "KN (m)", &cols);
         if step > 1 {
-            art.text([r.x, r.y + 4.0], &format!("One heel in {step} is shown; the reply has all heels."), CAP_SMALL, "left");
+            art.text([r.x, (r.y + r.h - used - 4.0).max(r.y + 2.0)], &format!("One heel in {step} is shown; the reply has all heels."), CAP_SMALL, "left");
         }
     }
     let lcg: Vec<String> = arr(&out["lcg"]).iter().map(|v| format!("{:.3}", f(v))).collect();
@@ -268,11 +277,12 @@ pub fn loading(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, Plug
         return Ok(None);
     }
     let conds = arr(&out["conditions"]);
-    let panels = draw::panels(3);
     let mut art = Art::default();
     let txt = |rows: &[Value], k: &str| rows.iter().map(|r| r[k].as_str().unwrap_or_default().to_string()).collect::<Vec<_>>();
     let c = |rows: &[Value], h: &str, k: &str, dp: usize| (h.to_string(), col(rows, k, dp));
-    table(&mut art, Rect { w: 390.0, ..panels[0] }, "Loading conditions", &[
+    // The table of the conditions is at the top, and the table of the weights is under it.
+    let top = Rect { x: 18.0, y: 145.0, w: 390.0, h: 120.0 };
+    let used = table(&mut art, top, "Loading conditions", &[
         ("Condition".into(), txt(&conds, "name")), c(&conds, "Δ (t)", "displacement", 2), c(&conds, "LCG (m)", "lcg", 3),
         c(&conds, "TCG (m)", "tcg", 3), c(&conds, "KG (m)", "kg", 3), c(&conds, "FSM (t·m)", "fsm", 2),
         c(&conds, "KG fluid (m)", "kg_fluid", 3),
@@ -280,7 +290,8 @@ pub fn loading(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, Plug
     if let Some(first) = conds.first() {
         let lines = arr(&first["lines"]);
         let pct: Vec<String> = lines.iter().map(|l| l["percent"].as_f64().map(|v| format!("{v:.0}")).unwrap_or_default()).collect();
-        table(&mut art, Rect { w: 205.0, ..panels[2] }, &format!("Weights: {}", first["name"].as_str().unwrap_or_default()), &[
+        let y = top.y + top.h - used - 6.0;
+        table(&mut art, Rect { x: 18.0, y: 80.0, w: 390.0, h: (y - 80.0).max(40.0) }, &format!("Weights: {}", first["name"].as_str().unwrap_or_default()), &[
             ("Item or tank".into(), txt(&lines, "name")), ("Group".into(), txt(&lines, "group")), ("Fill (%)".into(), pct),
             c(&lines, "Mass (t)", "mass", 2), c(&lines, "LCG (m)", "lcg", 3), c(&lines, "TCG (m)", "tcg", 3),
             c(&lines, "VCG (m)", "vcg", 3), c(&lines, "FSM (t·m)", "fsm", 2),

@@ -379,12 +379,13 @@ pub fn drawing(sc: &Scantlings, ls: &Value, hull: &str) -> Result<Value, PluginE
     let blank = |key: &str, dp: usize| -> Vec<String> { rows.iter().map(|r| opt(&r[key], 0, dp)).collect() };
     let col = |rows: &[Value], key: &str, dp: usize| -> Vec<String> { rows.iter().map(|r| opt(&r[key], 0, dp)).collect() };
     let mut art = Art::default();
-    table(&mut art, Rect { x: 18.0, y: 85.0, w: 390.0, h: 180.0 }, "Lightship estimate", &[
+    // The table is at the top; the notes go under it, at the left of the title block.
+    let used = table(&mut art, Rect { x: 18.0, y: 85.0, w: 390.0, h: 180.0 }, "Lightship estimate", &[
         ("Part".into(), names), ("Area (m²)".into(), blank("area", 2)), ("t (mm)".into(), blank("thickness", 1)),
         ("Mass (t)".into(), col(&rows, "mass", 3)), ("LCG (m)".into(), col(&rows, "lcg", 3)),
         ("TCG (m)".into(), col(&rows, "tcg", 3)), ("VCG (m)".into(), col(&rows, "vcg", 3)),
     ]);
-    let mut y = 70.0;
+    let mut y = 265.0 - used - 8.0;
     let mut say = |art: &mut Art, s: String| {
         art.text([18.0, y], &s, draw::CAP, "left");
         y -= 6.0;
