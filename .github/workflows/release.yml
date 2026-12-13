@@ -1,0 +1,107 @@
+name: release
+
+# Builds the plugin package (shipshape-plugin-<version>.zip) and checks it.
+# - A pushed tag v<version> makes a GitHub release with the package.
+# - A manual run with a tag does the same, and makes the tag on that commit.
+# - A manual run with no tag, and a pull request that changes the build files, only build:
+#   the package is a workflow artifact.
+# <version> is the version in plugin/shipshape/plugin.json. The tag must agree with it.
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - plugin/build.sh
+      - plugin/package.sh
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release, for example v0.1.0. Blank: build only."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: plugin package
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Version and tag
+        id: version
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          version="$(python3 -c "import json; print(json.load(open('plugin/shipshape/plugin.json'))['version'])")"
+          tag=""
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then tag="$GITHUB_REF_NAME"; fi
+          if [ -n "${INPUT_TAG:-}" ]; then tag="$INPUT_TAG"; fi
+          if [ -n "$tag" ] && [ "$tag" != "v$version" ]; then
+            echo "::error::The tag $tag does not agree with the plugin version $version (plugin/shipshape/plugin.json). Use the tag v$version, or change the version first."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/solidcraft
+          key: solidcraft-cli-${{ runner.os }}-${{ hashFiles('pyproject.toml') }}
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-tools
+      - run: plugin/package.sh
+      - run: pip install -e '.[test]'
+      - name: Test cases of the plugin
+        run: solidcraft plugin test plugin/shipshape --require-cases
+      - name: Name and check the package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir release
+          cp plugin/dist/shipshape.zip "release/shipshape-plugin-$VERSION.zip"
+          solidcraft plugin check "release/shipshape-plugin-$VERSION.zip"
+          (cd release && sha256sum "shipshape-plugin-$VERSION.zip" > "shipshape-plugin-$VERSION.zip.sha256")
+          cat release/*.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shipshape-plugin-${{ steps.version.outputs.version }}
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    name: GitHub release
+    needs: package
+    if: needs.package.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: shipshape-plugin-${{ needs.package.outputs.version }}
+          path: release
+      - name: Make the release, or put the files on the release that is there
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.package.outputs.tag }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" release/* --clobber
+          else
+            gh release create "$TAG" release/* --target "$GITHUB_SHA" \
+              --title "Shipshape plugin $VERSION" --generate-notes \
+              --notes "Install: in SolidCraft 0.62.0 or newer, open File › Plugins…, click Install plugin… and select shipshape-plugin-$VERSION.zip. The README has the steps for the command line."
+          fi
