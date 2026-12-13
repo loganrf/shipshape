@@ -18,6 +18,8 @@
 //!   the section sketches (HF-09, HF-10).
 //! - `lines-drawing`, `arrangement-drawing`, `tank-table`: the drawing sheets of phase 4 (EX-01, EX-04,
 //!   EX-05, WT-05).
+//! - `resistance`: calm-water resistance and effective power at a range of speeds, Holtrop-Mennen
+//!   (1982) with the inputs measured on the B-rep, at a draft or a loading condition (RP-01 to RP-04).
 //! - `export-lines`: the lines plan and station sections as DXF, and the table of offsets (EX-01 to EX-04).
 
 wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
@@ -34,6 +36,7 @@ pub mod loading;
 pub mod mesh;
 pub mod note;
 pub mod plots;
+pub mod resistance;
 pub mod lightship;
 pub mod sheets;
 pub mod stab;
@@ -59,6 +62,7 @@ impl Guest for Plugin {
             "hydro-table" => hydro_table(&p)?,
             "stab-gz" => stab_gz(&p)?,
             "kn-table" => kn_table(&p)?,
+            "resistance" => resistance_entry(&p)?,
             "weight-item" => weight_item(&p)?,
             "tank" => tank(&p)?,
             "condition" => condition(&p)?,
@@ -309,6 +313,67 @@ fn kn_table(p: &Value) -> Result<Value, PluginError> {
         show_note(note::KN, &note::kn_text(&out), &whole)?;
     }
     out["drawing"] = json!(plots::kn(p, &out, &hull.bodies.join(", "))?);
+    Ok(out)
+}
+
+/// `resistance`: the resistance and the effective power at speeds in equal steps (RP-01 to RP-04),
+/// as `shipshape resistance`. With a loading condition, the hull is measured upright at the mean
+/// draft of the condition's floating position, and TF and TA are its drafts at FP and AP.
+fn resistance_entry(p: &Value) -> Result<Value, PluginError> {
+    let (hull, whole) = hull_input(p)?;
+    let stern = p["stern"].as_str().unwrap_or("normal");
+    let cstern = resistance::cstern(stern).ok_or_else(|| invalid("stern", "use pram, v, normal or u"))?;
+    let first = p["speed_first_kn"].as_f64().unwrap_or(2.0);
+    let last = p["speed_last_kn"].as_f64().unwrap_or(12.0);
+    let n = p["speed_count"].as_u64().unwrap_or(11).clamp(1, 100) as usize;
+    if !(first >= 0.0 && last >= first && last <= 60.0) {
+        return Err(invalid("speed_last_kn", "give speeds from 0 to 60 kn, the last not below the first"));
+    }
+    let speeds: Vec<f64> = (0..n).map(|i| if n == 1 { first } else { first + (last - first) * i as f64 / (n - 1) as f64 }).collect();
+    let k2 = p["k2"].as_f64().unwrap_or(1.5);
+    let sapp = p["sapp_m2"].as_f64().filter(|v| *v >= 0.0);
+    let appendages: Vec<String> = p["appendages"].as_array().into_iter().flatten()
+        .filter_map(|b| b["name"].as_str().map(str::to_string)).collect();
+    let cond_name = p["condition"].as_str().map(str::trim).filter(|s| !s.is_empty());
+    control::progress(0.0, "floating position");
+    let (t, afloat) = match cond_name {
+        Some(name) => {
+            let c = loading::evaluate(&loading::load()?, &hull, name)?;
+            let g = [host::num(&c["lcg"]), host::num(&c["tcg"]), host::num(&c["kg_fluid"])];
+            let fl = stab::equilibrium(&hull, host::num(&c["displacement"]), g, None, false)?;
+            let (ap, fp) = (host::num(&fl["draft_ap"]), host::num(&fl["draft_fp"]));
+            let a = json!({"condition": name, "displacement": fl["displacement"], "draft_ap": ap, "draft_fp": fp,
+                           "trim": fl["trim"], "heel": fl["heel"], "mean": (ap + fp) / 2.0});
+            ((ap + fp) / 2.0 * 1000.0, a)
+        }
+        None => (p["draft_mm"].as_f64().filter(|d| *d > 0.0)
+                     .ok_or_else(|| invalid("draft_mm", "give the draft, or a loading condition"))?, Value::Null),
+    };
+    control::progress(0.3, "measure the hull");
+    let mut m = resistance::measure(&hull, t, cstern, &appendages, k2, sapp)?;
+    if !afloat.is_null() {
+        m.particulars.tf = host::num(&afloat["draft_fp"]);
+        m.particulars.ta = host::num(&afloat["draft_ap"]);
+        let heel = host::num(&afloat["heel"]);
+        if heel.abs() > 0.5 {
+            m.notes.push(format!("the condition heels {heel:.2}°: the resistance is for the upright hull"));
+        }
+    }
+    let mut used = m.particulars.clone();
+    if p["ie_formula"].as_bool().unwrap_or(false) {
+        used.ie = None;
+    }
+    if p["s_formula"].as_bool().unwrap_or(false) {
+        used.s = None;
+    }
+    let rows = resistance::holtrop_mennen(&used, &speeds)?;
+    let measured = m.to_json();
+    let mut out = json!({"method": "Holtrop and Mennen (1982), ITTC-1957", "draft": t * 1e-3, "condition": afloat,
+                         "measured": measured, "used": used.to_json(), "rows": rows, "frame": hull.frame.to_json()});
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::RESISTANCE, &resistance::text(note::RESISTANCE, &out["measured"], &rows, &out["condition"]), &whole)?;
+    }
+    out["drawing"] = json!(plots::resistance(p, &out, &hull.bodies.join(", "))?);
     Ok(out)
 }
 

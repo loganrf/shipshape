@@ -43,6 +43,8 @@ K2 = {
     "shafts": 3.0, "stabilizer fins": 2.8, "dome": 2.7, "bilge keels": 1.4,
 }
 
+#: The highest Cp of the method: the form factor has (0.95 − Cp) to a negative power.
+CP_MAX = 0.95
 #: Above this Froude number the 1982 wave resistance formula is outside its data.
 FN_MAX = 0.45
 
@@ -166,6 +168,8 @@ COLUMNS = [f for f in Row.__dataclass_fields__ if f != "notes"]
 
 def holtrop_mennen(p: Particulars, speeds_kn: Sequence[float]) -> list[Row]:
     """The resistance components at each speed (kn), by Holtrop and Mennen (1982)."""
+    if not p.cp < CP_MAX:
+        raise ValueError(f"Cp is {p.cp:.3f}: Holtrop-Mennen is for ship forms with Cp below {CP_MAX}")
     L, B, T, TF, V = p.L, p.B, p.T, p.TF, p.volume
     cp, cb, cm = p.cp, p.cb, p.cm
     S = p.S if p.S is not None else p.s_formula
@@ -316,7 +320,7 @@ def measure(cad: Cad, hull: Hull, draft_m: float, *, cstern: float = 0.0, append
     (row,) = upright(cad, hull, [draft_m])
     notes = list(row.notes)
     T = draft_m / MM
-    with cad.scratch():
+    with cad.scratch() as scr:
         whole = cad.measure(hull.bodies)
         pieces: list[str] = []
         for body in hull.bodies:
@@ -326,10 +330,15 @@ def measure(cad: Cad, hull: Hull, draft_m: float, *, cstern: float = 0.0, append
             elif lo < T:
                 pieces += _split_at(cad, frame, body, frame.to_model([0.0, 0.0, T]), up, notes)
         sub = [b for b in cad.measure(pieces).values() if _ship_z_range(frame, b)[1] <= T + CUT_TOL]
-        # The waterline's ends: the extent of the pieces that reach the waterplane.
-        wl = [b for b in sub if _ship_z_range(frame, b)[1] >= T - CUT_TOL
-              and _faces_on_plane(cad, frame, b.name, 2, T, up, CUT_TOL)]
-        x_ap, x_fp = _ship_extent(frame, wl, 0)
+        # The waterline's ends: the extent of thin prisms on the waterplane faces (a bulb that
+        # goes forward of the waterline is in the same piece, so the piece's box is not enough).
+        wl, slabs = [], []
+        for b in sub:
+            faces = _faces_on_plane(cad, frame, b.name, 2, T, up, CUT_TOL)
+            if faces:
+                wl.append(b)
+                slabs += [cad.extrude_face(b.name, f.point, 1.0, scr.name("wl")) for f in faces]
+        x_ap, x_fp = _ship_extent(frame, list(cad.measure(slabs).values()), 0)
         # Transom: faces on the aft end plane of the waterline pieces, normal aft.
         at = sum(f.area for b in wl if abs(_ship_extent(frame, [b], 0)[0] - x_ap) <= ON_PLANE
                  for f in _faces_on_plane(cad, frame, b.name, 0, x_ap, -frame.fwd))
@@ -356,6 +365,48 @@ def measure(cad: Cad, hull: Hull, draft_m: float, *, cstern: float = 0.0, append
         rho=rho, nu=viscosity(hull.density),
     )
     return Measured(p, x_ap=x_ap * MM, x_fp=x_fp * MM, ie_fit=[k * lwl * MM for k in IE_FIT], notes=notes)
+
+
+@dataclass
+class Afloat:
+    """The floating position of a loading condition, for the resistance (m, degrees)."""
+
+    condition: str
+    displacement: float
+    draft_ap: float
+    draft_fp: float
+    trim: float
+    heel: float
+
+    @property
+    def mean(self) -> float:
+        return (self.draft_ap + self.draft_fp) / 2
+
+    def as_dict(self) -> dict:
+        return {**asdict(self), "mean": self.mean}
+
+
+#: Above this heel (degrees) the condition gets a note: the method is for the upright hull.
+HEEL_NOTE = 0.5
+
+
+def afloat(cad: Cad, hull: Hull, loading, condition: str) -> Afloat:
+    """The free-floating position (HS-05) of a loading condition (KG with the free-surface moment)."""
+    from .stability import equilibrium
+
+    c = loading.evaluate(cad, hull, condition)
+    f = equilibrium(cad, hull, c.displacement, c.lcg, c.tcg, c.kg_fluid, gm=False)
+    return Afloat(condition, f.displacement, f.draft_ap, f.draft_fp, f.trim, f.heel)
+
+
+def at_condition(cad: Cad, hull: Hull, fl: Afloat, **kw) -> Measured:
+    """The inputs of the hull at a floating position: the hull is measured upright at the mean
+    draft, and TF and TA are the drafts at FP and AP. A heel is left out (with a note)."""
+    m = measure(cad, hull, fl.mean, **kw)
+    m.particulars = replace(m.particulars, TF=fl.draft_fp, TA=fl.draft_ap)
+    if abs(fl.heel) > HEEL_NOTE:
+        m.notes.append(f"the condition heels {fl.heel:.2f}°: the resistance is for the upright hull")
+    return m
 
 
 def with_formulas(p: Particulars, ie: bool = False, s: bool = False) -> Particulars:

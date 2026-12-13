@@ -2,7 +2,7 @@
   "id": "shipshape",
   "name": "Shipshape",
   "version": "0.1.0",
-  "description": "Marine architecture: upright hydrostatics, equilibrium, GZ, KN and IS Code 2.2 criteria of a hull body. Phase 3 of the Shipshape plugin.",
+  "description": "Marine architecture: upright hydrostatics, equilibrium, GZ, KN and IS Code 2.2 criteria of a hull body, and its calm-water resistance. Phase 3 of the Shipshape plugin.",
   "min_host_version": "0.62.0",
   "capabilities": [
     "commands@0.2",
@@ -1050,6 +1050,102 @@
       "title": "Drawing: lightship table",
       "default": true
     },
+    "rs_draft": {
+      "type": "number",
+      "title": "Draft, even keel (when no loading condition)",
+      "default": 1000,
+      "minimum": 0,
+      "unit": "mm"
+    },
+    "rs_condition": {
+      "type": "string",
+      "title": "Loading condition (blank: the draft above)",
+      "default": ""
+    },
+    "rs_first": {
+      "type": "number",
+      "title": "First speed",
+      "default": 2,
+      "minimum": 0,
+      "unit": "kn"
+    },
+    "rs_last": {
+      "type": "number",
+      "title": "Last speed",
+      "default": 12,
+      "minimum": 0,
+      "unit": "kn"
+    },
+    "rs_count": {
+      "type": "integer",
+      "title": "Speeds",
+      "default": 11,
+      "minimum": 1,
+      "maximum": 100
+    },
+    "rs_stern": {
+      "type": "string",
+      "title": "Stern shape",
+      "default": "normal",
+      "oneOf": [
+        {
+          "const": "normal",
+          "title": "Normal sections (Cstern 0)"
+        },
+        {
+          "const": "u",
+          "title": "U-shaped sections, Hogner stern (Cstern +10)"
+        },
+        {
+          "const": "v",
+          "title": "V-shaped sections (Cstern -10)"
+        },
+        {
+          "const": "pram",
+          "title": "Pram with gondola (Cstern -25)"
+        }
+      ]
+    },
+    "rs_appendages": {
+      "type": "array",
+      "title": "Appendage bodies (optional)",
+      "minItems": 0,
+      "maxItems": 8,
+      "x-solidcraft-selection": {
+        "version": 1,
+        "accept": [
+          "body"
+        ]
+      }
+    },
+    "rs_sapp": {
+      "type": "number",
+      "title": "Appendage wetted area (blank: from the bodies)",
+      "minimum": 0,
+      "unit": "m²"
+    },
+    "rs_k2": {
+      "type": "number",
+      "title": "Appendage form factor 1+k2",
+      "default": 1.5,
+      "minimum": 1,
+      "maximum": 5
+    },
+    "rs_ie_formula": {
+      "type": "boolean",
+      "title": "Entrance angle iE from Holtrop's formula (not measured)",
+      "default": false
+    },
+    "rs_s_formula": {
+      "type": "boolean",
+      "title": "Wetted area S from Holtrop's formula (not measured)",
+      "default": false
+    },
+    "draw_rs_chart": {
+      "type": "boolean",
+      "title": "Drawing: resistance and power charts",
+      "default": false
+    },
     "units_length": {
       "type": "string",
       "title": "Lengths, heights and centres",
@@ -1537,6 +1633,85 @@
             },
             "draw_table": {
               "$ref": "#/$defs/draw_table"
+            }
+          }
+        }
+      },
+      {
+        "name": "resistance",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Resistance and effective power",
+          "x-solidcraft-icon": "icons/resistance.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "hull"
+          ],
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "draft_mm": {
+              "$ref": "#/$defs/rs_draft"
+            },
+            "condition": {
+              "$ref": "#/$defs/rs_condition"
+            },
+            "speed_first_kn": {
+              "$ref": "#/$defs/rs_first"
+            },
+            "speed_last_kn": {
+              "$ref": "#/$defs/rs_last"
+            },
+            "speed_count": {
+              "$ref": "#/$defs/rs_count"
+            },
+            "stern": {
+              "$ref": "#/$defs/rs_stern"
+            },
+            "appendages": {
+              "$ref": "#/$defs/rs_appendages"
+            },
+            "sapp_m2": {
+              "$ref": "#/$defs/rs_sapp"
+            },
+            "k2": {
+              "$ref": "#/$defs/rs_k2"
+            },
+            "ie_formula": {
+              "$ref": "#/$defs/rs_ie_formula"
+            },
+            "s_formula": {
+              "$ref": "#/$defs/rs_s_formula"
+            },
+            "density": {
+              "$ref": "#/$defs/density"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            },
+            "draw_chart": {
+              "$ref": "#/$defs/draw_rs_chart"
+            },
+            "draw_table": {
+              "$ref": "#/$defs/draw_table"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
             }
           }
         }

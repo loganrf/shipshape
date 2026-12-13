@@ -1,6 +1,6 @@
-# Resistance: phase 5, step R1
+# Resistance: phase 5, steps R1 and R2
 
-As of 13 Dec 2026. This is step R1 of phase 5 in the spec ("Requirements 4: resistance and
+As of 13 Dec 2026. This is steps R1 (Python) and R2 (plugin entry) of phase 5 in the spec ("Requirements 4: resistance and
 propulsion", RP-01 to RP-03). The design notes are in the doc "Shipshape resistance and
 propulsion: options and plan".
 
@@ -37,7 +37,18 @@ the wetted area S). It also measures these values:
 | iE | Angle of a least-squares line through the waterline half-breadths at 1 %, 2 %, 3 %, 4 % and 5 % of LWL aft of x_FP. This skips the local shape at the stem |
 | SAPP | Wetted area of the appendage bodies below the waterplane |
 
-The draft is even keel. Trim and a loading condition come in step R2.
+### At a loading condition
+
+With `--loading` and `--condition` (and the plugin's "Loading condition" field), the solver
+finds the free-floating position of the condition (HS-05, KG with the free-surface moment).
+It measures the hull upright at the mean draft (the mean of the drafts at AP and FP), and it
+uses the drafts at FP and AP as TF and TA. A heel above 0.5° gets a note: the method is for
+the upright hull. The drafts are at AP (x = 0) and FP (x = Lpp, else the forward end of the
+hull), not at the ends of the waterline.
+
+The 100 ft hull at "Full load departure" (examples/hull-100ft/loading.json): Δ 110.7 t,
+T AP 1.227 m, T FP 1.116 m (trim 0.111 m by the stern). At 9 kn, RT is 7.44 kN and PE is
+34.5 kW. The Python run takes 33 s.
 
 ## V-06: the worked example of the 1982 paper
 
@@ -97,11 +108,41 @@ Findings:
 4. **The transom is immersed 150 mm at the DWL.** RTR goes to 0 above about 9.6 kn, where the
    transom runs dry (FnT > 5).
 
+## The plugin entry `resistance` (R2)
+
+The entry "Resistance and effective power" is a port of `shipshape resistance`. It has the
+same inputs: a draft or a loading condition, the speeds (first, last, count), the stern shape,
+the appendage bodies or their wetted area, 1+k2, and the two formula check boxes. It gives:
+
+- a note "Shipshape: resistance" with the inputs and the table;
+- the drawing "Shipshape resistance" with the check boxes "Drawing: resistance and power
+  charts" (RT, (1+k1)·RF and RW against speed; PE against speed) and "Drawing: table";
+- the reply, with the keys of the Python JSON output.
+
+Differences from Python:
+
+- No R-03 retries (a failed host command fails the run). As in `hydro-table`, the hull is cut
+  at the middle of its length first. The piece at midship is then cut there for Cm.
+- If Cp is 0.95 or more (a box barge), the entry stops with an error, as the Python code does.
+
+Tests: `tests/test_plugin_resistance.py` compares the plugin with Python on the 100 ft hull at
+the DWL (all inputs within 1e-6, iE within 0.01°, every row within 1e-4), on the Wigley hull
+with a rudder body and a U stern, and on the Wigley hull at a loading condition with trim.
+`plugin/shipshape/tests/resistance-100ft.json` and `resistance-barge.json` are the `solidcraft
+plugin test` cases. The 100 ft hull at the DWL uses 50 host calls and about 8 s.
+
+**Finding: the plugin's equilibrium fails on the 100 ft hull at the example conditions.** With
+the conditions of `examples/hull-100ft/loading.json`, `stab-gz` and `resistance` both stop with
+"solid.split_body failed" (SolidCraft 0.62 kernel). The equilibrium solver cuts the hull at a
+trimmed waterplane, and the plugin cannot retry a failed cut (R-03). Python gets these
+conditions with its retries. The plugin works at an even-keel draft. This is an issue of the
+plugin's equilibrium (phase 3), not of the resistance.
+
 ## Limits
 
 - The 1982 wave resistance formula is for Fn up to about 0.45. A row above that gets a
   note. The 1984 high-speed formula is not in this step.
-- Even keel only. TF = TA = the draft.
+- The hull is measured upright at one draft. A trim changes only TF and TA in the formulas.
 - One 1+k2 for all appendages. The module has the typical values of the paper in `K2`.
 - Viscosity: ITTC values at 15 °C; seawater for a density of 1.01 t/m³ or more, else fresh
   water.

@@ -17,7 +17,7 @@
                               [--bulkheads 3,8,13 --inner-decks 1.0 --house House --house-mm 4]
                               [--framing 0.4 --margin 0.05 --kg-margin 0.1] [--loading loading.json]
                               [--dwl 1.2] [--out lightship.json] [--write-loading new.json]
-    shipshape resistance design.sc --hull Hull --draft 1.2 --speeds 5:12:0.5 [--stern normal|u|v|pram]
+    shipshape resistance design.sc --hull Hull (--draft 1.2 | --loading l.json --condition C) --speeds 5:12:0.5 [--stern normal|u|v|pram]
                               [--appendages Rudder Skeg | --sapp 4.5] [--k2 1.5] [--ie-formula] [--s-formula]
                               [--out resistance.json|.csv]
     shipshape gate2 [--hull100 tests/data/hull-100ft.sc] [--out report.md]
@@ -287,10 +287,21 @@ def cmd_lightship(args) -> int:
 def cmd_resistance(args) -> int:
     from .resistance import COLUMNS as RCOLS, STERN, holtrop_mennen, measure, with_formulas
 
-    with _open(args.design, [args.out]) as cad:
+    from .loading import Loading
+    from .resistance import afloat, at_condition
+
+    if (args.draft is None) == (args.condition is None) or (args.condition and not args.loading):
+        raise SystemExit("give --draft, or --condition with --loading")
+    kw = dict(cstern=STERN[args.stern], appendages=list(args.appendages or []), k2=args.k2, sapp=args.sapp)
+    fl = None
+    with _open(args.design, [args.out, args.loading]) as cad:
         t = time.perf_counter()
-        m = measure(cad, _hull(args), args.draft, cstern=STERN[args.stern], appendages=list(args.appendages or []),
-                    k2=args.k2, sapp=args.sapp)
+        hull = _hull(args)
+        if args.condition:
+            fl = afloat(cad, hull, Loading.from_json(json.loads(Path(args.loading).read_text())), args.condition)
+            m = at_condition(cad, hull, fl, **kw)
+        else:
+            m = measure(cad, hull, args.draft, **kw)
         took = time.perf_counter() - t
     p = with_formulas(m.particulars, ie=args.ie_formula, s=args.s_formula)
     rows = holtrop_mennen(p, _range(args.speeds))
@@ -298,7 +309,7 @@ def cmd_resistance(args) -> int:
         _write_table(args.out, RCOLS, [[getattr(r, c) for c in RCOLS] for r in rows])
     else:
         _dump(args.out, {"method": "Holtrop and Mennen (1982), ITTC-1957", "draft": args.draft,
-                         "measured": m.as_dict(), "used": p.as_dict(), "rows": [r.as_dict() for r in rows]})
+                         "condition": fl.as_dict() if fl else None, "measured": m.as_dict(), "used": p.as_dict(), "rows": [r.as_dict() for r in rows]})
     notes = m.notes + [n for r in rows for n in r.notes]
     print(f"measured in {took:.1f} s" + (f"; {len(notes)} notes: " + "; ".join(notes) if notes else ""), file=sys.stderr)
     return 0
@@ -443,7 +454,9 @@ def main(argv: list[str] | None = None) -> int:
 
     q = sub.add_parser("resistance", help="calm-water resistance and effective power, Holtrop-Mennen (RP-01 to RP-03)")
     hull_args(q, lpp=False)
-    q.add_argument("--draft", type=float, required=True, help="m, even keel")
+    q.add_argument("--draft", type=float, help="m, even keel")
+    q.add_argument("--loading", help="loading JSON file, for --condition")
+    q.add_argument("--condition", help="a loading condition: its floating position gives the drafts at AP and FP")
     q.add_argument("--speeds", default="2:12:1", help="kn: a,b,c or a:b:step")
     q.add_argument("--stern", choices=["pram", "v", "normal", "u"], default="normal", help="stern shape (Cstern)")
     q.add_argument("--appendages", nargs="+", help="appendage body name(s): their wetted area is SAPP")
