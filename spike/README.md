@@ -60,8 +60,9 @@ run deletes the old drawing and makes a new one. A preview makes no drawing. The
 - A plot of draft against displacement, with a tick at each line and the DWL.
 
 Displacement is volume x "Water density" (`density`, t/m³, default 1.025). Drafts and KB are
-from z = 0 of the model (the baseline), as in the Python tables. The drawing uses about 30 to 45 host calls, so "Many splits" is now a long
-job (`"job": true`). The case `waterplane-30-over-host-calls` shows the 256-call limit.
+from z = 0 of the model (the baseline), as in the Python tables. The drawing uses about 7 host calls: the lines and texts are one drawing
+symbol. 60 splits with the note and the drawing need more than 256 calls, so "Many splits" is a
+long job (`"job": true`). The case `waterplane-30-over-host-calls` shows the 256-call limit.
 
 ## Build
 

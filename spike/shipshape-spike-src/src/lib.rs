@@ -350,25 +350,27 @@ fn drawing(p: &Value, entry: &str, hull: &str, whole: &Value, result: &Value) ->
     let b0 = [num(&v["boundary_mm"]["min"][0]), num(&v["boundary_mm"]["min"][1])];
     let paper = |u: f64, z: f64| [b0[0] + (u - u0) * f, b0[1] + (z - lo(2)) * f];
 
-    // The waterlines on the view, in model mm in the view's plane.
+    // Everything else is one symbol on the sheet, in paper mm. A sheet sketch would need the
+    // app's Drawing workspace, and a plugin cannot switch to it.
+    let mut art = Art::default();
+
+    // The waterlines across the view.
     let over = 0.04 * (u1 - u0);
-    call("drawing.sketch.create", json!({"owner": view, "name": "Waterlines"}))?;
     for l in &lines {
-        call("sketch.line", json!({"points": [[u0 - over, l.draft], [u1 + over, l.draft]]}))?;
+        art.line(&[paper(u0 - over, l.draft), paper(u1 + over, l.draft)], "thin");
     }
     if let Some(t) = dwl {
-        call("sketch.line", json!({"points": [[u0 - 2.0 * over, t], [u1 + over, t]]}))?;
+        art.line(&[paper(u0 - 2.0 * over, t), paper(u1 + over, t)], "visible");
     }
-    call("sketch.finish", json!({}))?;
     let label_x = paper(u1 + over, 0.0)[0] + 2.0;
     for l in &lines {
         let y = paper(0.0, l.draft)[1] - CAP_SMALL / 2.0;
-        note(&sheet, [label_x, y], &format!("{:.0} t  T {:.3} m", l.disp, l.draft * 1e-3), CAP_SMALL, "left")?;
+        art.text([label_x, y], &format!("{:.0} t  T {:.3} m", l.disp, l.draft * 1e-3), CAP_SMALL, "left");
     }
     if let Some(t) = dwl {
         let y = paper(0.0, t)[1] - CAP_SMALL / 2.0;
-        note(&sheet, [paper(u0 - 2.0 * over, 0.0)[0] - 2.0, y],
-             &format!("DWL {dwl_t:.0} t  T {:.3} m", t * 1e-3), CAP_SMALL, "right")?;
+        art.text([paper(u0 - 2.0 * over, 0.0)[0] - 2.0, y],
+             &format!("DWL {dwl_t:.0} t  T {:.3} m", t * 1e-3), CAP_SMALL, "right");
     }
 
     // The title.
@@ -377,9 +379,9 @@ fn drawing(p: &Value, entry: &str, hull: &str, whole: &Value, result: &Value) ->
     if dwl_t > 0.0 && dwl.is_none() {
         title.push_str(&format!("\nNo DWL: {dwl_t} t is more than the largest displacement, {d_max:.0} t."));
     }
-    note(&sheet, [25.0, 275.0], &title, CAP, "left")?;
+    art.text([25.0, 275.0], &title, CAP, "left");
 
-    // The table: one note for each column.
+    // The table: one text for each column.
     let step = lines.len().div_ceil(MAX_ROWS).max(1);
     let rows: Vec<&Line> = lines.iter().step_by(step).collect();
     let mut cols: Vec<(&str, Vec<String>)> = vec![
@@ -399,7 +401,7 @@ fn drawing(p: &Value, entry: &str, hull: &str, whole: &Value, result: &Value) ->
     for (head, vals) in &cols {
         let w = (head.chars().count().max(8) as f64) * CAP * 0.62;
         let text = format!("{head}\n{}", vals.join("\n"));
-        note(&sheet, [x + w, TABLE[1]], &text, CAP, "right")?;
+        art.text([x + w, TABLE[1]], &text, CAP, "right");
         x += w + 4.0;
     }
 
@@ -407,49 +409,54 @@ fn drawing(p: &Value, entry: &str, hull: &str, whole: &Value, result: &Value) ->
     let [px, py, pw, ph] = PLOT;
     let sx = |d: f64| px + d / d_max.max(1e-9) * pw;
     let sy = |t: f64| py + (t - z_lo) / (t_max - z_lo).max(1e-9) * ph;
-    call("drawing.sketch.create", json!({"owner": sheet, "name": "Displacement curve"}))?;
-    call("sketch.line", json!({"points": [[px, py], [px + pw, py], [px + pw, py + ph], [px, py + ph]], "closed": true}))?;
+    art.line(&[[px, py], [px + pw, py], [px + pw, py + ph], [px, py + ph], [px, py]], "visible");
     let pts: Vec<[f64; 2]> = curve.iter().map(|c| [sx(c.1), sy(c.0)]).collect();
-    call("sketch.line", json!({"points": distinct(pts)}))?;
-    let mut ticks = vec![[px, py]];
+    art.line(&pts, "visible");
     for l in &lines {
-        ticks.extend([[sx(l.disp), py], [sx(l.disp), py + 2.0], [sx(l.disp), py]]);
+        art.line(&[[sx(l.disp), py], [sx(l.disp), py + 2.0]], "visible");
     }
-    ticks.push([px + pw, py]);
-    call("sketch.line", json!({"points": distinct(ticks)}))?;
     if let Some(t) = dwl {
-        call("sketch.line", json!({"points": [[px, sy(t)], [sx(dwl_t), sy(t)], [sx(dwl_t), py]]}))?;
+        art.line(&[[px, sy(t)], [sx(dwl_t), sy(t)], [sx(dwl_t), py]], "thin");
     }
-    call("sketch.finish", json!({}))?;
-    note(&sheet, [px, py - 5.0], "0", CAP_SMALL, "centre")?;
-    note(&sheet, [px + pw, py - 5.0], &format!("{d_max:.0}"), CAP_SMALL, "centre")?;
-    note(&sheet, [px + pw / 2.0, py - 9.0], "Displacement (t)", CAP, "centre")?;
-    note(&sheet, [px - 2.0, py - CAP_SMALL / 2.0], &format!("{:.2}", if z_lo.abs() < 5.0 { 0.0 } else { z_lo * 1e-3 }), CAP_SMALL, "right")?;
-    note(&sheet, [px - 2.0, py + ph - CAP_SMALL / 2.0], &format!("{:.2}", t_max * 1e-3), CAP_SMALL, "right")?;
-    note(&sheet, [px, py + ph + 3.0], "Draft (m)", CAP, "left")?;
+    art.text([px, py - 5.0], "0", CAP_SMALL, "centre");
+    art.text([px + pw, py - 5.0], &format!("{d_max:.0}"), CAP_SMALL, "centre");
+    art.text([px + pw / 2.0, py - 9.0], "Displacement (t)", CAP, "centre");
+    art.text([px - 2.0, py - CAP_SMALL / 2.0], &format!("{:.2}", if z_lo.abs() < 5.0 { 0.0 } else { z_lo * 1e-3 }), CAP_SMALL, "right");
+    art.text([px - 2.0, py + ph - CAP_SMALL / 2.0], &format!("{:.2}", t_max * 1e-3), CAP_SMALL, "right");
+    art.text([px, py + ph + 3.0], "Draft (m)", CAP, "left");
     if let Some(t) = dwl {
-        note(&sheet, [px + 2.0, sy(t) + 1.5], &format!("DWL {:.3} m", t * 1e-3), CAP_SMALL, "left")?;
+        art.text([px + 2.0, sy(t) + 1.5], &format!("DWL {:.3} m", t * 1e-3), CAP_SMALL, "left");
     }
+
+    let sym = call("drawing.symbol.define", json!({"name": DRAWING_NAME, "pieces": art.pieces}))?;
+    call("drawing.symbol.place", json!({"symbol": sym["symbol"], "anchor": {"sheet": sheet}, "at": [0.0, 0.0]}))?;
 
     Ok(json!({"drawing": dr["id"], "sheet": sheet, "view": view, "lines": lines.len(),
               "dwl_mm": dwl, "scale": v["scale"]["text"]}))
 }
 
-/// A note on the sheet at `at` (mm from the sheet's lower-left corner).
-fn note(sheet: &Value, at: [f64; 2], text: &str, cap: f64, align: &str) -> Result<(), PluginError> {
-    call("drawing.note.add", json!({"anchor": {"sheet": sheet}, "at": at, "content": text, "cap_mm": cap, "align": align}))?;
-    Ok(())
+/// The pieces of a drawing symbol, in paper mm: lines and texts.
+#[derive(Default)]
+struct Art {
+    pieces: Vec<Value>,
 }
 
-/// The points with no point the same as the point before it (a polyline takes no zero-length line).
-fn distinct(pts: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
-    let mut out: Vec<[f64; 2]> = Vec::new();
-    for q in pts {
-        if out.last().is_none_or(|l| (l[0] - q[0]).abs() > 1e-6 || (l[1] - q[1]).abs() > 1e-6) {
-            out.push(q);
+impl Art {
+    /// A polyline. `kind`: visible, thin, hidden or centre. A zero-length segment is left out.
+    fn line(&mut self, pts: &[[f64; 2]], kind: &str) {
+        let path: Vec<Value> = pts.windows(2)
+            .filter(|w| (w[0][0] - w[1][0]).abs() > 1e-6 || (w[0][1] - w[1][1]).abs() > 1e-6)
+            .map(|w| json!({"type": "line", "a": w[0], "b": w[1]}))
+            .collect();
+        if !path.is_empty() {
+            self.pieces.push(json!({"stroke": {"path": path, "line": kind}}));
         }
     }
-    out
+
+    /// A text, its lines split at "\n". `align`: left, centre or right of `at`.
+    fn text(&mut self, at: [f64; 2], text: &str, cap: f64, align: &str) {
+        self.pieces.push(json!({"text": {"at": at, "content": [{"text": text}], "cap_mm": cap, "align": align}}));
+    }
 }
 
 /// A round step (1, 2 or 5 times a power of 10) near `x`.

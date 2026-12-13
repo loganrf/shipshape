@@ -67,12 +67,13 @@ entry requests 256 host calls and a 5000 ms deadline. `spike/timing.py` makes th
    error and showed nothing). Show results in the design: the spike writes a note (`note.add`,
    or `note.update` on its own earlier note) and one log line. The log takes 1024 bytes at most.
    Phase 3 can use a panel for tables (rule 6).
-11. A plugin can make a drawing (checked 12 Dec 2026): `drawing.create`, `drawing.view.base` with
-   `{direction, up}`, a sketch on the view (`drawing.sketch.create` with the view as owner; its
-   x and y are model mm across the paper and up), `sketch.line` (one call for a polyline), and
-   `drawing.note.add`. A sheet sketch takes no `sketch.text`: use notes. There are no free tables
-   (`drawing.table.add` makes parts lists and revision tables only): use a note for each column.
-   Model commands still work while the drawing is open.
+11. A plugin can make a drawing (checked 13 Dec 2026): `drawing.create`, `drawing.view.base` with
+   `{direction, up}`, then `drawing.symbol.define` and `drawing.symbol.place` for all other lines
+   and texts (up to 1000 pieces and 64 texts, one call). Do not use a sheet sketch
+   (`drawing.sketch.create`): headless it works, but in the app it needs the Drawing workspace,
+   and the run fails in the Model workspace. `drawing.center_line.add` takes only points on the
+   model. There are no free tables (`drawing.table.add` makes parts lists and revision tables
+   only): use a text for each column. Model commands still work while the drawing is open.
 12. Find the length axis from the hull. Up to 12 Dec 2026 the spike took x as the length, so on
    the 100 ft hull (length along y) BMt and BMl changed places. Now the longer side of the
    bounding box is the length, and the case `waterplane-barge-y` checks a barge along y
