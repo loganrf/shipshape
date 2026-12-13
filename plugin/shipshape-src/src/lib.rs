@@ -34,6 +34,7 @@ pub mod loading;
 pub mod mesh;
 pub mod note;
 pub mod plots;
+pub mod lightship;
 pub mod sheets;
 pub mod stab;
 pub mod weather;
@@ -69,6 +70,7 @@ impl Guest for Plugin {
             "lines-drawing" => lines_drawing(&p)?,
             "arrangement-drawing" => arrangement_drawing(&p)?,
             "tank-table" => tank_table(&p)?,
+            "lightship-estimate" => lightship_estimate(&p)?,
             "hull-setup" => hull::setup(&p, |f| control::progress(f as f32, "hull setup"))?,
             "hull-loft" => hull::loft(&p, |f| control::progress(f as f32, "hull loft"))?,
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
@@ -596,6 +598,30 @@ fn tank_table(p: &Value) -> Result<Value, PluginError> {
     }
     let drawing = if plots::on(p, "draw_table") { Some(sheets::tank_tables(&tables, &hull.bodies.join(", "))?) } else { None };
     Ok(json!({"tanks": tables, "steps": steps, "drawing": drawing}))
+}
+
+/// `lightship-estimate`: the structure from the hull's plating, the lightship with the
+/// lightship items of the loading data, its floating position and the deadweight to the DWL.
+fn lightship_estimate(p: &Value) -> Result<Value, PluginError> {
+    let (hull, whole) = hull_input(p)?;
+    let sc = lightship::Scantlings::read(p)?;
+    let mut doc = loading::load()?;
+    let est = lightship::estimate(&hull, &sc, |f| control::progress(0.5 * f as f32, "structure"))?;
+    let kg_margin = p["kg_margin_mm"].as_f64().unwrap_or(0.0) / 1000.0;
+    let ls = lightship::lightship(&doc, &hull, &est, kg_margin, p["dwl_mm"].as_f64(), p["afloat"].as_bool().unwrap_or(true),
+                                  |f| control::progress(0.5 + 0.5 * f as f32, "lightship"))?;
+    let save = p["save_items"].as_bool().unwrap_or(true);
+    if save {
+        lightship::with_estimate(&mut doc, &est);
+        doc["format"] = json!(1);
+        loading::check(&doc).map_err(|e| invalid("save_items", e))?;
+        loading::save(&doc)?;
+    }
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::LIGHTSHIP, &lightship::text(note::LIGHTSHIP, &sc, &ls, save), &whole)?;
+    }
+    let drawing = if plots::on(p, "draw_table") { Some(lightship::drawing(&sc, &ls, &hull.bodies.join(", "))?) } else { None };
+    Ok(json!({"structure": est, "lightship": ls, "saved": save, "drawing": drawing, "frame": hull.frame.to_json()}))
 }
 
 /// All the bodies of the design, for the place of a note.

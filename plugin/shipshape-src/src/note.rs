@@ -17,6 +17,8 @@ pub const HULL: &str = "Shipshape: hull setup";
 pub const LOFT: &str = "Shipshape: hull loft";
 /// The first words of the tank tables note.
 pub const TANKS: &str = "Shipshape: tank calibration tables";
+/// The first words of the lightship estimate note.
+pub const LIGHTSHIP: &str = "Shipshape: lightship estimate";
 /// The first words of the CFD export note.
 pub const CFD: &str = "Shipshape: CFD export";
 
@@ -79,6 +81,7 @@ pub fn show(title: &str, text: &str, lo: V3, hi: V3) -> Result<(), PluginError> 
                 LINES => 0.95,
                 HULL => 0.1,
                 TANKS => 0.55,
+                LIGHTSHIP => 0.75,
                 LOFT => 0.45,
                 _ => 0.5,
             };

@@ -99,7 +99,10 @@ and `gate2`. See the README.
    (`shipshape.waterlines`, `shipshape waterlines`).
 2. Done (12 Dec 2026): Part A, 2.3, the weather criterion (`shipshape.weather`, set `is2008-general`).
 3. Done (12 Dec 2026): HS-06, openings to the sea (`Hull.openings`, `--openings`).
-4. A real lightship weight estimate and tank arrangement for the 100 ft hull.
+4. Done (13 Dec 2026): an early lightship weight and KG estimate (`shipshape.lightship`,
+   `shipshape lightship`, plugin entry `lightship-estimate`), and an example with a tank arrangement
+   for the 100 ft hull. See [lightship.md](lightship.md). The example uses assumed weights and
+   thicknesses: it is not the weight estimate of a real vessel.
 5. Phase 3 (after Gate 2, now passed; started 13 Dec 2026, see [phase3.md](phase3.md)): port the solvers to the Rust plugin. Analysis entries
    must be long jobs (Q-03): a GZ curve of 17 angles uses about 100 cuts and 300 host calls.
 

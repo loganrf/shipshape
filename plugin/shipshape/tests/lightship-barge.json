@@ -1,0 +1,45 @@
+{
+  "entry": "lightship-estimate",
+  "design": "barge-loading.sc",
+  "params": {
+    "hull": [
+      {
+        "type": "body",
+        "name": "Hull"
+      }
+    ],
+    "forward": "+X",
+    "bulkheads": "5 15",
+    "inner_decks": "1",
+    "dwl_mm": 1500.0,
+    "afloat": false,
+    "note": false,
+    "draw_table": true
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "saved": true,
+        "structure": {
+          "plating": 27.8832,
+          "mass": 40.988304
+        },
+        "lightship": {
+          "structure": 40.988304,
+          "other": 150.0,
+          "mass": 190.988304,
+          "dwl": {
+            "displacement": 184.5,
+            "deadweight": -6.488304
+          }
+        },
+        "drawing": {
+          "name": "Shipshape lightship"
+        }
+      }
+    },
+    "model": {
+      "body_count": 1
+    }
+  }
+}

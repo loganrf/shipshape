@@ -13,6 +13,10 @@
     shipshape condition design.sc --hull Hull --loading loading.json --condition "Full load departure"
                               [--criteria is2008-2.2|criteria.json] [--heels 0:80:5] [--out result.json]
     shipshape offsets design.sc --hull Hull --stations 20 --dz 0.05 --top 2.0 [--out offsets.csv]
+    shipshape lightship design.sc --hull Hull [--material-density 7.85 --shell-mm 7 --deck-mm 6 --bulkhead-mm 5]
+                              [--bulkheads 3,8,13 --inner-decks 1.0 --house House --house-mm 4]
+                              [--framing 0.4 --margin 0.05 --kg-margin 0.1] [--loading loading.json]
+                              [--dwl 1.2] [--out lightship.json] [--write-loading new.json]
     shipshape gate2 [--hull100 tests/data/hull-100ft.sc] [--out report.md]
 
 Distances on the command line are in m, as in the reports; the design itself is in mm.
@@ -254,6 +258,29 @@ def cmd_offsets(args) -> int:
     return 0
 
 
+def cmd_lightship(args) -> int:
+    from .lightship import Scantlings, estimate, lightship, with_estimate
+    from .loading import Loading
+
+    sc = Scantlings(density=args.material_density, shell_mm=args.shell_mm, deck_mm=args.deck_mm,
+                    transom_mm=args.transom_mm, bulkhead_mm=args.bulkhead_mm,
+                    bulkheads=_range(args.bulkheads) if args.bulkheads else (),
+                    inner_deck_mm=args.inner_deck_mm,
+                    inner_decks=_range(args.inner_decks) if args.inner_decks else (),
+                    house_bodies=list(args.house or []), house_mm=args.house_mm,
+                    framing=args.framing, margin=args.margin)
+    data = json.loads(Path(args.loading).read_text()) if args.loading else {}
+    with _open(args.design, [args.out, args.loading]) as cad:
+        hull = _hull(args)
+        est = estimate(cad, hull, sc)
+        ls = lightship(cad, hull, est, Loading.from_json(data) if data else None, kg_margin=args.kg_margin, dwl=args.dwl)
+    _dump(args.out, {"scantlings": sc.__dict__, "structure": est.as_dict(), "lightship": ls.as_dict(),
+                     "limit": "An estimate for early design. The thicknesses and the allowances are inputs: check them."})
+    if args.write_loading:
+        _dump(args.write_loading, with_estimate(data, est))
+    return 0
+
+
 def cmd_gate2(args) -> int:
     from .validation import gate2_report
 
@@ -370,6 +397,26 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--dz", type=float, default=0.1, help="m between waterlines")
     q.add_argument("--top", type=float, required=True, help="m, the highest waterline")
     q.set_defaults(fn=cmd_offsets)
+
+    q = sub.add_parser("lightship", help="an early estimate of the lightship weight and KG")
+    hull_args(q)
+    q.add_argument("--material-density", type=float, default=7.85, help="t/m³ of the plating: steel 7.85, aluminium 2.66")
+    q.add_argument("--shell-mm", type=float, default=7.0)
+    q.add_argument("--deck-mm", type=float, default=6.0)
+    q.add_argument("--transom-mm", type=float, help="default: the shell thickness")
+    q.add_argument("--bulkhead-mm", type=float, default=5.0)
+    q.add_argument("--bulkheads", help="m from AP: a,b,c or a:b:step")
+    q.add_argument("--inner-deck-mm", type=float, help="default: the deck thickness")
+    q.add_argument("--inner-decks", help="m above the baseline: a,b,c")
+    q.add_argument("--house", nargs="+", help="deckhouse body name(s)")
+    q.add_argument("--house-mm", type=float, default=4.0)
+    q.add_argument("--framing", type=float, default=0.40, help="stiffeners, frames and girders: fraction of the plating mass")
+    q.add_argument("--margin", type=float, default=0.05, help="fraction of the structure mass")
+    q.add_argument("--kg-margin", type=float, default=0.0, help="m, added to the lightship KG")
+    q.add_argument("--loading", help="loading JSON file: its lightship items are added to the structure")
+    q.add_argument("--dwl", type=float, help="m: the draft for the deadweight")
+    q.add_argument("--write-loading", help="write the loading data with the estimate as weight items")
+    q.set_defaults(fn=cmd_lightship)
 
     q = sub.add_parser("gate2", help="run V-03 and V-04 and write the report")
     q.add_argument("--hull100", default="tests/data/hull-100ft.sc")
