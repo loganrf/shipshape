@@ -1,6 +1,7 @@
 # Analysis of an assembly (phase 6)
 
-As of 13 Dec 2026. This is step A1 of phase 6: the Python prototype. The plan is in the
+As of 13 Dec 2026. Phase 6 steps A1 (Python) and A2 (plugin entries `assembly-role` and
+`assembly-weights`) are done. The plan is in the
 scope document "Shipshape: analysis of SolidCraft assemblies (scope)".
 
 A detailed design is an assembly: components (sub-assemblies) that hold bodies, and each
@@ -87,6 +88,11 @@ Found with SolidCraft 0.62.0, headless, 13 Dec 2026:
 
 ## Use
 
+In the plugin: **Assembly role** for each component, then **Weights from assembly**. In the
+other entries, leave **Hull bodies** empty to use the envelope.
+
+In Python:
+
 ```bash
 shipshape assembly design.sc --out assembly.json
 ```
@@ -104,6 +110,13 @@ weight groups as lightship items (`Assembly: <group>`), takes the items of the l
 estimate out of each condition, and adds the condition "Lightship (assembly)". The run also
 gives the floating position of the lightship (draft, trim, heel, GMt), unless `--no-afloat`.
 
+## Plugin
+
+The plugin host allows the commands that A2 uses (`component.list`, `component.metadata`,
+`component.metadata.set`, `solid.box`, `solid.combine`, `solid.remove`, `body.rename`).
+`tests/test_plugin_assembly.py` compares the plugin with Python on the V-10 barge and on the
+envelope from plates: the weight groups agree to 1e-9, and the floating position to 0.2 mm.
+
 ## Validation: V-10
 
 `tests/test_assembly.py`: a 20 x 6 x 3 m box barge as an assembly. It has a box envelope
@@ -116,10 +129,8 @@ times.
 | Equilibrium draft against the closed form of a box | 1 mm | Pass |
 | The same with the envelope made from the plates (command line) | 1 mm | Pass |
 
-## Not done in A1
+## Not done yet
 
-- The plugin entries (step A2). The plugin host can refuse `component.*` commands; this is
-  the first test of A2.
 - A leak check that finds the position of a gap. A1 lists the compartments only.
 - A tolerance that closes small gaps (the `offset` option of `solid.combine`).
 - Baseline and compare (step A3), windage and inertia (step A4).

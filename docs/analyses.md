@@ -47,7 +47,9 @@ Most analyses use these inputs.
 
 ### Hull bodies
 
-Each hull body must be a closed solid. Appendages are more hull bodies. Hull bodies must not
+Each hull body must be a closed solid. Appendages are more hull bodies. In the plugin, an empty
+**Hull bodies** selection takes the bodies of the assembly with the role `envelope` or
+`appendage` (see [16. Assembly analysis](#16-assembly-analysis)). Hull bodies must not
 overlap: an overlap counts twice. In Python, an opening body is cut out of the hull for the
 analysis, then the cut is undone.
 
@@ -452,27 +454,43 @@ CSV (the table) or JSON (the measured inputs, the inputs used and the table).
 
 ## 16. Assembly analysis
 
-**Python only:** `shipshape assembly`, `assembly.read`, `assembly.make_envelope`.
-**Spec:** AS-01 to AS-06, AS-11. See [assembly.md](assembly.md).
+**Plugin:** `assembly-role`, `assembly-weights`. **Python:** `shipshape assembly`,
+`assembly.read`, `assembly.make_envelope`. **Spec:** AS-01 to AS-06, AS-11. See
+[assembly.md](assembly.md).
 
-| Input | Option | Default |
-| --- | --- | --- |
-| Roles | the component property `shipshape.role`, or `--role component=role` | The role of the parent |
-| Envelope from plates | `--envelope-from` | None |
-| Open deck cap | `--cap` (m above the baseline) | None |
-| Mass of a `mass-item` | the property `shipshape.mass_kg` | Necessary for that role |
-| Centre of a `mass-item` | the property `shipshape.cg_mm` (x,y,z in mm, component axes) | The centre of its bodies |
-| Write the weight groups | `--loading`, `--write-loading` | No |
-| Floating position | `--no-afloat` to skip it | Calculated |
+**Assembly role** sets the role of one component:
+
+| Input | Plugin field | Python | Default |
+| --- | --- | --- | --- |
+| Component | **Component (name)** | `--role component=role` | Necessary |
+| Role | **Role** | the same | `weight`. "No role" takes the role of the parent |
+| Mass of a `mass-item` | **Mass of a mass item** (kg, one placement) | the property `shipshape.mass_kg` | Necessary for that role |
+| Centre of a `mass-item` | **Centre of a mass item** (mm, x,y,z, component axes) | the property `shipshape.cg_mm` | The centre of its bodies |
+
+**Weights from assembly** reads the assembly:
+
+| Input | Plugin field | Python option | Default |
+| --- | --- | --- | --- |
+| Envelope from plates | **Make the envelope from these components** (names, separated by `;`) | `--envelope-from` | None: the bodies with the role `envelope` |
+| Open deck | **Top of an open deck** (mm above the baseline) | `--cap` (m) | Closed deck |
+| Keep the envelope | **Keep the envelope body in the design** | - (Python: `make_envelope`) | No |
+| Ship frame, water density | **Forward is**, **Up is**, **Water density** | `--forward`, `--up`, `--density` | auto, +Z, 1.025 t/m³ |
+| Floating position | **Find the floating position of the lightship** | `--no-afloat` to skip it | On |
+| Write the weight groups | **Put the weight groups in the loading data** | `--loading`, `--write-loading` | Off |
 
 Roles: `envelope`, `weight`, `mass-item`, `appendage`, `tank`, `opening`, `windage`, `ignore`.
 
 **Outputs:** the hull bodies, a weight line for each body with mass, the weight groups (one for
-each top-level sub-assembly), the compartments of the envelope, and warnings.
+each top-level sub-assembly) and the total, the floating position of the lightship, the
+compartments of the envelope, and warnings. The plugin shows them in the note "Shipshape:
+assembly weights". With the write option, the loading data gets items named `Assembly: ...`
+and the condition `Lightship (assembly)`. The items of the lightship estimate go out of the
+conditions, but stay in the item list.
 
 **Limits:** A gap between two plates lets the outside air into a compartment. That compartment
 is then not in the envelope. A body with no material gets 1.29 g/cm³ from SolidCraft: a warning
-comes. The plugin entries for assemblies (step A2) are not done.
+comes. The plugin does not keep the envelope unless you select it, so the other entries do not
+see it.
 
 ## 17. Table of offsets and lines plan
 

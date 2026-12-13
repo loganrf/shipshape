@@ -12,9 +12,9 @@
   "$defs": {
     "hull": {
       "type": "array",
-      "title": "Hull bodies",
-      "description": "The closed hull body (or bodies)",
-      "minItems": 1,
+      "title": "Hull bodies (empty: the assembly's envelope)",
+      "description": "The closed hull body (or bodies). Leave it empty to use the bodies with the role envelope or appendage.",
+      "minItems": 0,
       "maxItems": 8,
       "x-solidcraft-selection": {
         "version": 1,
@@ -1206,11 +1206,95 @@
           "title": "ft"
         }
       ]
+    },
+    "as_component": {
+      "type": "string",
+      "title": "Component (name)"
+    },
+    "as_role": {
+      "type": "string",
+      "title": "Role",
+      "default": "weight",
+      "oneOf": [
+        {
+          "const": "envelope",
+          "title": "Envelope: buoyancy, no mass"
+        },
+        {
+          "const": "weight",
+          "title": "Weight: mass from the material"
+        },
+        {
+          "const": "mass-item",
+          "title": "Mass item: mass from the value below"
+        },
+        {
+          "const": "appendage",
+          "title": "Appendage: buoyancy and mass"
+        },
+        {
+          "const": "envelope,weight",
+          "title": "Envelope and weight (a solid hull)"
+        },
+        {
+          "const": "tank",
+          "title": "Tank"
+        },
+        {
+          "const": "opening",
+          "title": "Opening to the sea"
+        },
+        {
+          "const": "windage",
+          "title": "Windage only"
+        },
+        {
+          "const": "ignore",
+          "title": "Ignore"
+        },
+        {
+          "const": "",
+          "title": "No role (take the parent's)"
+        }
+      ]
+    },
+    "as_mass": {
+      "type": "number",
+      "title": "Mass of a mass item (kg, one placement)",
+      "minimum": 0
+    },
+    "as_cg": {
+      "type": "string",
+      "title": "Centre of a mass item (mm, x,y,z in the component's axes; empty: its bodies)"
+    },
+    "as_from": {
+      "type": "string",
+      "title": "Make the envelope from these components (names, separated by ;)"
+    },
+    "as_cap": {
+      "type": "number",
+      "title": "Top of an open deck (mm above the baseline; empty: closed deck)",
+      "unit": "mm",
+      "minimum": 0
+    },
+    "as_keep": {
+      "type": "boolean",
+      "title": "Keep the envelope body in the design",
+      "default": false
+    },
+    "as_save": {
+      "type": "boolean",
+      "title": "Put the weight groups in the loading data as lightship items",
+      "default": false
     }
   },
   "runtime": {
     "module": "shipshape.wasm",
     "commands": [
+      "body.rename",
+      "component.list",
+      "component.metadata",
+      "component.metadata.set",
       "component.properties",
       "construct.plane.offset",
       "document.inspect",
@@ -1241,9 +1325,12 @@
       "sketch.line",
       "sketch.point",
       "sketch.spline.control_point",
+      "solid.box",
+      "solid.combine",
       "solid.extrude",
       "solid.loft",
       "solid.mirror",
+      "solid.remove",
       "solid.split_body",
       "storage.get",
       "storage.set",
@@ -1420,9 +1507,6 @@
           "title": "Hydrostatics",
           "x-solidcraft-icon": "icons/hydro-table.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "hull"
-          ],
           "properties": {
             "hull": {
               "$ref": "#/$defs/hull"
@@ -1490,9 +1574,6 @@
           "title": "Stability (GZ and criteria)",
           "x-solidcraft-icon": "icons/stab-gz.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "hull"
-          ],
           "properties": {
             "hull": {
               "$ref": "#/$defs/hull"
@@ -1579,7 +1660,6 @@
           "x-solidcraft-icon": "icons/kn-table.svg",
           "x-solidcraft-field-order": "declared",
           "required": [
-            "hull",
             "first_t"
           ],
           "properties": {
@@ -1646,9 +1726,6 @@
           "title": "Resistance and effective power",
           "x-solidcraft-icon": "icons/resistance.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "hull"
-          ],
           "properties": {
             "hull": {
               "$ref": "#/$defs/hull"
@@ -1954,9 +2031,6 @@
           "title": "Lightship and KG estimate",
           "x-solidcraft-icon": "icons/lightship-estimate.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "hull"
-          ],
           "properties": {
             "hull": {
               "$ref": "#/$defs/hull"
@@ -2041,9 +2115,6 @@
           "title": "Loading conditions report",
           "x-solidcraft-icon": "icons/loading-report.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "hull"
-          ],
           "properties": {
             "hull": {
               "$ref": "#/$defs/hull"
@@ -2088,9 +2159,6 @@
           "title": "CFD export (STL)",
           "x-solidcraft-icon": "icons/export-cfd.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "hull"
-          ],
           "properties": {
             "hull": {
               "$ref": "#/$defs/hull"
@@ -2158,9 +2226,6 @@
           "title": "Lines plan export (DXF, offsets)",
           "x-solidcraft-icon": "icons/export-lines.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "hull"
-          ],
           "properties": {
             "hull": {
               "$ref": "#/$defs/hull"
@@ -2219,9 +2284,6 @@
           "title": "Lines plan drawing",
           "x-solidcraft-icon": "icons/lines-drawing.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "hull"
-          ],
           "properties": {
             "hull": {
               "$ref": "#/$defs/hull"
@@ -2274,9 +2336,6 @@
           "title": "Arrangement drawing (profile, plan, sections)",
           "x-solidcraft-icon": "icons/arrangement-drawing.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "hull"
-          ],
           "properties": {
             "hull": {
               "$ref": "#/$defs/hull"
@@ -2326,9 +2385,6 @@
           "title": "Tank calibration tables",
           "x-solidcraft-icon": "icons/tank-table.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "hull"
-          ],
           "properties": {
             "hull": {
               "$ref": "#/$defs/hull"
@@ -2359,6 +2415,73 @@
             },
             "origin_z_mm": {
               "$ref": "#/$defs/origin_z"
+            }
+          }
+        }
+      },
+      {
+        "name": "assembly-role",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Assembly role",
+          "x-solidcraft-icon": "icons/assembly-role.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "component"
+          ],
+          "properties": {
+            "component": {
+              "$ref": "#/$defs/as_component"
+            },
+            "role": {
+              "$ref": "#/$defs/as_role"
+            },
+            "mass_kg": {
+              "$ref": "#/$defs/as_mass"
+            },
+            "cg_mm": {
+              "$ref": "#/$defs/as_cg"
+            }
+          }
+        }
+      },
+      {
+        "name": "assembly-weights",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Weights from assembly",
+          "x-solidcraft-icon": "icons/assembly-weights.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "envelope_from": {
+              "$ref": "#/$defs/as_from"
+            },
+            "cap_mm": {
+              "$ref": "#/$defs/as_cap"
+            },
+            "keep_envelope": {
+              "$ref": "#/$defs/as_keep"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "density": {
+              "$ref": "#/$defs/density"
+            },
+            "afloat": {
+              "$ref": "#/$defs/ls_afloat"
+            },
+            "save_items": {
+              "$ref": "#/$defs/as_save"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
             }
           }
         }
