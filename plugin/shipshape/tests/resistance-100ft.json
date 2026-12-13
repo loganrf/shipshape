@@ -1,0 +1,11 @@
+{
+  "entry": "resistance",
+  "design": "hull-100ft.sc",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "draft_mm": 1200, "forward": "+Y",
+             "speed_first_kn": 5, "speed_last_kn": 12, "speed_count": 8, "note": true, "draw_chart": true, "draw_table": true},
+  "expect": {
+    "reply": {"result": {"used": {"T": 1.2, "abt": 0.0, "k2": 1.5},
+                         "drawing": {"name": "Shipshape resistance"}}},
+    "model": {"body_count": 1}
+  }
+}
