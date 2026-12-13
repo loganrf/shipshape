@@ -8,6 +8,7 @@
 use serde_json::{Value, json};
 
 use crate::draw::{self, Art, Rect, table};
+use crate::units::Q;
 use crate::frame::{V3, dot, scale};
 use crate::host::{self, num};
 use crate::hydro::{self, Hull, ON_PLANE};
@@ -376,33 +377,34 @@ pub fn drawing(sc: &Scantlings, ls: &Value, hull: &str) -> Result<Value, PluginE
     total["name"] = json!("Lightship");
     rows.push(total);
     let names: Vec<String> = rows.iter().map(|r| r["name"].as_str().unwrap_or_default().to_string()).collect();
-    let blank = |key: &str, dp: usize| -> Vec<String> { rows.iter().map(|r| opt(&r[key], 0, dp)).collect() };
-    let col = |rows: &[Value], key: &str, dp: usize| -> Vec<String> { rows.iter().map(|r| opt(&r[key], 0, dp)).collect() };
+    let u = crate::units::load()?;
+    let c = |h: &str, key: &str, q: Q, dp: usize| (u.head(h, q), u.col(&rows, key, q, dp));
     let mut art = Art::default();
     // The table is at the top; the notes go under it, at the left of the title block.
     let used = table(&mut art, Rect { x: 18.0, y: 85.0, w: 390.0, h: 180.0 }, "Lightship estimate", &[
-        ("Part".into(), names), ("Area (m²)".into(), blank("area", 2)), ("t (mm)".into(), blank("thickness", 1)),
-        ("Mass (t)".into(), col(&rows, "mass", 3)), ("LCG (m)".into(), col(&rows, "lcg", 3)),
-        ("TCG (m)".into(), col(&rows, "tcg", 3)), ("VCG (m)".into(), col(&rows, "vcg", 3)),
+        ("Part".into(), names), c("Area", "area", Q::Area, 2), c("t", "thickness", Q::Small, 1),
+        c("Mass", "mass", Q::Mass, 3), c("LCG", "lcg", Q::Len, 3), c("TCG", "tcg", Q::Len, 3), c("VCG", "vcg", Q::Len, 3),
     ]);
     let mut y = 265.0 - used - 8.0;
     let mut say = |art: &mut Art, s: String| {
         art.text([18.0, y], &s, draw::CAP, "left");
         y -= 6.0;
     };
-    say(&mut art, format!("KG {:.3} m (VCG and the KG margin). Structure {:.3} t, other lightship items {:.3} t.",
-                          num(&ls["kg"]), num(&ls["structure"]), num(&ls["other"])));
+    let l = |v: &Value| u.with(num(v), Q::Len, 3);
+    let m = |v: &Value| u.with(num(v), Q::Mass, 3);
+    say(&mut art, format!("KG {} (VCG and the KG margin). Structure {}, other lightship items {}.",
+                          l(&ls["kg"]), m(&ls["structure"]), m(&ls["other"])));
     let fl = &ls["floating"];
     if fl.is_object() {
-        say(&mut art, format!("Lightship afloat: T {:.3} m, T AP {:.3} m, T FP {:.3} m, trim {:.3} m, GMt {} m.",
-                              num(&fl["draft"]), num(&fl["draft_ap"]), num(&fl["draft_fp"]), num(&fl["trim"]), opt(&fl["gmt"], 0, 3)));
+        say(&mut art, format!("Lightship afloat: T {}, T AP {}, T FP {}, trim {}, GMt {} {}.",
+                              l(&fl["draft"]), l(&fl["draft_ap"]), l(&fl["draft_fp"]), l(&fl["trim"]), u.cell(&fl["gmt"], Q::Len, 3), u.length));
     }
     let d = &ls["dwl"];
     if d.is_object() {
-        say(&mut art, format!("At the DWL draft {:.3} m: displacement {:.2} t, deadweight {:.2} t, KMt {:.3} m.",
-                              num(&d["draft"]), num(&d["displacement"]), num(&d["deadweight"]), num(&d["kmt"])));
+        say(&mut art, format!("At the DWL draft {}: displacement {}, deadweight {}, KMt {}.",
+                              l(&d["draft"]), u.with(num(&d["displacement"]), Q::Mass, 2), u.with(num(&d["deadweight"]), Q::Mass, 2), l(&d["kmt"])));
     }
-    let title = format!("Lightship estimate: {hull}. Plating {} t/m³. An estimate for early design: check the thicknesses and the allowances.",
-                        sc.density);
+    let title = format!("Lightship estimate: {hull}. Plating {}. An estimate for early design: check the thicknesses and the allowances.",
+                        u.with(sc.density, Q::Density, 3));
     draw::publish(DRAWING, &title, art)
 }

@@ -37,6 +37,7 @@ pub mod plots;
 pub mod lightship;
 pub mod sheets;
 pub mod stab;
+pub mod units;
 pub mod weather;
 
 use craft::host::limits;
@@ -63,6 +64,7 @@ impl Guest for Plugin {
             "condition" => condition(&p)?,
             "loading-data" => loading_data(&p)?,
             "weather-inputs" => weather_inputs(&p)?,
+            "drawing-units" => drawing_units(&p)?,
             "windage-item" => windage_item(&p)?,
             "loading-report" => loading_report(&p)?,
             "export-cfd" => export_cfd(&p)?,
@@ -447,6 +449,21 @@ fn weather_inputs(p: &Value) -> Result<Value, PluginError> {
     save_loading(p, doc, "weather criterion inputs".into())
 }
 
+/// `drawing-units`: the units of the drawing reports (lengths, masses and small lengths), kept
+/// in the design. The drawings that a later run makes use them.
+fn drawing_units(p: &Value) -> Result<Value, PluginError> {
+    let u = units::Units::from_json(p)?;
+    let mut doc = loading::load()?;
+    doc["drawing_units"] = u.to_json();
+    doc["format"] = json!(1);
+    loading::save(&doc)?;
+    let q = units::Q::Immersion;
+    Ok(json!({"done": "drawing units", "drawing_units": u.to_json(),
+              "examples": {"length": u.name(units::Q::Len), "mass": u.name(units::Q::Mass), "small_length": u.name(units::Q::Small),
+                           "area": u.name(units::Q::Area), "volume": u.name(units::Q::Volume), "immersion": u.name(q),
+                           "mct": u.name(units::Q::Mct), "moment": u.name(units::Q::Moment)}}))
+}
+
 /// `windage-item`: adds, changes or removes one windage item of the weather criterion: a
 /// lateral area above the water that is not the hull (a deckhouse, a mast, a sail, deck cargo).
 fn windage_item(p: &Value) -> Result<Value, PluginError> {
@@ -484,11 +501,14 @@ fn loading_data(p: &Value) -> Result<Value, PluginError> {
     if !text.is_empty() {
         let add: Value = serde_json::from_str(text).map_err(|e| invalid("data", format!("not JSON: {e}")))?;
         if mode == "replace" {
-            // The hull setup data is not loading data: it stays.
-            let hull = doc["hull"].take();
+            // The hull setup data and the drawing units are not loading data: they stay.
+            let (hull, units) = (doc["hull"].take(), doc["drawing_units"].take());
             doc = json!({"items": [], "tanks": [], "conditions": [], "downflooding": {}, "weather": {}});
             if !hull.is_null() {
                 doc["hull"] = hull;
+            }
+            if !units.is_null() {
+                doc["drawing_units"] = units;
             }
         }
         loading::merge(&mut doc, &add).map_err(|e| invalid("data", e))?;

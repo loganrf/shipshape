@@ -139,3 +139,23 @@ def test_long_note_does_not_fail_the_run(cad, design):
     note = next(n for n in cad.call("note.list")["notes"] if n["text"].startswith("Shipshape: upright hydrostatics"))
     assert len(note["text"]) <= 4000
     assert "more lines are not shown" in note["text"].splitlines()[-1]
+
+
+def test_drawing_units(cad, design):
+    """`drawing-units` keeps the units in the design; the drawings use them; SI is the default."""
+    res = entry(cad, "drawing-units", length="ft", mass="LT", small_length="in")
+    assert res["drawing_units"] == {"length": "ft", "mass": "LT", "small_length": "in"}
+    assert res["examples"]["immersion"] == "LT/in" and res["examples"]["mct"] == "LT·ft/in"
+    # Loading data that replaces the old data keeps the units.
+    shown = entry(cad, "loading-data", data=json.dumps(DATA), mode="replace", note=False)
+    assert shown["loading"]["drawing_units"]["length"] == "ft"
+    tanks = entry(cad, "tank-table", hull=HULL, forward="+X", steps=4, note=False, draw_table=True)
+    # The results in the reply stay in SI: only the sheet changes.
+    assert tanks["tanks"][0]["rows"][-1]["volume"] == pytest.approx(BODY_TANK["L"] * BODY_TANK["B"] * BODY_TANK["H"] * 1e-9)
+    # The sheet texts are outlines in an export, so the test cannot read them: the sheets in
+    # imperial units were checked by eye (PR 23).
+    assert len(tanks["drawing"]["sheets"]) == 1
+    with pytest.raises(Exception, match="use one of"):
+        entry(cad, "drawing-units", length="furlong")
+    back = entry(cad, "drawing-units", length="m", mass="t", small_length="mm")
+    assert back["drawing_units"] == {"length": "m", "mass": "t", "small_length": "mm"}

@@ -25,6 +25,7 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `loading-data` (Loading data) | Shows all the loading data in a note. It can also add or replace the data from JSON, and set the downflooding points. |
 | `windage-item` (Windage item) | Adds, changes or removes one windage item of the weather criterion: a deckhouse, mast, sail or deck cargo. |
 | `weather-inputs` (Weather criterion settings) | Sets the other inputs of the IS Code 2.3 weather criterion in the loading data. |
+| `drawing-units` (Drawing units) | Sets the units of the numbers on the Shipshape drawings: m or ft, t, kg or LT, and mm, cm, m, in or ft for offsets and plate thickness. The design keeps them. |
 | `lightship-estimate` (Lightship and KG estimate) | An early estimate of the structure weight from the plating areas of the hull, and the lightship with the lightship weight items: mass, LCG, KG, the floating position and the deadweight to the DWL. It can put the estimate in the loading data. A long job. |
 | `loading-report` (Loading conditions report) | Δ, LCG, TCG, KG and FSM of each loading condition, in a note and a drawing. A long job. |
 | `export-cfd` (CFD export (STL)) | Writes the hull as a closed binary STL, with a sidecar JSON and, if you select it, an OpenFOAM case stub. A long job. |
@@ -268,6 +269,21 @@ its part of the sheet. In "Shipshape hydrostatics", the side view is across the 
 sheet, at the largest scale that fits.
 
 The reply also has `frame` (the ship frame used) and `budget` (host calls, guest time, fuel).
+
+### Drawing units
+
+`drawing-units` sets the units of the drawing reports. The design keeps them, and each drawing
+that a later run makes uses them. Run the drawing entries again to change drawings that exist.
+
+| Field | Values | Used for |
+| --- | --- | --- |
+| **Lengths, heights and centres** | m (default), ft | drafts, KB, BM, KM, LCB, LCF, GZ, KN, centres of gravity, soundings; areas (m², ft²) and volumes (m³, ft³) |
+| **Masses and displacement** | t (default), kg, LT (long ton, 1016.047 kg) | Δ, masses, FSM (mass × length), densities (mass/volume) |
+| **Offsets and plate thickness** | mm (default), cm, m, in, ft | the table of offsets, the waterline and buttock names of the lines plan, plate thicknesses |
+
+With ft, the drawings show TPI (mass per inch) in place of TPC (mass per cm), and MCT per inch
+(mass·ft/in) in place of MCT per cm. The calculations, the reply and the notes stay in SI.
+`loading-data` with "replace" keeps the units.
 
 ### Drawing sheets (phase 4)
 

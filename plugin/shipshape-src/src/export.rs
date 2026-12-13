@@ -338,12 +338,13 @@ fn plan_frame(d: &LinesData, th: f64) -> (f64, f64, f64, f64) {
 /// The lines plan at 1:1: profile at the top left, half-breadth plan below it, body plan on the
 /// right. `th` is the text height.
 pub fn plan(data: &LinesData, th: f64) -> lines::Plan {
-    plan_with(data, th, false)
+    plan_with(data, th, false, &|v| num(v))
 }
 
 /// The lines plan, as `plan`. With `body_below`, the body plan is under the half-breadth plan, at
 /// its aft end, and not on the right of the profile: the plan is then narrower and higher.
-pub fn plan_with(data: &LinesData, th: f64, body_below: bool) -> lines::Plan {
+/// `label` writes the height of a waterline or the offset of a buttock (mm) in the labels.
+pub fn plan_with(data: &LinesData, th: f64, body_below: bool, label: &dyn Fn(f64) -> String) -> lines::Plan {
     let LinesData { n_st, lbp, xs, wls, bts, dwl, sections, wl_curves, dwl_curves, bt_curves, profile, half_b, .. } = data;
     let (n_st, lbp, half_b, dwl) = (*n_st, *lbp, *half_b, *dwl);
     let gap = 6.0 * th;
@@ -370,7 +371,7 @@ pub fn plan_with(data: &LinesData, th: f64, body_below: bool) -> lines::Plan {
     }
     for &z in wls {
         d.line("GRID", [x0, z], [x1, z]);
-        d.text("TEXT", [x0 - 6.0 * th, z - 0.4 * th], th, &format!("WL {}", num(z)));
+        d.text("TEXT", [x0 - 6.0 * th, z - 0.4 * th], th, &format!("WL {}", label(z)));
         d.line("GRID", [bx - half_b - th, z + bz], [bx + half_b + th, z + bz]);
     }
     if let Some(z) = dwl {
@@ -391,7 +392,7 @@ pub fn plan_with(data: &LinesData, th: f64, body_below: bool) -> lines::Plan {
     d.line("GRID", [x0, y_base], [x1, y_base]);
     for &y in bts {
         d.line("GRID", [x0, y_base - y], [x1, y_base - y]);
-        d.text("TEXT", [x0 - 6.0 * th, y_base - y - 0.4 * th], th, &format!("B {}", num(y)));
+        d.text("TEXT", [x0 - 6.0 * th, y_base - y - 0.4 * th], th, &format!("B {}", label(y)));
         for s in [-1.0, 1.0] {
             d.line("GRID", [bx + s * y, z0 + bz], [bx + s * y, z1 + bz]);
         }

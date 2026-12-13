@@ -1,0 +1,14 @@
+{
+  "entry": "drawing-units",
+  "design": "barge-loading.sc",
+  "params": {
+    "length": "ft",
+    "mass": "LT",
+    "small_length": "in"
+  },
+  "expect": {
+    "model": {
+      "body_count": 1
+    }
+  }
+}

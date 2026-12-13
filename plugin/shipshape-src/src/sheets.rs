@@ -6,11 +6,12 @@
 
 use serde_json::{Value, json};
 
-use crate::draw::{self, Art, CAP, CAP_SMALL, Rect, TITLE_BLOCK, cell, col, table};
+use crate::draw::{self, Art, CAP, CAP_SMALL, Rect, TITLE_BLOCK, cell, col};
 use crate::frame::{cross, dot, scale};
 use crate::host::{Body, call, num};
 use crate::hydro::Hull;
 use crate::lines::Prim;
+use crate::units::{self, Q};
 use crate::{PluginError, export, invalid, loading};
 
 pub const LINES: &str = "Shipshape lines";
@@ -35,6 +36,9 @@ pub fn lines_sheet(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
     let (paper_name, [w, h]) = paper(p, "a2")?;
     let chord = p["chord_mm"].as_f64().filter(|c| *c > 0.0).unwrap_or(1.0);
     let data = export::lines_data(p, hull, chord)?;
+    let u = units::load()?;
+    // Waterline and buttock names, offsets and stations in the small length unit (mm by default).
+    let small = move |v: f64| u.val(v, Q::Small, 0);
     // The drawing room: under the title line, inside the border.
     let (left, bottom, right, top) = (18.0, 14.0, w - 12.0, h - 24.0);
     // The largest scale at which the plan fits, with the body plan on the right of the profile
@@ -44,7 +48,7 @@ pub fn lines_sheet(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
     'scales: for n in draw::SCALES {
         for below in [false, true] {
             // The text height of the plan is such that the labels are CAP_SMALL high on paper.
-            let plan = export::plan_with(&data, CAP_SMALL * n, below);
+            let plan = export::plan_with(&data, CAP_SMALL * n, below, &small);
             let (lo, hi) = plan.bounds();
             let (pw, ph) = ((hi[0] - lo[0]) / n, (hi[1] - lo[1]) / n);
             if pw > right - left || ph > top - bottom {
@@ -97,13 +101,13 @@ pub fn lines_sheet(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
         let mut art = Art::default();
         let label = |i: usize| if i == 0 { "AP".to_string() } else if i == data.n_st - 1 { "FP".to_string() } else { i.to_string() };
         let st: Vec<String> = (0..data.n_st).map(label).collect();
-        let xs: Vec<String> = data.xs.iter().map(|x| format!("{x:.0}")).collect();
-        let opt = |v: &Option<f64>| v.map(|x| format!("{x:.0}")).unwrap_or_else(|| "-".into());
+        let xs: Vec<String> = data.xs.iter().map(|x| small(*x)).collect();
+        let opt = |v: &Option<f64>| v.map(small).unwrap_or_else(|| "-".into());
         // As many columns as the sheet is wide.
         let room = ((w - 36.0) / 15.0) as usize;
         let mut cols = vec![("Station".to_string(), st.clone()), ("x".to_string(), xs.clone())];
         for (j, z) in data.levels.iter().enumerate().take(room.saturating_sub(2)) {
-            let head = if Some(*z) == data.dwl { format!("DWL {z:.0}") } else { format!("WL {z:.0}") };
+            let head = if Some(*z) == data.dwl { format!("DWL {}", small(*z)) } else { format!("WL {}", small(*z)) };
             cols.push((head, data.half_breadths.iter().map(|r| opt(&r[j])).collect()));
         }
         let half = (h - 24.0 - bottom) / 2.0;
@@ -112,7 +116,7 @@ pub fn lines_sheet(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
                             ("Keel".to_string(), data.keel.iter().map(opt).collect())];
         let room = ((w - TITLE_BLOCK[0] - 30.0) / 15.0) as usize;
         for (j, y) in data.bts.iter().enumerate().take(room.saturating_sub(4)) {
-            cols.push((format!("Butt {y:.0}"), data.heights.iter().map(|r| opt(&r[j])).collect()));
+            cols.push((format!("Butt {}", small(*y)), data.heights.iter().map(|r| opt(&r[j])).collect()));
         }
         cols.push(("Sheer".to_string(), data.sheer.iter().map(opt).collect()));
         let upper = Rect { x: 18.0, y: bottom + half + 4.0, w: w - 36.0, h: half - 8.0 };
@@ -120,9 +124,10 @@ pub fn lines_sheet(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
         // The tables of offsets are the data of the sheet: they can use a larger text (5 mm).
         // Both tables use the same text height.
         let cap = draw::table_cap(upper, &half_cols, 5.0).min(draw::table_cap(lower, &cols, 5.0));
-        draw::table_up_to(&mut art, upper, "Half-breadths (mm) at each station and waterline", &half_cols, cap);
-        draw::table_up_to(&mut art, lower, "Heights above the baseline (mm) at each station and buttock", &cols, cap);
-        art.text([18.0, h - 16.0], &format!("Table of offsets: {name}. Lengths in mm in the ship frame. x is from AP. A dash: the line does not meet the section."), CAP, "left");
+        let s = u.small;
+        draw::table_up_to(&mut art, upper, &format!("Half-breadths ({s}) at each station and waterline"), &half_cols, cap);
+        draw::table_up_to(&mut art, lower, &format!("Heights above the baseline ({s}) at each station and buttock"), &cols, cap);
+        art.text([18.0, h - 16.0], &format!("Table of offsets: {name}. Lengths in the ship frame, in {s}. x is from AP. A dash: the line does not meet the section."), CAP, "left");
         symbols += draw::place(&format!("{LINES} offsets"), &sheet2, art)?;
         sheets.push(sheet2);
     }
@@ -200,6 +205,7 @@ pub fn arrangement(p: &Value, hull: &Hull, whole: &[Body], all: &[Body]) -> Resu
     let (left, top) = [(cl, ct), (cl, room_t), (room_l, ct)].into_iter().find(|(l, t)| fits(n, *l, *t)).unwrap_or((room_l, room_t));
     let (l, b, d) = (len / n, beam / n, depth / n);
     let style = if p["hidden_lines"].as_bool().unwrap_or(true) { "visible_hidden" } else { "visible" };
+    let u = units::load()?;
     let (dr, sheet) = draw::start_on(ARRANGEMENT, &paper_name)?;
     let stbd = cross(fr.fwd, fr.up);
     let view = |direction: [f64; 3], up: [f64; 3], centre: [f64; 2]| call("drawing.view.base", json!({
@@ -230,7 +236,7 @@ pub fn arrangement(p: &Value, hull: &Hull, whole: &[Body], all: &[Body]) -> Resu
         let letter = v["letter"].as_str().unwrap_or("").to_string();
         // SolidCraft puts the letters above the view: the place of the cut goes below it.
         art.text([centre[0], centre[1] - d / 2.0 - 5.0],
-                 &format!("Section {letter}-{letter} at x = {:.3} m, looking forward", x / 1000.0), CAP_SMALL, "centre");
+                 &format!("Section {letter}-{letter} at x = {}, looking forward", u.with(x / 1000.0, Q::Len, 3)), CAP_SMALL, "centre");
         views.push(v["view"].clone());
     }
 
@@ -242,7 +248,7 @@ pub fn arrangement(p: &Value, hull: &Hull, whole: &[Body], all: &[Body]) -> Resu
     art.text([pl(x0 - over, 0.0)[0] - 1.0, pl(0.0, 0.0)[1]], "CL", CAP_SMALL, "right");
     if let Some(t) = p["draft_mm"].as_f64().filter(|t| *t > z0 && *t < z1) {
         art.line(&[pp(x0 - over, t), pp(x1 + over, t)], "centre");
-        art.text([pp(x1 + over, t)[0] + 1.0, pp(0.0, t)[1]], &format!("DWL {:.3} m", t / 1000.0), CAP_SMALL, "left");
+        art.text([pp(x1 + over, t)[0] + 1.0, pp(0.0, t)[1]], &format!("DWL {}", u.with(t / 1000.0, Q::Len, 3)), CAP_SMALL, "left");
     }
     let mut marks = vec![(0.0, "AP")];
     if let Some(lpp) = hull.lpp {
@@ -342,6 +348,7 @@ fn tank_places(tanks: &[Value]) -> Vec<Vec<Rect>> {
 
 /// `tank-table`: the calibration table of each tank, as many tables on an A3 sheet as fit.
 pub fn tank_tables(tanks: &[Value], hull: &str) -> Result<Value, PluginError> {
+    let u = units::load()?;
     let (dr, first) = draw::start(TANKS)?;
     let mut sheets = Vec::new();
     let mut rest = tanks;
@@ -350,16 +357,23 @@ pub fn tank_tables(tanks: &[Value], hull: &str) -> Result<Value, PluginError> {
         rest = next;
         let sheet = if i == 0 { first.clone() } else { draw::add_sheet(&format!("Tanks {}", i + 1))? };
         let mut art = Art::default();
-        for (t, r) in group.iter().zip(places) {
+        // All the tables on a sheet have the same text height.
+        let tables: Vec<(Rect, String, Vec<(String, Vec<String>)>)> = group.iter().zip(places).map(|(t, r)| {
             let rows = t["rows"].as_array().cloned().unwrap_or_default();
-            let c = |h: &str, key: &str, dp: usize| (h.to_string(), col(&rows, key, dp));
-            table(&mut art, r, &format!(
-                "Tank {}: capacity {} m³, content {} t/m³", t["name"].as_str().unwrap_or_default(), cell(&t["capacity"], 3), cell(&t["density"], 3)),
-                &[c("Sounding (m)", "sounding", 3), c("Ullage (m)", "ullage", 3), c("Volume (m³)", "volume", 3), c("Fill (%)", "percent", 1),
-                  c("Mass (t)", "mass", 3), c("LCG (m)", "lcg", 3), c("TCG (m)", "tcg", 3), c("VCG (m)", "vcg", 3), c("FSM (t·m)", "fsm", 3)]);
+            let c = |h: &str, key: &str, q: Q| (u.head(h, q), u.col(&rows, key, q, 3));
+            (r, format!(
+                "Tank {}: capacity {} {}, content {} {}", t["name"].as_str().unwrap_or_default(), u.cell(&t["capacity"], Q::Volume, 3), u.name(Q::Volume),
+                u.cell(&t["density"], Q::Density, 3), u.name(Q::Density)),
+             vec![c("Sounding", "sounding", Q::Len), c("Ullage", "ullage", Q::Len), c("Volume", "volume", Q::Volume),
+                  ("Fill (%)".to_string(), col(&rows, "percent", 1)),
+                  c("Mass", "mass", Q::Mass), c("LCG", "lcg", Q::Len), c("TCG", "tcg", Q::Len), c("VCG", "vcg", Q::Len), c("FSM", "fsm", Q::Moment)])
+        }).collect();
+        let cap = tables.iter().map(|(r, _, cols)| draw::table_cap(*r, cols, 3.5)).fold(f64::INFINITY, f64::min);
+        for (r, title, cols) in &tables {
+            draw::table_up_to(&mut art, *r, title, cols, cap);
         }
         art.text([18.0, 297.0 - 16.0], &format!(
-            "Tank calibration tables: {hull}. Sounding from the lowest point of the tank; ullage from its highest point. Centres in m in the ship frame."), CAP, "left");
+            "Tank calibration tables: {hull}. Sounding from the lowest point of the tank; ullage from its highest point. Centres in {} in the ship frame.", u.length), CAP, "left");
         draw::place(&if i == 0 { TANKS.to_string() } else { format!("{TANKS} sheet {}", i + 1) }, &sheet, art)?;
         sheets.push(sheet);
     }
