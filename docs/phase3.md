@@ -71,9 +71,12 @@ keeps the `weather` inputs, as in Python.
   the deck edge immersion angle.
 - The wind to each side: with TCG = 0, mirrored points; else a second GZ curve to port.
 
-A new entry, **Weather criterion inputs** (`weather-inputs`), writes the `weather` inputs to the
-loading data: windage items, the hull's profile on or off, the deck edge on or off, bilge keel
-area, sharp bilges and the roll period. The criteria need the GZ curve to 50°.
+Two new entries write the `weather` inputs to the loading data. **Windage item**
+(`windage-item`) adds, changes or removes one windage item (name, area, centre height).
+**Weather criterion settings** (`weather-inputs`) sets the hull's profile on or off, the deck
+edge on or off, bilge keel area, sharp bilges and the roll period. (First the windage items
+were one text field. Logan found it unclear in the app, because the form does not show a
+field's description. So they became their own entry, 13 Dec 2026.) The criteria need the GZ curve to 50°.
 
 Results: on the box barge (TCG 0 and TCG ≠ 0) the 2.3 results of both sides and all checks
 agree with `condition_stability` to 1e-5. On the 100 ft hull at 113.42 t with a 12 m² house,

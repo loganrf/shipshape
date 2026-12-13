@@ -136,14 +136,22 @@ def test_weather_criterion(cad, design, tcg):
     assert got["passed"] == want["passed"]
 
 
-def test_weather_inputs_entry(cad, design):
+def test_weather_inputs_entries(cad, design):
+    """Windage items one at a time (windage-item), and the other 2.3 settings (weather-inputs)."""
     entry(cad, "loading-data", data=json.dumps(DATA), mode="replace")
-    entry(cad, "weather-inputs", windage="House 10 4.5; Mast 1,5 8", bilge_keel_area_m2=2.0, roll_period_s=0)
+    entry(cad, "windage-item", name="House", area_m2=10.0, z_m=4.5)
+    entry(cad, "windage-item", name="Mast", area_m2=1.0, z_m=8.0)
+    entry(cad, "windage-item", name="Mast", area_m2=1.5, z_m=8.0)
+    entry(cad, "weather-inputs", bilge_keel_area_m2=2.0, roll_period_s=0)
     w = stored(cad)["weather"]
     assert w == {"windage": [{"name": "House", "area": 10.0, "z": 4.5}, {"name": "Mast", "area": 1.5, "z": 8.0}],
                  "hull_windage": True, "deck_edge": True, "bilge_keel_area": 2.0, "sharp_bilge": False}
-    with pytest.raises(Exception, match="give a name"):
-        entry(cad, "weather-inputs", windage="10 4.5")
+    entry(cad, "windage-item", name="Mast", remove=True)
+    assert [e["name"] for e in stored(cad)["weather"]["windage"]] == ["House"]
+    with pytest.raises(Exception, match="lateral area"):
+        entry(cad, "windage-item", name="Sail")
+    with pytest.raises(Exception, match="no windage item"):
+        entry(cad, "windage-item", name="Sail", remove=True)
     with pytest.raises(Exception, match="50°"):
         entry(cad, "stab-gz", hull=[{"type": "body", "name": "Barge"}], forward="+X", condition="Departure",
               criteria="is2008-general", heel_max_deg=40)
