@@ -9,6 +9,8 @@
 //! - `stab-gz`: the equilibrium, the GZ curve with free trim, downflooding angles and the IS Code
 //!   2.2 criteria for one loading (HS-05, ST-01, ST-03, ST-04).
 //! - `kn-table`: KN cross curves (ST-02).
+//! - `weight-item`, `tank`, `condition`, `loading-data`: the loading data kept in the design
+//!   (WT-01 to WT-06); `loading-report`: the weight and centre of each condition.
 
 wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
 
@@ -17,6 +19,7 @@ pub mod draw;
 pub mod frame;
 pub mod host;
 pub mod hydro;
+pub mod loading;
 pub mod note;
 pub mod plots;
 pub mod stab;
@@ -40,6 +43,11 @@ impl Guest for Plugin {
             "hydro-table" => hydro_table(&p)?,
             "stab-gz" => stab_gz(&p)?,
             "kn-table" => kn_table(&p)?,
+            "weight-item" => weight_item(&p)?,
+            "tank" => tank(&p)?,
+            "condition" => condition(&p)?,
+            "loading-data" => loading_data(&p)?,
+            "loading-report" => loading_report(&p)?,
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
         };
         let end = limits::get();
@@ -70,13 +78,31 @@ fn hydro_table(p: &Value) -> Result<Value, PluginError> {
 /// loading, as `stability.condition_stability` (without the weather criterion).
 fn stab_gz(p: &Value) -> Result<Value, PluginError> {
     let (hull, whole) = hull_input(p)?;
-    let disp = p["displacement_t"].as_f64().filter(|d| *d > 0.0)
-        .ok_or_else(|| invalid("displacement_t", "give the displacement in t"))?;
-    let kg = p["kg_m"].as_f64().ok_or_else(|| invalid("kg_m", "give KG in m"))?;
-    let fsm = p["fsm_tm"].as_f64().unwrap_or(0.0);
-    let kg_fluid = kg + fsm / disp;
-    let tcg = p["tcg_m"].as_f64().unwrap_or(0.0);
     let x_ref = p["x_ref_mm"].as_f64();
+    // A loading condition from the design's loading data, else the numbers of the form.
+    let cond_name = p["condition"].as_str().map(str::trim).filter(|s| !s.is_empty());
+    let doc = if cond_name.is_some() || p["downflooding_from_data"].as_bool().unwrap_or(true) {
+        Some(loading::load()?)
+    } else {
+        None
+    };
+    let cond = match cond_name {
+        Some(n) => Some(loading::evaluate(doc.as_ref().unwrap(), &hull, n)?),
+        None => None,
+    };
+    let (disp, kg, fsm, tcg, lcg_given) = match &cond {
+        Some(c) => (host::num(&c["displacement"]), host::num(&c["kg"]), host::num(&c["fsm"]), host::num(&c["tcg"]),
+                    Some(host::num(&c["lcg"]))),
+        None => (
+            p["displacement_t"].as_f64().filter(|d| *d > 0.0)
+                .ok_or_else(|| invalid("displacement_t", "give the displacement in t, or a loading condition"))?,
+            p["kg_m"].as_f64().ok_or_else(|| invalid("kg_m", "give KG in m, or a loading condition"))?,
+            p["fsm_tm"].as_f64().unwrap_or(0.0),
+            p["tcg_m"].as_f64().unwrap_or(0.0),
+            p["lcg_m"].as_f64(),
+        ),
+    };
+    let kg_fluid = kg + fsm / disp;
     let heels = heels(p)?;
     let criteria = p["criteria"].as_str().unwrap_or("is2008-2.2");
     if !matches!(criteria, "is2008-2.2" | "none") {
@@ -85,8 +111,15 @@ fn stab_gz(p: &Value) -> Result<Value, PluginError> {
     if criteria != "none" && *heels.last().unwrap() < criteria::NEEDS_HEEL {
         return Err(invalid("heel_max_deg", format!("the criteria need the GZ curve to {}°", criteria::NEEDS_HEEL)));
     }
-    let points = flooding_points(p)?;
-    let lcg = match p["lcg_m"].as_f64() {
+    let mut points = flooding_points(p)?;
+    if let Some(d) = &doc {
+        for (k, v) in loading::downflooding(d) {
+            if !points.iter().any(|(n, _)| *n == k) {
+                points.push((k, v));
+            }
+        }
+    }
+    let lcg = match lcg_given {
         Some(v) => v,
         None => stab::upright_lcb(&hull, disp, x_ref)?,
     };
@@ -111,6 +144,7 @@ fn stab_gz(p: &Value) -> Result<Value, PluginError> {
                   "evaluations": curve.evaluations, "flooding": flooding, "flooding_angle": flood_angle,
                   "x_ref": curve.x_ref * 1e-3},
         "assessment": assessment,
+        "condition": cond,
         "frame": hull.frame.to_json(), "density": hull.density,
     });
     if p["note"].as_bool().unwrap_or(true) {
@@ -147,6 +181,187 @@ fn kn_table(p: &Value) -> Result<Value, PluginError> {
     Ok(out)
 }
 
+// -- loading data (WT-01 to WT-06) ---------------------------------------------------------
+
+/// The name field of an edit entry.
+fn name_field(p: &Value) -> Result<String, PluginError> {
+    p["name"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
+        .ok_or_else(|| invalid("name", "give a name"))
+}
+
+/// The one body of an optional selection field.
+fn one_body(p: &Value, field: &str) -> Result<Option<String>, PluginError> {
+    let names: Vec<String> = p[field].as_array().into_iter().flatten()
+        .filter_map(|b| b["name"].as_str().map(str::to_string)).collect();
+    if names.len() > 1 {
+        return Err(invalid(field, "pick one body"));
+    }
+    Ok(names.into_iter().next())
+}
+
+/// Checks and saves the loading data, and shows it in a note.
+fn save_loading(p: &Value, mut doc: Value, what: String) -> Result<Value, PluginError> {
+    doc["format"] = json!(1);
+    loading::check(&doc).map_err(|e| invalid("name", e))?;
+    loading::save(&doc)?;
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::LOADING, &loading::summary(&doc), &all_bodies()?)?;
+    }
+    Ok(json!({"done": what, "loading": doc}))
+}
+
+/// `weight-item`: adds, changes or removes a weight item (WT-01, WT-02).
+fn weight_item(p: &Value) -> Result<Value, PluginError> {
+    let name = name_field(p)?;
+    let mut doc = loading::load()?;
+    if p["remove"].as_bool().unwrap_or(false) {
+        if !loading::remove(&mut doc, "items", &name) {
+            return Err(invalid("name", format!("there is no item {name:?}")));
+        }
+        return save_loading(p, doc, format!("removed item {name}"));
+    }
+    let group = p["group"].as_str().unwrap_or("lightship");
+    let mut item = json!({"name": name, "group": group});
+    let body = one_body(p, "body")?;
+    if let Some(b) = &body {
+        item["body"] = json!(b);
+    }
+    for (k, f) in [("mass", "mass_t"), ("lcg", "lcg_m"), ("tcg", "tcg_m"), ("vcg", "vcg_m")] {
+        if let Some(v) = p[f].as_f64() {
+            if body.is_none() || k == "mass" {
+                item[k] = json!(v);
+            }
+        }
+    }
+    if body.is_none() && ["mass", "lcg", "tcg", "vcg"].iter().any(|k| !item[*k].is_number()) {
+        return Err(invalid("mass_t", "give mass, LCG, TCG and VCG, or pick a body"));
+    }
+    loading::upsert(&mut doc, "items", item);
+    save_loading(p, doc, format!("item {name}"))
+}
+
+/// `tank`: adds, changes or removes a tank (WT-03): a body, or the hull's inside in a box.
+fn tank(p: &Value) -> Result<Value, PluginError> {
+    let name = name_field(p)?;
+    let mut doc = loading::load()?;
+    if p["remove"].as_bool().unwrap_or(false) {
+        if !loading::remove(&mut doc, "tanks", &name) {
+            return Err(invalid("name", format!("there is no tank {name:?}")));
+        }
+        return save_loading(p, doc, format!("removed tank {name}"));
+    }
+    let density = p["density_t_m3"].as_f64().unwrap_or(1.0);
+    if !(density > 0.0) {
+        return Err(invalid("density_t_m3", "give a density more than 0"));
+    }
+    let mut t = json!({"name": name, "density": density});
+    match one_body(p, "body")? {
+        Some(b) => t["body"] = json!(b),
+        None => {
+            let mut bx = serde_json::Map::new();
+            for k in ["x", "y", "z"] {
+                let (lo, hi) = (p[format!("box_{k}_from_m")].as_f64(), p[format!("box_{k}_to_m")].as_f64());
+                match (lo, hi) {
+                    (Some(a), Some(b)) if b > a => { bx.insert(k.into(), json!([a, b])); }
+                    (None, None) => {}
+                    _ => return Err(invalid(&format!("box_{k}_to_m"), format!("give both {k} limits, the second larger"))),
+                }
+            }
+            if bx.is_empty() {
+                return Err(invalid("body", "pick the tank body, or give a box (from and to on x, y or z)"));
+            }
+            t["box"] = Value::Object(bx);
+        }
+    }
+    loading::upsert(&mut doc, "tanks", t);
+    save_loading(p, doc, format!("tank {name}"))
+}
+
+/// `condition`: adds, changes or removes a loading condition (WT-06).
+fn condition(p: &Value) -> Result<Value, PluginError> {
+    let name = name_field(p)?;
+    let mut doc = loading::load()?;
+    if p["remove"].as_bool().unwrap_or(false) {
+        if !loading::remove(&mut doc, "conditions", &name) {
+            return Err(invalid("name", format!("there is no condition {name:?}")));
+        }
+        return save_loading(p, doc, format!("removed condition {name}"));
+    }
+    let text = p["items"].as_str().unwrap_or("all").trim();
+    let items: Vec<Value> = if text.is_empty() || text.eq_ignore_ascii_case("all") {
+        doc["items"].as_array().into_iter().flatten().map(|i| i["name"].clone()).collect()
+    } else {
+        text.split(',').map(str::trim).filter(|s| !s.is_empty()).map(|s| json!(s)).collect()
+    };
+    let fills = loading::parse_fills(p["fills"].as_str().unwrap_or("")).map_err(|e| invalid("fills", e))?;
+    loading::upsert(&mut doc, "conditions", json!({"name": name, "items": items, "fills": fills}));
+    save_loading(p, doc, format!("condition {name}"))
+}
+
+/// `loading-data`: shows the loading data, or merges in (or replaces it with) a loading file's
+/// JSON, and adds downflooding points.
+fn loading_data(p: &Value) -> Result<Value, PluginError> {
+    let mut doc = loading::load()?;
+    let text = p["data"].as_str().unwrap_or("").trim();
+    let mode = p["mode"].as_str().unwrap_or("merge");
+    let mut what = "shown".to_string();
+    if !text.is_empty() {
+        let add: Value = serde_json::from_str(text).map_err(|e| invalid("data", format!("not JSON: {e}")))?;
+        if mode == "replace" {
+            doc = json!({"items": [], "tanks": [], "conditions": [], "downflooding": {}, "weather": {}});
+        }
+        loading::merge(&mut doc, &add).map_err(|e| invalid("data", e))?;
+        what = format!("{mode}d");
+    }
+    for (k, v) in flooding_points(p)? {
+        doc["downflooding"][k] = json!(v);
+        what = "changed".into();
+    }
+    if what == "shown" {
+        if p["note"].as_bool().unwrap_or(true) {
+            show_note(note::LOADING, &loading::summary(&doc), &all_bodies()?)?;
+        }
+        return Ok(json!({"done": what, "loading": doc}));
+    }
+    save_loading(p, doc, what)
+}
+
+/// `loading-report`: the displacement and centre of gravity of each condition (or one).
+fn loading_report(p: &Value) -> Result<Value, PluginError> {
+    let (hull, whole) = hull_input(p)?;
+    let doc = loading::load()?;
+    let want = p["condition"].as_str().map(str::trim).filter(|s| !s.is_empty());
+    let names: Vec<String> = match want {
+        Some(n) => vec![n.to_string()],
+        None => doc["conditions"].as_array().into_iter().flatten().filter_map(|c| c["name"].as_str().map(str::to_string)).collect(),
+    };
+    if names.is_empty() {
+        return Err(invalid("condition", "the design has no loading conditions: add one with Loading condition"));
+    }
+    let mut out = Vec::new();
+    for (i, n) in names.iter().enumerate() {
+        out.push(loading::evaluate(&doc, &hull, n)?);
+        control::progress(((i + 1) as f64 / names.len() as f64) as f32, "conditions");
+    }
+    let mut res = json!({"conditions": out, "frame": hull.frame.to_json()});
+    if p["note"].as_bool().unwrap_or(true) {
+        let text: String = out.iter().map(loading::condition_text).collect();
+        show_note(note::REPORT, &format!("{}\n{}", note::REPORT, text.trim_end()), &whole)?;
+    }
+    res["drawing"] = json!(plots::loading(p, &res, &hull.bodies.join(", "))?);
+    Ok(res)
+}
+
+/// All the bodies of the design, for the place of a note.
+fn all_bodies() -> Result<Vec<host::Body>, PluginError> {
+    let r = host::call("inspect.measure", json!({}))?;
+    Ok(r["bodies"].as_array().into_iter().flatten().map(|b| host::Body {
+        name: b["name"].as_str().unwrap_or_default().to_string(),
+        volume: host::num(&b["volume_mm3"]), area: host::num(&b["area_mm2"]),
+        center: host::v3(&b["center_of_mass"]), lo: host::v3(&b["bbox"]["min"]), hi: host::v3(&b["bbox"]["max"]),
+    }).collect())
+}
+
 // -- inputs ---------------------------------------------------------------------------------
 
 /// The hull (bodies, frame, density, midship, Lpp) and its bodies as measured.
@@ -170,6 +385,9 @@ fn hull_input(p: &Value) -> Result<(hydro::Hull, Vec<host::Body>), PluginError> 
 
 /// Puts a note at the top of the hull's box.
 fn show_note(title: &str, text: &str, whole: &[host::Body]) -> Result<(), PluginError> {
+    if whole.is_empty() {
+        return note::show(title, text, [0.0; 3], [0.0; 3]);
+    }
     let lo = whole.iter().fold([f64::INFINITY; 3], |a, b| [a[0].min(b.lo[0]), a[1].min(b.lo[1]), a[2].min(b.lo[2])]);
     let hi = whole.iter().fold([f64::NEG_INFINITY; 3], |a, b| [a[0].max(b.hi[0]), a[1].max(b.hi[1]), a[2].max(b.hi[2])]);
     note::show(title, text, lo, hi)

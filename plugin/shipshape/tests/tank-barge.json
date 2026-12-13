@@ -1,0 +1,17 @@
+{
+  "entry": "tank",
+  "design": "barge-loading.sc",
+  "params": {
+    "name": "Hold",
+    "box_x_from_m": 2.0,
+    "box_x_to_m": 4.0,
+    "box_z_from_m": 0.0,
+    "box_z_to_m": 1.0,
+    "note": false
+  },
+  "expect": {
+    "model": {
+      "body_count": 1
+    }
+  }
+}

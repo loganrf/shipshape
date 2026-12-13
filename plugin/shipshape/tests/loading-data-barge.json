@@ -1,0 +1,14 @@
+{
+  "entry": "loading-data",
+  "design": "barge-design.json",
+  "params": {
+    "mode": "replace",
+    "note": false,
+    "data": "{\"items\": [{\"name\": \"Lightship\", \"mass\": 150, \"lcg\": 10, \"tcg\": 0, \"vcg\": 1.8}, {\"name\": \"Cargo\", \"group\": \"deadweight\", \"mass\": 24.5, \"lcg\": 10, \"tcg\": 0, \"vcg\": 3}], \"tanks\": [{\"name\": \"Hold\", \"density\": 1.025, \"box\": {\"x\": [2, 4], \"z\": [0, 1]}}], \"conditions\": [{\"name\": \"Departure\", \"items\": [\"Lightship\", \"Cargo\"], \"fills\": {\"Hold\": 40}}]}"
+  },
+  "expect": {
+    "model": {
+      "body_count": 1
+    }
+  }
+}

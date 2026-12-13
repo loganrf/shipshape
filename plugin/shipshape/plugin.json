@@ -6,7 +6,8 @@
   "min_host_version": "0.62.0",
   "capabilities": [
     "commands@0.2",
-    "host@0.1"
+    "host@0.1",
+    "storage@0.1"
   ],
   "$defs": {
     "hull": {
@@ -146,7 +147,7 @@
     },
     "displacement": {
       "type": "number",
-      "title": "Displacement",
+      "title": "Displacement (when no loading condition)",
       "unit": "t",
       "minimum": 0
     },
@@ -163,7 +164,7 @@
     },
     "kg": {
       "type": "number",
-      "title": "KG above the baseline",
+      "title": "KG above the baseline (when no loading condition)",
       "unit": "m"
     },
     "fsm": {
@@ -213,7 +214,7 @@
       "type": "string",
       "title": "Downflooding points",
       "default": "",
-      "description": "Openings as name x y z in m (x from AP, y to port, z above the baseline), separated by ';'. For example: Vent 20 -2 3; Hatch 12 1.5 2.8"
+      "description": "Openings as name x y z in m (x from AP, y to port, z above the baseline), separated by ';'. For example: Vent 20 -2 3; Hatch 12 1.5 2.8 The loading data's downflooding points are added."
     },
     "x_ref": {
       "type": "number",
@@ -302,6 +303,161 @@
       "default": 0,
       "minimum": 0,
       "unit": "t"
+    },
+    "name": {
+      "type": "string",
+      "title": "Name",
+      "description": "A new name adds one; the name of one that is there changes it."
+    },
+    "remove": {
+      "type": "boolean",
+      "title": "Remove it",
+      "default": false,
+      "description": "Take the entry with this name out of the loading data."
+    },
+    "group": {
+      "type": "string",
+      "title": "Group",
+      "default": "lightship",
+      "oneOf": [
+        {
+          "const": "lightship",
+          "title": "Lightship"
+        },
+        {
+          "const": "deadweight",
+          "title": "Deadweight"
+        }
+      ]
+    },
+    "one_body": {
+      "type": "array",
+      "title": "Body (optional)",
+      "description": "A body whose material gives the mass and centre. A mass typed below takes the place of the material's.",
+      "minItems": 0,
+      "maxItems": 1,
+      "x-solidcraft-selection": {
+        "version": 1,
+        "accept": [
+          "body"
+        ]
+      }
+    },
+    "tank_body": {
+      "type": "array",
+      "title": "Tank body (or give a box)",
+      "description": "A closed body that is the tank's inside.",
+      "minItems": 0,
+      "maxItems": 1,
+      "x-solidcraft-selection": {
+        "version": 1,
+        "accept": [
+          "body"
+        ]
+      }
+    },
+    "mass_t": {
+      "type": "number",
+      "title": "Mass",
+      "minimum": 0,
+      "unit": "t"
+    },
+    "lcg_item": {
+      "type": "number",
+      "title": "LCG from AP",
+      "unit": "m"
+    },
+    "tcg_item": {
+      "type": "number",
+      "title": "TCG (+ to port)",
+      "unit": "m"
+    },
+    "vcg_item": {
+      "type": "number",
+      "title": "VCG above the baseline",
+      "unit": "m"
+    },
+    "density_tank": {
+      "type": "number",
+      "title": "Content density",
+      "default": 1.0,
+      "minimum": 0.1,
+      "maximum": 3,
+      "unit": "t/m³"
+    },
+    "items_text": {
+      "type": "string",
+      "title": "Items on board",
+      "default": "all",
+      "description": "all, or the item names with commas between."
+    },
+    "fills_text": {
+      "type": "string",
+      "title": "Tank fills",
+      "default": "",
+      "description": "A tank name and its fill in % or m³, with ';' between. For example: FO 1P 98; FW 0.25 m3"
+    },
+    "data_text": {
+      "type": "string",
+      "title": "Loading data (JSON)",
+      "default": "",
+      "description": "A Shipshape loading file: items, tanks, conditions, downflooding, weather. Blank: show the data."
+    },
+    "data_mode": {
+      "type": "string",
+      "title": "Mode",
+      "default": "merge",
+      "oneOf": [
+        {
+          "const": "merge",
+          "title": "Add to the data (same name: replace)"
+        },
+        {
+          "const": "replace",
+          "title": "Replace all the data"
+        }
+      ]
+    },
+    "condition_name": {
+      "type": "string",
+      "title": "Loading condition",
+      "default": "",
+      "description": "The name of a loading condition in the design. Blank: use the numbers below."
+    },
+    "report_condition": {
+      "type": "string",
+      "title": "Loading condition (blank: all)",
+      "default": ""
+    },
+    "box_x_from": {
+      "type": "number",
+      "title": "Box x from",
+      "unit": "m"
+    },
+    "box_x_to": {
+      "type": "number",
+      "title": "Box x to",
+      "unit": "m"
+    },
+    "box_y_from": {
+      "type": "number",
+      "title": "Box y from",
+      "unit": "m"
+    },
+    "box_y_to": {
+      "type": "number",
+      "title": "Box y to",
+      "unit": "m"
+    },
+    "box_z_from": {
+      "type": "number",
+      "title": "Box z from",
+      "unit": "m"
+    },
+    "box_z_to": {
+      "type": "number",
+      "title": "Box z to",
+      "unit": "m"
     }
   },
   "runtime": {
@@ -323,7 +479,9 @@
       "drawing.symbol.define",
       "drawing.symbol.place",
       "drawing.view.base",
-      "drawing.open"
+      "drawing.open",
+      "storage.get",
+      "storage.set"
     ],
     "entries": [
       {
@@ -406,13 +564,14 @@
           "x-solidcraft-icon": "icons/stab-gz.svg",
           "x-solidcraft-field-order": "declared",
           "required": [
-            "hull",
-            "displacement_t",
-            "kg_m"
+            "hull"
           ],
           "properties": {
             "hull": {
               "$ref": "#/$defs/hull"
+            },
+            "condition": {
+              "$ref": "#/$defs/condition_name"
             },
             "displacement_t": {
               "$ref": "#/$defs/displacement"
@@ -550,12 +709,204 @@
             }
           }
         }
+      },
+      {
+        "name": "weight-item",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Weight item",
+          "x-solidcraft-icon": "icons/weight-item.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/name"
+            },
+            "group": {
+              "$ref": "#/$defs/group"
+            },
+            "body": {
+              "$ref": "#/$defs/one_body"
+            },
+            "mass_t": {
+              "$ref": "#/$defs/mass_t"
+            },
+            "lcg_m": {
+              "$ref": "#/$defs/lcg_item"
+            },
+            "tcg_m": {
+              "$ref": "#/$defs/tcg_item"
+            },
+            "vcg_m": {
+              "$ref": "#/$defs/vcg_item"
+            },
+            "remove": {
+              "$ref": "#/$defs/remove"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "tank",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Tank",
+          "x-solidcraft-icon": "icons/tank.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/name"
+            },
+            "body": {
+              "$ref": "#/$defs/tank_body"
+            },
+            "density_t_m3": {
+              "$ref": "#/$defs/density_tank"
+            },
+            "box_x_from_m": {
+              "$ref": "#/$defs/box_x_from"
+            },
+            "box_x_to_m": {
+              "$ref": "#/$defs/box_x_to"
+            },
+            "box_y_from_m": {
+              "$ref": "#/$defs/box_y_from"
+            },
+            "box_y_to_m": {
+              "$ref": "#/$defs/box_y_to"
+            },
+            "box_z_from_m": {
+              "$ref": "#/$defs/box_z_from"
+            },
+            "box_z_to_m": {
+              "$ref": "#/$defs/box_z_to"
+            },
+            "remove": {
+              "$ref": "#/$defs/remove"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "condition",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Loading condition",
+          "x-solidcraft-icon": "icons/condition.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/name"
+            },
+            "items": {
+              "$ref": "#/$defs/items_text"
+            },
+            "fills": {
+              "$ref": "#/$defs/fills_text"
+            },
+            "remove": {
+              "$ref": "#/$defs/remove"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "loading-data",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Loading data",
+          "x-solidcraft-icon": "icons/loading-data.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [],
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/data_text"
+            },
+            "mode": {
+              "$ref": "#/$defs/data_mode"
+            },
+            "flooding": {
+              "$ref": "#/$defs/flooding"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "loading-report",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Loading conditions report",
+          "x-solidcraft-icon": "icons/loading-report.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "hull"
+          ],
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "condition": {
+              "$ref": "#/$defs/report_condition"
+            },
+            "density": {
+              "$ref": "#/$defs/density"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            },
+            "draw_table": {
+              "$ref": "#/$defs/draw_table"
+            }
+          }
+        },
+        "job": true
       }
     ],
     "limits": {
       "fuel": 1000000000,
       "memory_mib": 64,
       "deadline_ms": 30000
-    }
+    },
+    "data_format": 1
   }
 }
