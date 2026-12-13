@@ -442,6 +442,16 @@ pub fn summary(doc: &Value) -> String {
         }).collect();
         s.push_str(&format!("  {n}: {} item(s); fills: {}\n", items.len(), if fills.is_empty() { "none".into() } else { fills.join(", ") }));
     }
+    let w = &doc["weather"];
+    if w.as_object().is_some_and(|o| !o.is_empty()) {
+        let parts: Vec<String> = w["windage"].as_array().into_iter().flatten()
+            .map(|e| format!("{} {} m² at {} m", e["name"].as_str().unwrap_or("?"), num(&e["area"]), num(&e["z"]))).collect();
+        s.push_str(&format!("Weather criterion: windage {}; hull profile {}; deck edge {}; bilge keels {} m²{}{}\n",
+            if parts.is_empty() { "none".into() } else { parts.join(", ") },
+            if w["hull_windage"] == false { "no" } else { "yes" }, if w["deck_edge"] == false { "no" } else { "yes" },
+            num(&w["bilge_keel_area"]), if w["sharp_bilge"] == true { "; sharp bilges" } else { "" },
+            w["roll_period"].as_f64().map(|t| format!("; T {t} s")).unwrap_or_default()));
+    }
     let df = downflooding(doc);
     if !df.is_empty() {
         let pts: Vec<String> = df.iter().map(|(k, p)| format!("{k} ({}, {}, {})", p[0], p[1], p[2])).collect();

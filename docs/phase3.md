@@ -8,7 +8,7 @@ with the Python code on the validation bodies.
 | --- | --- | --- |
 | 1 | `hydro-table`: upright hydrostatics (HS-01 to HS-03, HS-07) | Done 13 Dec 2026 |
 | 2 | `stab-gz`, `kn-table`: equilibrium (HS-05), GZ (ST-01), KN (ST-02), downflooding (ST-03), IS Code 2.2 (ST-04) | Done 13 Dec 2026 |
-| 3 | `weights.edit`: items, tanks and loading conditions, kept in the design (entries `weight-item`, `tank`, `condition`, `loading-data`, `loading-report`) | 3a done (PR 15); 3b: weather criterion |
+| 3 | `weights.edit`: items, tanks and loading conditions, kept in the design (entries `weight-item`, `tank`, `condition`, `loading-data`, `loading-report`) | 3a done (PR 15); 3b: weather criterion (IS Code 2.3) |
 | 4 | `export.lines`, `export.cfd` (the results drawing is done) | |
 | 5 | `hull.setup`, `hull.loft`; Gate 3 | |
 
@@ -34,8 +34,7 @@ Illinois draft search, the downflooding angles) and the IS Code 2.2 set of `ship
 
 Not in step 2:
 
-- The weather criterion (IS Code 2.3). It needs the windage of the design and the deck edge
-  points. Step 3b adds it.
+- The weather criterion (IS Code 2.3). Step 3b added it.
 - Loading conditions from weight items and tanks. Step 3a added them.
 
 ## Step 3a results
@@ -59,6 +58,29 @@ box tank at 40 % has the closed-form FSM (ρ·l·b³/12). `stab-gz` from a condi
 
 Not in 3a: the weather criterion (IS Code 2.3). It comes next, as step 3b. The data already
 keeps the `weather` inputs, as in Python.
+
+## Step 3b results
+
+`stab-gz` has the criteria set `is2008-general` (IS Code 2.2 and 2.3), as in Python. The ports:
+
+- `weather.rs`: the 2.3.4 tables, θ1, lw1 and lw2, θ0, θe, θc, θ2 and the areas a and b
+  (`shipshape.weather`).
+- The hull's windage profile above and below the waterline, from `inspect.classify_points` on
+  the centreplane (`weather.windage`).
+- The deck edge points at 11 stations (`stability.deck_edge`). The θ0 limit is 16° or 80 % of
+  the deck edge immersion angle.
+- The wind to each side: with TCG = 0, mirrored points; else a second GZ curve to port.
+
+A new entry, **Weather criterion inputs** (`weather-inputs`), writes the `weather` inputs to the
+loading data: windage items, the hull's profile on or off, the deck edge on or off, bilge keel
+area, sharp bilges and the roll period. The criteria need the GZ curve to 50°.
+
+Results: on the box barge (TCG 0 and TCG ≠ 0) the 2.3 results of both sides and all checks
+agree with `condition_stability` to 1e-5. On the 100 ft hull at 113.42 t with a 12 m² house,
+they agree to 1e-6. That run uses 458 host calls and takes about 140 s headless (Python: 94 s).
+
+The 2.3.4 tables are the same as in Python. Logan has still to check them against a copy of
+the IS Code (docs/is-code-check.md).
 
 ## Results drawings (before step 3)
 

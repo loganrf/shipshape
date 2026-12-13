@@ -1,0 +1,13 @@
+{
+  "entry": "weather-inputs",
+  "design": "barge-loading.sc",
+  "params": {
+    "windage": "House 10 4.5",
+    "note": false
+  },
+  "expect": {
+    "model": {
+      "body_count": 1
+    }
+  }
+}
