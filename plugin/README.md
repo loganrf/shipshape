@@ -16,6 +16,8 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | Entry | What it does |
 | --- | --- |
 | `hydro-table` (Hydrostatics) | The upright hydrostatic table at drafts in equal steps: the same keys as `shipshape.hydrostatics.Row` (∇, Δ, LCB, TCB, KB, Awp, LCF, TCF, IT, IL, BMt, BMl, KMt, KMl, TPC, MCT, WSA, LWL, BWL, Am, Cb, Cp, Cm, Cwp). A long job. |
+| `stab-gz` (Stability (GZ and criteria)) | For one loading: the free-floating equilibrium with GMt, the GZ curve with free trim, the heel at which each downflooding point goes under, and the IMO 2008 IS Code, Part A, 2.2 checks. A long job. |
+| `kn-table` (KN cross curves) | KN at displacements in equal steps and at each heel. G is on the baseline at the upright LCB. A long job. |
 
 ### Hydrostatics fields
 
@@ -31,6 +33,29 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 - **Lpp for MCT**: blank: LWL.
 - **Show the results in a note**: a table in a note above the hull. A new run replaces it.
 
+### Stability fields
+
+The hull and frame fields are the same as for Hydrostatics.
+
+- **Displacement** (t) and **KG** (m above the baseline): needed.
+- **LCG from AP** (m): blank gives the upright LCB, so the ship floats at even keel.
+- **TCG** (m, + to port), **Free surface moment** (t·m): KG_fluid = KG + FSM / Δ.
+- **Last heel**, **Heel step** (°): default 0° to 80° in 5° steps. The criteria need 40° or more.
+- **Free trim**: on by default, as in the Python code.
+- **Criteria**: IS Code 2.2, or none.
+- **Downflooding points**: name, x from AP, y to port, z above the baseline (m). The smallest
+  heel at which one goes under is φf for the criteria.
+- **Reference station from AP** (mm): where the levels and the draft are measured, and where
+  the plugin cuts the hull in two. Blank: the middle of the hull's length (as Python).
+
+The reply has `equilibrium` (keys of `stability.Floating`), `curve` (the points have the keys of
+`stability.GzPoint`; also `flooding` and `flooding_angle`) and `assessment` (the keys of
+`criteria.Assessment`). The note shows the equilibrium, the GZ table and each check.
+
+`kn-table` takes **First displacement**, **Last displacement** and **Displacements** (t), and
+the heel fields. The reply has `displacements`, `heels`, `kn` (one row for each displacement)
+and `lcg`.
+
 The reply also has `frame` (the ship frame used) and `budget` (host calls, guest time, fuel).
 
 ### Differences from the Python code
@@ -39,6 +64,10 @@ The reply also has `frame` (the ship frame used) and `budget` (host calls, guest
   (docs/plugin-spike.md rule 8). The plugin always cuts the hull at midship first. On the
   100 ft hull this takes all the waterplane cuts that the kernel refuses on the whole hull.
 - One midship station for all drafts (see above).
+- `stab-gz` and `kn-table` cut the hull in two at the reference station first, then cut each
+  half with the inclined waterplane.
+- `stab-gz` does not have the weather criterion (IS Code 2.3) yet, and it takes Δ and G as
+  numbers, not a loading condition (docs/phase3.md).
 
 ## Build, test and install
 

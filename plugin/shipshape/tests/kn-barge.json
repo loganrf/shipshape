@@ -1,0 +1,10 @@
+{
+  "entry": "kn-table",
+  "design": "barge-design.json",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "first_t": 184.5, "count": 1, "forward": "+X",
+             "heel_max_deg": 20, "heel_step_deg": 10, "note": false},
+  "expect": {
+    "reply": {"result": {"displacements": [184.5], "heels": [0.0, 10.0, 20.0], "kn": [[0.0, 0.482931, 0.985864]], "lcg": [10.0]}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 3.6e11}}
+  }
+}

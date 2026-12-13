@@ -6,13 +6,18 @@
 //!
 //! Entries:
 //! - `hydro-table`: the upright hydrostatic table (HS-01 to HS-03, HS-07).
+//! - `stab-gz`: the equilibrium, the GZ curve with free trim, downflooding angles and the IS Code
+//!   2.2 criteria for one loading (HS-05, ST-01, ST-03, ST-04).
+//! - `kn-table`: KN cross curves (ST-02).
 
 wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
 
+pub mod criteria;
 pub mod frame;
 pub mod host;
 pub mod hydro;
 pub mod note;
+pub mod stab;
 
 use craft::host::limits;
 use craft::plugin::types::{FieldFailure, PluginError};
@@ -31,6 +36,8 @@ impl Guest for Plugin {
         let p: Value = serde_json::from_str(&params).map_err(|e| invalid("params", e))?;
         let mut result = match entry.as_str() {
             "hydro-table" => hydro_table(&p)?,
+            "stab-gz" => stab_gz(&p)?,
+            "kn-table" => kn_table(&p)?,
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
         };
         let end = limits::get();
@@ -45,6 +52,99 @@ impl Guest for Plugin {
 
 /// `hydro-table`: the upright hydrostatic table, and a note with it on the design.
 fn hydro_table(p: &Value) -> Result<Value, PluginError> {
+    let (hull, whole) = hull_input(p)?;
+    let drafts = drafts(p)?;
+    let sums = hydro::upright(&hull, &drafts, |f| control::progress(f as f32, "hydrostatics"))?;
+    let rows: Vec<Value> = sums.iter().map(|s| hydro::row(s, hull.density, hull.lpp)).collect();
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::HYDRO, &note::hydro_text(&rows, hull.density), &whole)?;
+    }
+    Ok(json!({"rows": rows, "frame": hull.frame.to_json(), "density": hull.density}))
+}
+
+/// `stab-gz`: the equilibrium, the GZ curve, the downflooding angles and the criteria for one
+/// loading, as `stability.condition_stability` (without the weather criterion).
+fn stab_gz(p: &Value) -> Result<Value, PluginError> {
+    let (hull, whole) = hull_input(p)?;
+    let disp = p["displacement_t"].as_f64().filter(|d| *d > 0.0)
+        .ok_or_else(|| invalid("displacement_t", "give the displacement in t"))?;
+    let kg = p["kg_m"].as_f64().ok_or_else(|| invalid("kg_m", "give KG in m"))?;
+    let fsm = p["fsm_tm"].as_f64().unwrap_or(0.0);
+    let kg_fluid = kg + fsm / disp;
+    let tcg = p["tcg_m"].as_f64().unwrap_or(0.0);
+    let x_ref = p["x_ref_mm"].as_f64();
+    let heels = heels(p)?;
+    let criteria = p["criteria"].as_str().unwrap_or("is2008-2.2");
+    if !matches!(criteria, "is2008-2.2" | "none") {
+        return Err(PluginError::Unsupported(format!("the criteria set `{criteria}`: use is2008-2.2 or none")));
+    }
+    if criteria != "none" && *heels.last().unwrap() < criteria::NEEDS_HEEL {
+        return Err(invalid("heel_max_deg", format!("the criteria need the GZ curve to {}°", criteria::NEEDS_HEEL)));
+    }
+    let points = flooding_points(p)?;
+    let lcg = match p["lcg_m"].as_f64() {
+        Some(v) => v,
+        None => stab::upright_lcb(&hull, disp, x_ref)?,
+    };
+    let g = [lcg, tcg, kg_fluid];
+    control::progress(0.0, "equilibrium");
+    let fl = stab::equilibrium(&hull, disp, g, x_ref, true)?;
+    let curve = stab::gz_curve(&hull, disp, g, &heels, &points, x_ref, p["free_trim"].as_bool().unwrap_or(true),
+                               |f| control::progress((0.1 + 0.9 * f) as f32, "GZ curve"))?;
+    let flood_angle = curve.flooding.iter().filter_map(|(_, a)| *a).reduce(f64::min);
+    let gz: Vec<f64> = curve.points.iter().map(|q| q.gz).collect();
+    let assessment = if criteria == "none" {
+        Value::Null
+    } else {
+        let gm0 = fl["gmt"].as_f64().unwrap_or(f64::NAN);
+        criteria::assess(&heels, &gz, gm0, flood_angle, disp, kg_fluid).map_err(|e| invalid("heel_max_deg", e))?
+    };
+    let flooding: serde_json::Map<String, Value> = curve.flooding.iter().map(|(k, a)| (k.clone(), json!(a))).collect();
+    let out = json!({
+        "equilibrium": fl,
+        "curve": {"displacement": disp, "lcg": lcg, "tcg": tcg, "kg": kg_fluid,
+                  "points": curve.points.iter().map(|q| q.json.clone()).collect::<Vec<_>>(),
+                  "evaluations": curve.evaluations, "flooding": flooding, "flooding_angle": flood_angle,
+                  "x_ref": curve.x_ref * 1e-3},
+        "assessment": assessment,
+        "frame": hull.frame.to_json(), "density": hull.density,
+    });
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::STAB, &note::stab_text(&out), &whole)?;
+    }
+    Ok(out)
+}
+
+/// `kn-table`: KN cross curves, as `stability.kn_table`. For each displacement, G is on the
+/// baseline at the upright LCB, so KN = GZ for KG = 0.
+fn kn_table(p: &Value) -> Result<Value, PluginError> {
+    let (hull, whole) = hull_input(p)?;
+    let first = p["first_t"].as_f64().filter(|d| *d > 0.0).ok_or_else(|| invalid("first_t", "give the first displacement in t"))?;
+    let last = p["last_t"].as_f64().unwrap_or(first);
+    let n = p["count"].as_u64().unwrap_or(1).clamp(1, 50) as usize;
+    let disps: Vec<f64> = (0..n).map(|i| if n == 1 { first } else { first + (last - first) * i as f64 / (n - 1) as f64 }).collect();
+    let heels = heels(p)?;
+    let x_ref = p["x_ref_mm"].as_f64();
+    let (mut kn, mut lcgs) = (Vec::new(), Vec::new());
+    for (i, &d) in disps.iter().enumerate() {
+        let lcb = stab::upright_lcb(&hull, d, x_ref)?;
+        let c = stab::gz_curve(&hull, d, [lcb, 0.0, 0.0], &heels, &[], x_ref, true,
+                               |f| control::progress(((i as f64 + f) / n as f64) as f32, "KN"))?;
+        kn.push(c.points.iter().map(|q| q.gz).collect::<Vec<_>>());
+        lcgs.push(lcb);
+    }
+    let out = json!({"displacements": disps, "heels": heels, "kn": kn, "lcg": lcgs,
+                     "frame": hull.frame.to_json(), "density": hull.density});
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::KN, &note::kn_text(&out), &whole)?;
+    }
+    Ok(out)
+}
+
+// -- inputs ---------------------------------------------------------------------------------
+
+/// The hull (bodies, frame, density, midship, Lpp) and its bodies as measured.
+fn hull_input(p: &Value) -> Result<(hydro::Hull, Vec<host::Body>), PluginError> {
     let bodies = hull_bodies(p)?;
     let whole = host::measure(&bodies)?;
     let frame = ship_frame(p, &whole)?;
@@ -59,18 +159,41 @@ fn hydro_table(p: &Value) -> Result<Value, PluginError> {
         midship_x: p["midship_mm"].as_f64(),
         lpp: p["lpp_mm"].as_f64().filter(|l| *l > 0.0),
     };
-    let drafts = drafts(p)?;
-    let sums = hydro::upright(&hull, &drafts, |f| control::progress(f as f32, "hydrostatics"))?;
-    let rows: Vec<Value> = sums.iter().map(|s| hydro::row(s, density, hull.lpp)).collect();
-    if p["note"].as_bool().unwrap_or(true) {
-        let lo = whole.iter().fold([f64::INFINITY; 3], |a, b| [a[0].min(b.lo[0]), a[1].min(b.lo[1]), a[2].min(b.lo[2])]);
-        let hi = whole.iter().fold([f64::NEG_INFINITY; 3], |a, b| [a[0].max(b.hi[0]), a[1].max(b.hi[1]), a[2].max(b.hi[2])]);
-        note::show(note::HYDRO, &note::hydro_text(&rows, density), lo, hi)?;
-    }
-    Ok(json!({"rows": rows, "frame": frame.to_json(), "density": density}))
+    Ok((hull, whole))
 }
 
-// -- inputs ---------------------------------------------------------------------------------
+/// Puts a note at the top of the hull's box.
+fn show_note(title: &str, text: &str, whole: &[host::Body]) -> Result<(), PluginError> {
+    let lo = whole.iter().fold([f64::INFINITY; 3], |a, b| [a[0].min(b.lo[0]), a[1].min(b.lo[1]), a[2].min(b.lo[2])]);
+    let hi = whole.iter().fold([f64::NEG_INFINITY; 3], |a, b| [a[0].max(b.hi[0]), a[1].max(b.hi[1]), a[2].max(b.hi[2])]);
+    note::show(title, text, lo, hi)
+}
+
+/// Heels (degrees) from 0 to `heel_max_deg` in steps of `heel_step_deg`.
+fn heels(p: &Value) -> Result<Vec<f64>, PluginError> {
+    let max = p["heel_max_deg"].as_f64().unwrap_or(80.0);
+    let step = p["heel_step_deg"].as_f64().unwrap_or(5.0);
+    if !(step > 0.0 && step <= max && max <= 90.0) {
+        return Err(invalid("heel_step_deg", "give a step above 0° and a last heel to 90°"));
+    }
+    let n = (max / step + 1e-9).floor() as usize;
+    let mut out: Vec<f64> = (0..=n).map(|i| i as f64 * step).collect();
+    if max - out[n] > 1e-9 {
+        out.push(max);
+    }
+    Ok(out)
+}
+
+/// Downflooding points: `[{"name": "Vent", "x_m": .., "y_m": .., "z_m": ..}, ...]` in the ship frame.
+fn flooding_points(p: &Value) -> Result<Vec<(String, V3)>, PluginError> {
+    let mut out = Vec::new();
+    for (i, q) in p["flooding"].as_array().into_iter().flatten().enumerate() {
+        let c = |k: &str| q[k].as_f64().ok_or_else(|| invalid("flooding", format!("point {} needs {k}", i + 1)));
+        let name = q["name"].as_str().filter(|s| !s.is_empty()).map(str::to_string).unwrap_or(format!("point {}", i + 1));
+        out.push((name, [c("x_m")?, c("y_m")?, c("z_m")?]));
+    }
+    Ok(out)
+}
 
 /// The hull from a body selection field: `[{"type": "body", "name": "Hull"}, ...]`.
 fn hull_bodies(p: &Value) -> Result<Vec<String>, PluginError> {

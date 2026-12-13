@@ -2,52 +2,488 @@
   "id": "shipshape",
   "name": "Shipshape",
   "version": "0.1.0",
-  "description": "Marine architecture: upright hydrostatics of a hull body. Phase 3 of the Shipshape plugin.",
+  "description": "Marine architecture: upright hydrostatics, equilibrium, GZ, KN and IS Code 2.2 criteria of a hull body. Phase 3 of the Shipshape plugin.",
   "min_host_version": "0.62.0",
-  "capabilities": ["commands@0.2", "host@0.1"],
+  "capabilities": [
+    "commands@0.2",
+    "host@0.1"
+  ],
   "$defs": {
-    "hull": {"type": "array", "title": "Hull bodies", "description": "The closed hull body (or bodies)",
-             "minItems": 1, "maxItems": 8, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
-    "forward": {"type": "string", "title": "Forward is", "default": "auto", "oneOf": [
-      {"const": "auto", "title": "Auto: the longer side, + end"},
-      {"const": "+X", "title": "+X"}, {"const": "-X", "title": "-X"},
-      {"const": "+Y", "title": "+Y"}, {"const": "-Y", "title": "-Y"}
-    ]},
-    "up": {"type": "string", "title": "Up is", "default": "+Z", "oneOf": [
-      {"const": "+Z", "title": "+Z"}, {"const": "-Z", "title": "-Z"},
-      {"const": "+Y", "title": "+Y"}, {"const": "-Y", "title": "-Y"},
-      {"const": "+X", "title": "+X"}, {"const": "-X", "title": "-X"}
-    ]},
-    "origin_x": {"type": "number", "title": "AP, baseline origin x", "default": 0, "unit": "mm"},
-    "origin_y": {"type": "number", "title": "AP, baseline origin y", "default": 0, "unit": "mm"},
-    "origin_z": {"type": "number", "title": "AP, baseline origin z", "default": 0, "unit": "mm"},
-    "first": {"type": "number", "title": "First draft", "default": 500, "minimum": 0, "unit": "mm"},
-    "last": {"type": "number", "title": "Last draft", "default": 2500, "minimum": 0, "unit": "mm"},
-    "count": {"type": "integer", "title": "Drafts", "default": 5, "minimum": 1, "maximum": 200},
-    "density": {"type": "number", "title": "Water density", "default": 1.025, "minimum": 0.5, "maximum": 2, "unit": "t/m³"},
-    "midship": {"type": "number", "title": "Midship from AP (blank: middle of the hull)", "unit": "mm"},
-    "lpp": {"type": "number", "title": "Lpp for MCT (blank: LWL)", "minimum": 0, "unit": "mm"},
-    "note": {"type": "boolean", "title": "Show the results in a note", "default": true,
-             "description": "Put the table in a note above the hull. A new run replaces the note."}
+    "hull": {
+      "type": "array",
+      "title": "Hull bodies",
+      "description": "The closed hull body (or bodies)",
+      "minItems": 1,
+      "maxItems": 8,
+      "x-solidcraft-selection": {
+        "version": 1,
+        "accept": [
+          "body"
+        ]
+      }
+    },
+    "forward": {
+      "type": "string",
+      "title": "Forward is",
+      "default": "auto",
+      "oneOf": [
+        {
+          "const": "auto",
+          "title": "Auto: the longer side, + end"
+        },
+        {
+          "const": "+X",
+          "title": "+X"
+        },
+        {
+          "const": "-X",
+          "title": "-X"
+        },
+        {
+          "const": "+Y",
+          "title": "+Y"
+        },
+        {
+          "const": "-Y",
+          "title": "-Y"
+        }
+      ]
+    },
+    "up": {
+      "type": "string",
+      "title": "Up is",
+      "default": "+Z",
+      "oneOf": [
+        {
+          "const": "+Z",
+          "title": "+Z"
+        },
+        {
+          "const": "-Z",
+          "title": "-Z"
+        },
+        {
+          "const": "+Y",
+          "title": "+Y"
+        },
+        {
+          "const": "-Y",
+          "title": "-Y"
+        },
+        {
+          "const": "+X",
+          "title": "+X"
+        },
+        {
+          "const": "-X",
+          "title": "-X"
+        }
+      ]
+    },
+    "origin_x": {
+      "type": "number",
+      "title": "AP, baseline origin x",
+      "default": 0,
+      "unit": "mm"
+    },
+    "origin_y": {
+      "type": "number",
+      "title": "AP, baseline origin y",
+      "default": 0,
+      "unit": "mm"
+    },
+    "origin_z": {
+      "type": "number",
+      "title": "AP, baseline origin z",
+      "default": 0,
+      "unit": "mm"
+    },
+    "first": {
+      "type": "number",
+      "title": "First draft",
+      "default": 500,
+      "minimum": 0,
+      "unit": "mm"
+    },
+    "last": {
+      "type": "number",
+      "title": "Last draft",
+      "default": 2500,
+      "minimum": 0,
+      "unit": "mm"
+    },
+    "count": {
+      "type": "integer",
+      "title": "Drafts",
+      "default": 5,
+      "minimum": 1,
+      "maximum": 200
+    },
+    "density": {
+      "type": "number",
+      "title": "Water density",
+      "default": 1.025,
+      "minimum": 0.5,
+      "maximum": 2,
+      "unit": "t/m³"
+    },
+    "midship": {
+      "type": "number",
+      "title": "Midship from AP (blank: middle of the hull)",
+      "unit": "mm"
+    },
+    "lpp": {
+      "type": "number",
+      "title": "Lpp for MCT (blank: LWL)",
+      "minimum": 0,
+      "unit": "mm"
+    },
+    "note": {
+      "type": "boolean",
+      "title": "Show the results in a note",
+      "default": true,
+      "description": "Put the table in a note above the hull. A new run replaces the note."
+    },
+    "displacement": {
+      "type": "number",
+      "title": "Displacement",
+      "exclusiveMinimum": 0,
+      "unit": "t"
+    },
+    "lcg": {
+      "type": "number",
+      "title": "LCG from AP (blank: upright LCB)",
+      "unit": "m"
+    },
+    "tcg": {
+      "type": "number",
+      "title": "TCG (+ to port)",
+      "default": 0,
+      "unit": "m"
+    },
+    "kg": {
+      "type": "number",
+      "title": "KG above the baseline",
+      "unit": "m"
+    },
+    "fsm": {
+      "type": "number",
+      "title": "Free surface moment",
+      "default": 0,
+      "minimum": 0,
+      "unit": "t·m"
+    },
+    "heel_max": {
+      "type": "number",
+      "title": "Last heel",
+      "default": 80,
+      "minimum": 0,
+      "maximum": 90,
+      "unit": "°"
+    },
+    "heel_step": {
+      "type": "number",
+      "title": "Heel step",
+      "default": 5,
+      "exclusiveMinimum": 0,
+      "maximum": 90,
+      "unit": "°"
+    },
+    "free_trim": {
+      "type": "boolean",
+      "title": "Free trim",
+      "default": true
+    },
+    "criteria": {
+      "type": "string",
+      "title": "Criteria",
+      "default": "is2008-2.2",
+      "oneOf": [
+        {
+          "const": "is2008-2.2",
+          "title": "IMO 2008 IS Code, Part A, 2.2"
+        },
+        {
+          "const": "none",
+          "title": "None"
+        }
+      ]
+    },
+    "flooding": {
+      "type": "array",
+      "title": "Downflooding points",
+      "description": "Openings in the ship frame: x from AP, y to port, z above the baseline",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "x_m": {
+            "type": "number",
+            "title": "x",
+            "unit": "m"
+          },
+          "y_m": {
+            "type": "number",
+            "title": "y",
+            "unit": "m"
+          },
+          "z_m": {
+            "type": "number",
+            "title": "z",
+            "unit": "m"
+          }
+        },
+        "required": [
+          "x_m",
+          "y_m",
+          "z_m"
+        ]
+      }
+    },
+    "x_ref": {
+      "type": "number",
+      "title": "Reference station from AP (blank: middle of the hull)",
+      "unit": "mm"
+    },
+    "first_t": {
+      "type": "number",
+      "title": "First displacement",
+      "exclusiveMinimum": 0,
+      "unit": "t"
+    },
+    "last_t": {
+      "type": "number",
+      "title": "Last displacement",
+      "exclusiveMinimum": 0,
+      "unit": "t"
+    },
+    "count_t": {
+      "type": "integer",
+      "title": "Displacements",
+      "default": 5,
+      "minimum": 1,
+      "maximum": 50
+    }
   },
   "runtime": {
     "module": "shipshape.wasm",
-    "commands": ["edit.checkpoint", "edit.restore_checkpoint", "solid.split_body", "solid.extrude",
-                 "inspect.measure", "model.faces", "component.properties",
-                 "note.list", "note.add", "note.update"],
-    "entries": [
-      {"name": "hydro-table", "effect": "edit", "job": true,
-       "input_schema": {"type": "object", "title": "Hydrostatics", "x-solidcraft-icon": "icons/hydro-table.svg",
-         "x-solidcraft-field-order": "declared", "required": ["hull"],
-         "properties": {"hull": {"$ref": "#/$defs/hull"},
-                        "first_mm": {"$ref": "#/$defs/first"}, "last_mm": {"$ref": "#/$defs/last"},
-                        "count": {"$ref": "#/$defs/count"}, "density": {"$ref": "#/$defs/density"},
-                        "forward": {"$ref": "#/$defs/forward"}, "up": {"$ref": "#/$defs/up"},
-                        "origin_x_mm": {"$ref": "#/$defs/origin_x"}, "origin_y_mm": {"$ref": "#/$defs/origin_y"},
-                        "origin_z_mm": {"$ref": "#/$defs/origin_z"},
-                        "midship_mm": {"$ref": "#/$defs/midship"}, "lpp_mm": {"$ref": "#/$defs/lpp"},
-                        "note": {"$ref": "#/$defs/note"}}}}
+    "commands": [
+      "edit.checkpoint",
+      "edit.restore_checkpoint",
+      "solid.split_body",
+      "solid.extrude",
+      "inspect.measure",
+      "model.faces",
+      "component.properties",
+      "note.list",
+      "note.add",
+      "note.update"
     ],
-    "limits": {"fuel": 1000000000, "memory_mib": 64, "deadline_ms": 30000}
+    "entries": [
+      {
+        "name": "hydro-table",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Hydrostatics",
+          "x-solidcraft-icon": "icons/hydro-table.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "hull"
+          ],
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "first_mm": {
+              "$ref": "#/$defs/first"
+            },
+            "last_mm": {
+              "$ref": "#/$defs/last"
+            },
+            "count": {
+              "$ref": "#/$defs/count"
+            },
+            "density": {
+              "$ref": "#/$defs/density"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            },
+            "midship_mm": {
+              "$ref": "#/$defs/midship"
+            },
+            "lpp_mm": {
+              "$ref": "#/$defs/lpp"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "stab-gz",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Stability (GZ and criteria)",
+          "x-solidcraft-icon": "icons/stab-gz.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "hull",
+            "displacement_t",
+            "kg_m"
+          ],
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "displacement_t": {
+              "$ref": "#/$defs/displacement"
+            },
+            "kg_m": {
+              "$ref": "#/$defs/kg"
+            },
+            "lcg_m": {
+              "$ref": "#/$defs/lcg"
+            },
+            "tcg_m": {
+              "$ref": "#/$defs/tcg"
+            },
+            "fsm_tm": {
+              "$ref": "#/$defs/fsm"
+            },
+            "heel_max_deg": {
+              "$ref": "#/$defs/heel_max"
+            },
+            "heel_step_deg": {
+              "$ref": "#/$defs/heel_step"
+            },
+            "free_trim": {
+              "$ref": "#/$defs/free_trim"
+            },
+            "criteria": {
+              "$ref": "#/$defs/criteria"
+            },
+            "flooding": {
+              "$ref": "#/$defs/flooding"
+            },
+            "density": {
+              "$ref": "#/$defs/density"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            },
+            "x_ref_mm": {
+              "$ref": "#/$defs/x_ref"
+            },
+            "lpp_mm": {
+              "$ref": "#/$defs/lpp"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "kn-table",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "KN cross curves",
+          "x-solidcraft-icon": "icons/kn-table.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "hull",
+            "first_t"
+          ],
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "first_t": {
+              "$ref": "#/$defs/first_t"
+            },
+            "last_t": {
+              "$ref": "#/$defs/last_t"
+            },
+            "count": {
+              "$ref": "#/$defs/count_t"
+            },
+            "heel_max_deg": {
+              "$ref": "#/$defs/heel_max"
+            },
+            "heel_step_deg": {
+              "$ref": "#/$defs/heel_step"
+            },
+            "density": {
+              "$ref": "#/$defs/density"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            },
+            "x_ref_mm": {
+              "$ref": "#/$defs/x_ref"
+            },
+            "lpp_mm": {
+              "$ref": "#/$defs/lpp"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      }
+    ],
+    "limits": {
+      "fuel": 1000000000,
+      "memory_mib": 64,
+      "deadline_ms": 30000
+    }
   }
 }

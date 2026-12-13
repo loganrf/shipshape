@@ -1,0 +1,12 @@
+{
+  "entry": "stab-gz",
+  "design": "barge-design.json",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "displacement_t": 184.5, "lcg_m": 10.0, "kg_m": 2.0,
+             "forward": "+X", "heel_max_deg": 20, "heel_step_deg": 10, "criteria": "none", "note": false},
+  "expect": {
+    "reply": {"result": {"equilibrium": {"draft": 1.5, "heel": 0.0, "trim": 0.0, "gmt": 0.75},
+                         "curve": {"points": [{"heel": 0.0, "gz": 0.0}, {"heel": 10.0, "gz": 0.135635},
+                                              {"heel": 20.0, "gz": 0.301824}]}}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 3.6e11}}
+  }
+}
