@@ -32,7 +32,16 @@ pub fn show(title: &str, text: &str, lo: V3, hi: V3) -> Result<(), PluginError> 
         .map(|n| n["id"].clone());
     match old {
         Some(id) => call("note.update", json!({"note": id, "text": text, "hidden": false}))?,
-        None => call("note.add", json!({"anchor": [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, hi[2]], "text": text}))?,
+        None => {
+            // Each kind of note at its own place along the box, so that they do not cover each other.
+            let t = match title {
+                STAB => 0.2,
+                KN => 0.8,
+                _ => 0.5,
+            };
+            let at = [lo[0] + t * (hi[0] - lo[0]), lo[1] + t * (hi[1] - lo[1]), hi[2]];
+            call("note.add", json!({"anchor": at, "text": text}))?
+        }
     };
     Ok(())
 }

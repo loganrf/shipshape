@@ -1,0 +1,231 @@
+//! Results drawings: charts and tables on one A3 sheet.
+//!
+//! The drawing is one drawing symbol on the sheet, in paper mm (docs/plugin-spike.md rule 12):
+//! a sheet sketch needs the app's Drawing workspace, and a plugin cannot switch to it. Each
+//! entry has a drawing of its own name; a new run replaces it.
+
+use serde_json::{Value, json};
+
+use crate::PluginError;
+use crate::host::{call, num};
+
+/// Text heights on the sheet (mm).
+pub const CAP: f64 = 2.5;
+pub const CAP_SMALL: f64 = 2.0;
+/// The A3 landscape sheet (mm).
+const SHEET: [f64; 2] = [420.0, 297.0];
+
+/// The pieces of a drawing symbol, in paper mm: lines and texts.
+#[derive(Default)]
+pub struct Art {
+    pub pieces: Vec<Value>,
+    texts: usize,
+}
+
+impl Art {
+    /// A polyline. `kind`: visible, thin, hidden or centre. Zero-length segments and points
+    /// that are not finite are left out.
+    pub fn line(&mut self, pts: &[[f64; 2]], kind: &str) {
+        let path: Vec<Value> = pts.windows(2)
+            .filter(|w| w.iter().all(|p| p[0].is_finite() && p[1].is_finite()))
+            .filter(|w| (w[0][0] - w[1][0]).abs() > 1e-6 || (w[0][1] - w[1][1]).abs() > 1e-6)
+            .map(|w| json!({"type": "line", "a": w[0], "b": w[1]}))
+            .collect();
+        if !path.is_empty() {
+            self.pieces.push(json!({"stroke": {"path": path, "line": kind}}));
+        }
+    }
+
+    /// A text, its lines split at "\n". `align`: left, centre or right of `at`.
+    pub fn text(&mut self, at: [f64; 2], text: &str, cap: f64, align: &str) {
+        self.texts += 1;
+        self.pieces.push(json!({"text": {"at": at, "content": [{"text": text}], "cap_mm": cap, "align": align}}));
+    }
+}
+
+/// A round step (1, 2 or 5 times a power of 10) near `x`.
+pub fn nice_step(x: f64) -> f64 {
+    if !(x > 0.0) {
+        return 1.0;
+    }
+    let p = 10f64.powf(x.log10().floor());
+    let m = x / p;
+    p * if m < 1.5 { 1.0 } else if m < 3.5 { 2.0 } else if m < 7.5 { 5.0 } else { 10.0 }
+}
+
+/// An axis range with round ends and about `n` steps.
+fn axis(lo: f64, hi: f64, n: f64) -> (f64, f64, f64) {
+    let (lo, hi) = if (hi - lo).abs() < 1e-12 { (lo - 0.5 * lo.abs().max(1.0), hi + 0.5 * hi.abs().max(1.0)) } else { (lo, hi) };
+    let step = nice_step((hi - lo) / n);
+    ((lo / step + 1e-9).floor() * step, (hi / step - 1e-9).ceil() * step, step)
+}
+
+fn fmt_tick(v: f64, step: f64) -> String {
+    let dp = if step >= 1.0 { 0 } else { (-step.log10()).ceil() as usize };
+    let v = if v.abs() < step * 1e-6 { 0.0 } else { v };
+    format!("{v:.dp$}")
+}
+
+/// A rectangle on the sheet (mm): x, y of the lower-left corner, width, height.
+#[derive(Clone, Copy)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+/// One curve of a chart: a label at its last point, and its points (x, y) in data units.
+pub struct Series {
+    pub label: String,
+    pub points: Vec<[f64; 2]>,
+    pub kind: &'static str,
+    /// Where the label goes, as a part of the way along the curve (0 to 1). None: at the end.
+    pub label_at: Option<f64>,
+}
+
+/// A chart in `r`: a frame, a grid at round values, tick labels, the axis titles and the curves.
+/// Returns a map from data to paper, for marks.
+pub fn chart(art: &mut Art, r: Rect, title: &str, x_title: &str, y_title: &str, series: &[Series],
+             x_range: Option<(f64, f64)>, y_range: Option<(f64, f64)>) -> impl Fn(f64, f64) -> [f64; 2] + use<> {
+    let all: Vec<[f64; 2]> = series.iter().flat_map(|s| s.points.iter().copied()).filter(|p| p[0].is_finite() && p[1].is_finite()).collect();
+    let ext = |k: usize| all.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |a, p| (a.0.min(p[k]), a.1.max(p[k])));
+    let (xl, xh) = x_range.unwrap_or_else(|| ext(0));
+    let (yl, yh) = y_range.unwrap_or_else(|| ext(1));
+    let (xl, xh) = if xl.is_finite() { (xl, xh) } else { (0.0, 1.0) };
+    let (yl, yh) = if yl.is_finite() { (yl, yh) } else { (0.0, 1.0) };
+    let (x0, x1, xs) = axis(xl, xh, 6.0);
+    let (y0, y1, ys) = axis(yl.min(if y_range.is_none() && yl > 0.0 && yl < 0.3 * yh { 0.0 } else { yl }), yh, 5.0);
+    // Room for the tick labels on the left and below, and for the title above.
+    let p = Rect { x: r.x + 14.0, y: r.y + 12.0, w: r.w - 18.0, h: r.h - 20.0 };
+    let map = move |x: f64, y: f64| [p.x + (x - x0) / (x1 - x0) * p.w, p.y + (y - y0) / (y1 - y0) * p.h];
+    art.text([r.x, r.y + r.h - CAP], title, CAP, "left");
+    art.line(&[[p.x, p.y], [p.x + p.w, p.y], [p.x + p.w, p.y + p.h], [p.x, p.y + p.h], [p.x, p.y]], "visible");
+    let mut v = x0;
+    while v <= x1 + xs * 1e-6 {
+        let a = map(v, y0);
+        if v > x0 + xs * 1e-6 && v < x1 - xs * 1e-6 {
+            art.line(&[a, [a[0], p.y + p.h]], "thin");
+        }
+        art.text([a[0], p.y - 4.0], &fmt_tick(v, xs), CAP_SMALL, "centre");
+        v += xs;
+    }
+    let mut v = y0;
+    while v <= y1 + ys * 1e-6 {
+        let a = map(x0, v);
+        if v > y0 + ys * 1e-6 && v < y1 - ys * 1e-6 {
+            art.line(&[a, [p.x + p.w, a[1]]], "thin");
+        }
+        art.text([p.x - 1.5, a[1] - CAP_SMALL / 2.0], &fmt_tick(v, ys), CAP_SMALL, "right");
+        v += ys;
+    }
+    art.text([p.x + p.w / 2.0, p.y - 9.0], x_title, CAP_SMALL, "centre");
+    art.text([p.x + 1.0, p.y + p.h + 1.5], y_title, CAP_SMALL, "left");
+    for s in series {
+        let pts: Vec<[f64; 2]> = s.points.iter().map(|q| map(q[0], q[1])).collect();
+        art.line(&pts, s.kind);
+        if pts.is_empty() || s.label.is_empty() {
+            continue;
+        }
+        let at = match s.label_at {
+            Some(t) if pts.len() >= 2 => {
+                let u = t.clamp(0.0, 1.0) * (pts.len() - 1) as f64;
+                let i = (u.floor() as usize).min(pts.len() - 2);
+                let k = u - i as f64;
+                [pts[i][0] + k * (pts[i + 1][0] - pts[i][0]), pts[i][1] + k * (pts[i + 1][1] - pts[i][1])]
+            }
+            _ => *pts.last().unwrap(),
+        };
+        art.text([at[0] + 1.0, at[1] - CAP_SMALL / 2.0], &s.label, CAP_SMALL, "left");
+    }
+    map
+}
+
+/// The line pitch of a text with several lines, as a part of its cap height (seen in 0.62).
+const LINE_PITCH: f64 = 1.45;
+
+/// A table in `r`: one text for each column, the head on the first line. Long tables show
+/// every n-th row so that they fit. SolidCraft centres a text of several lines on its `at`
+/// point, so each column's point is at the middle of its block.
+pub fn table(art: &mut Art, r: Rect, title: &str, cols: &[(String, Vec<String>)]) {
+    art.text([r.x, r.y + r.h - CAP], title, CAP, "left");
+    let rows = cols.first().map(|c| c.1.len()).unwrap_or(0);
+    let top = r.y + r.h - 2.0 * CAP - 3.0;
+    let fit = (((top - r.y - 5.0) / (CAP_SMALL * LINE_PITCH)).floor() as usize).saturating_sub(1).max(1);
+    let step = rows.div_ceil(fit).max(1);
+    let lines = rows.div_ceil(step) + 1;
+    let mid = top - 0.5 * lines as f64 * CAP_SMALL * LINE_PITCH;
+    let mut x = r.x;
+    let gap = 3.0;
+    for (head, vals) in cols {
+        let chars = vals.iter().map(|v| v.chars().count()).chain([head.chars().count()]).max().unwrap_or(4);
+        let w = chars as f64 * CAP_SMALL * 0.7;
+        let shown: Vec<&str> = vals.iter().step_by(step).map(String::as_str).collect();
+        art.text([x + w, mid], &format!("{head}\n{}", shown.join("\n")), CAP_SMALL, "right");
+        x += w + gap;
+    }
+    if step > 1 {
+        art.text([r.x, r.y], &format!("Every {step}th row of {rows}; the reply has all rows."), CAP_SMALL, "left");
+    }
+}
+
+/// The places of up to 3 panels on the sheet, under the title: top left, top right and bottom
+/// left. The bottom right has the title block.
+pub fn panels(n: usize) -> Vec<Rect> {
+    let all = [
+        Rect { x: 18.0, y: 145.0, w: 195.0, h: 120.0 },
+        Rect { x: 220.0, y: 145.0, w: 188.0, h: 120.0 },
+        Rect { x: 18.0, y: 14.0, w: 205.0, h: 124.0 },
+    ];
+    all.into_iter().take(n).collect()
+}
+
+/// Makes a new drawing `name`, in place of an earlier one. Returns the drawing and its sheet.
+pub fn start(name: &str) -> Result<(Value, Value), PluginError> {
+    for d in call("drawing.list", json!({}))?["drawings"].as_array().cloned().unwrap_or_default() {
+        if d["name"] == name {
+            call("drawing.delete", json!({"drawing": d["id"]}))?;
+        }
+    }
+    let dr = call("drawing.create", json!({"name": name}))?;
+    let sheet = dr["sheets"][0]["id"].clone();
+    Ok((dr["id"].clone(), sheet))
+}
+
+/// Puts the title and the art on the sheet of a drawing from `start`.
+pub fn finish(name: &str, drawing: Value, sheet: Value, title: &str, mut art: Art) -> Result<Value, PluginError> {
+    art.text([18.0, SHEET[1] - 16.0], title, CAP, "left");
+    if art.texts > 64 || art.pieces.len() > 1000 {
+        return Err(PluginError::Trap(format!("the drawing has too many pieces ({} texts, {} pieces)", art.texts, art.pieces.len())));
+    }
+    let sym = call("drawing.symbol.define", json!({"name": name, "pieces": art.pieces}))?;
+    call("drawing.symbol.place", json!({"symbol": sym["symbol"], "anchor": {"sheet": sheet}, "at": [0.0, 0.0]}))?;
+    Ok(json!({"drawing": drawing, "sheet": sheet, "name": name}))
+}
+
+/// Makes the drawing `name` (in place of an earlier one) with the title and the art.
+pub fn publish(name: &str, title: &str, art: Art) -> Result<Value, PluginError> {
+    let (dr, sheet) = start(name)?;
+    finish(name, dr, sheet, title, art)
+}
+
+/// The largest preset scale 1:n at which a model size (mm) fits a paper size (mm).
+pub fn preset_scale(model: [f64; 2], paper: [f64; 2]) -> f64 {
+    let need = (model[0] / paper[0]).max(model[1] / paper[1]);
+    [1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 250.0, 500.0, 1000.0, 2000.0, 5000.0]
+        .into_iter().find(|n| *n >= need).unwrap_or(10000.0)
+}
+
+/// A number from a JSON value, for the tables.
+pub fn cell(v: &Value, dp: usize) -> String {
+    v.as_f64().map(|x| format!("{:.dp$}", if x.abs() < 0.5 * 10f64.powi(-(dp as i32)) { 0.0 } else { x }))
+        .unwrap_or_else(|| "-".into())
+}
+
+pub fn col(rows: &[Value], key: &str, dp: usize) -> Vec<String> {
+    rows.iter().map(|r| cell(&r[key], dp)).collect()
+}
+
+pub fn f(v: &Value) -> f64 {
+    num(v)
+}
