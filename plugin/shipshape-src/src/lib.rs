@@ -13,6 +13,9 @@
 //! - `weight-item`, `tank`, `condition`, `loading-data`, `weather-inputs`, `windage-item`: the loading data kept in the design
 //!   (WT-01 to WT-06); `loading-report`: the weight and centre of each condition.
 //! - `export-cfd`: the hull as STL with a sidecar JSON and an OpenFOAM case stub (EX-07 to EX-09).
+//! - `hull-setup`: the principal dimensions as parameters, the station, waterline and buttock
+//!   planes and the construction boxes (HF-01 to HF-07, HF-11, HF-12); `hull-loft`: the hull through
+//!   the section sketches (HF-09, HF-10).
 //! - `export-lines`: the lines plan and station sections as DXF, and the table of offsets (EX-01 to EX-04).
 
 wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
@@ -22,6 +25,7 @@ pub mod draw;
 pub mod export;
 pub mod frame;
 pub mod host;
+pub mod hull;
 pub mod hydro;
 pub mod lines;
 pub mod loading;
@@ -59,6 +63,8 @@ impl Guest for Plugin {
             "loading-report" => loading_report(&p)?,
             "export-cfd" => export_cfd(&p)?,
             "export-lines" => export_lines(&p)?,
+            "hull-setup" => hull::setup(&p, |f| control::progress(f as f32, "hull setup"))?,
+            "hull-loft" => hull::loft(&p, |f| control::progress(f as f32, "hull loft"))?,
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
         };
         let end = limits::get();
@@ -470,7 +476,12 @@ fn loading_data(p: &Value) -> Result<Value, PluginError> {
     if !text.is_empty() {
         let add: Value = serde_json::from_str(text).map_err(|e| invalid("data", format!("not JSON: {e}")))?;
         if mode == "replace" {
+            // The hull setup data is not loading data: it stays.
+            let hull = doc["hull"].take();
             doc = json!({"items": [], "tanks": [], "conditions": [], "downflooding": {}, "weather": {}});
+            if !hull.is_null() {
+                doc["hull"] = hull;
+            }
         }
         loading::merge(&mut doc, &add).map_err(|e| invalid("data", e))?;
         what = format!("{mode}d");
