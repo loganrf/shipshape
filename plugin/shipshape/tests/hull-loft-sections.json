@@ -1,0 +1,14 @@
+{
+  "entry": "hull-loft",
+  "design": "hull-sections.sc",
+  "params": {
+    "note": false
+  },
+  "expect": {
+    "reply": {"result": {"body": "Hull", "mirrored": true, "rerun": false, "below_baseline": false,
+                         "sections": ["Sec_St00", "Sec_St01", "Sec_St02", "Sec_St03", "Sec_St04"]}},
+    "model": {
+      "body_count": 1
+    }
+  }
+}

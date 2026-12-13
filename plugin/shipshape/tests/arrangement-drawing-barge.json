@@ -1,0 +1,30 @@
+{
+  "entry": "arrangement-drawing",
+  "design": "barge-loading.sc",
+  "params": {
+    "hull": [
+      {
+        "type": "body",
+        "name": "Hull"
+      }
+    ],
+    "forward": "+X",
+    "sections": "10",
+    "draft_mm": 1500.0,
+    "paper": "a3"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "name": "Shipshape arrangement",
+        "paper": "a3",
+        "sections": [
+          10.0
+        ]
+      }
+    },
+    "model": {
+      "body_count": 1
+    }
+  }
+}

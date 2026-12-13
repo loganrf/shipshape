@@ -617,19 +617,342 @@
       "title": "Length between perpendiculars (blank: the bow end of the hull)",
       "minimum": 0,
       "unit": "mm"
+    },
+    "hs_loa": {
+      "type": "number",
+      "title": "LOA, length overall",
+      "unit": "m",
+      "minimum": 0
+    },
+    "hs_lwl": {
+      "type": "number",
+      "title": "LWL, length on the design waterline",
+      "unit": "m",
+      "minimum": 0
+    },
+    "hs_lbp": {
+      "type": "number",
+      "title": "LBP, length between perpendiculars",
+      "unit": "m",
+      "minimum": 0
+    },
+    "hs_beam": {
+      "type": "number",
+      "title": "Maximum beam",
+      "unit": "m",
+      "minimum": 0
+    },
+    "hs_bwl": {
+      "type": "number",
+      "title": "BWL, beam on the design waterline",
+      "unit": "m",
+      "minimum": 0
+    },
+    "hs_depth": {
+      "type": "number",
+      "title": "Depth to the sheer amidships",
+      "unit": "m",
+      "minimum": 0
+    },
+    "hs_draft": {
+      "type": "number",
+      "title": "Design draft",
+      "unit": "m",
+      "minimum": 0
+    },
+    "hs_sheer_ap": {
+      "type": "number",
+      "title": "Sheer height at AP (blank: the depth)",
+      "unit": "m",
+      "minimum": 0
+    },
+    "hs_sheer_fp": {
+      "type": "number",
+      "title": "Sheer height at FP (blank: the depth)",
+      "unit": "m",
+      "minimum": 0
+    },
+    "hs_stem_rake": {
+      "type": "number",
+      "title": "Stem rake from the vertical",
+      "unit": "deg",
+      "default": 0,
+      "minimum": 0
+    },
+    "hs_transom_width": {
+      "type": "number",
+      "title": "Transom width",
+      "unit": "m",
+      "default": 0,
+      "minimum": 0
+    },
+    "hs_transom_height": {
+      "type": "number",
+      "title": "Transom height above the baseline",
+      "unit": "m",
+      "default": 0,
+      "minimum": 0
+    },
+    "hs_deadrise": {
+      "type": "number",
+      "title": "Deadrise amidships",
+      "unit": "deg",
+      "default": 0,
+      "minimum": 0
+    },
+    "hs_keel_rise": {
+      "type": "number",
+      "title": "Keel rise forward",
+      "unit": "m",
+      "default": 0,
+      "minimum": 0
+    },
+    "hs_target_cb": {
+      "type": "number",
+      "title": "Target Cb (blank: none)",
+      "minimum": 0
+    },
+    "hs_target_cp": {
+      "type": "number",
+      "title": "Target Cp (blank: none)",
+      "minimum": 0
+    },
+    "hs_target_cm": {
+      "type": "number",
+      "title": "Target Cm (blank: none)",
+      "minimum": 0
+    },
+    "hs_target_lcb": {
+      "type": "number",
+      "title": "Target LCB from AP (blank: none)",
+      "unit": "m",
+      "minimum": 0
+    },
+    "hs_stations": {
+      "type": "integer",
+      "title": "Station spaces from AP to FP",
+      "default": 10,
+      "minimum": 2,
+      "maximum": 99
+    },
+    "hs_half": {
+      "type": "boolean",
+      "title": "Half stations at the ends",
+      "default": false
+    },
+    "hs_custom": {
+      "type": "string",
+      "title": "Custom stations: m from AP, with spaces between (blank: equal spaces)",
+      "default": ""
+    },
+    "hs_wl_spacing": {
+      "type": "number",
+      "title": "Waterline plane spacing (0: none)",
+      "unit": "m",
+      "default": 0,
+      "minimum": 0
+    },
+    "hs_wl_more": {
+      "type": "string",
+      "title": "More waterline heights: m, with spaces between",
+      "default": ""
+    },
+    "hs_bl_spacing": {
+      "type": "number",
+      "title": "Buttock plane spacing (0: none)",
+      "unit": "m",
+      "default": 0,
+      "minimum": 0
+    },
+    "hs_bl_more": {
+      "type": "string",
+      "title": "More buttock distances: m, with spaces between",
+      "default": ""
+    },
+    "hs_forward": {
+      "type": "string",
+      "title": "Forward is",
+      "default": "+X",
+      "oneOf": [
+        {
+          "const": "+X",
+          "title": "+X"
+        },
+        {
+          "const": "-X",
+          "title": "-X"
+        },
+        {
+          "const": "+Y",
+          "title": "+Y"
+        },
+        {
+          "const": "-Y",
+          "title": "-Y"
+        }
+      ]
+    },
+    "hs_section": {
+      "type": "string",
+      "title": "Starting section on each station",
+      "default": "none",
+      "oneOf": [
+        {
+          "const": "none",
+          "title": "None: I draw the sections"
+        },
+        {
+          "const": "round-bilge",
+          "title": "Round bilge"
+        },
+        {
+          "const": "single-chine",
+          "title": "Single chine"
+        },
+        {
+          "const": "double-chine",
+          "title": "Double chine"
+        }
+      ]
+    },
+    "hs_bilge_radius": {
+      "type": "number",
+      "title": "Bilge radius (0: from the section size)",
+      "unit": "m",
+      "default": 0,
+      "minimum": 0
+    },
+    "hs_chine_height": {
+      "type": "number",
+      "title": "Chine height above the keel (0: from the section size)",
+      "unit": "m",
+      "default": 0,
+      "minimum": 0
+    },
+    "hl_prefix": {
+      "type": "string",
+      "title": "Section sketches: their names start with",
+      "default": "Sec_"
+    },
+    "hl_body": {
+      "type": "string",
+      "title": "Name of the hull body",
+      "default": "Hull"
+    },
+    "hl_mirror": {
+      "type": "string",
+      "title": "Mirror about the centreplane",
+      "default": "auto",
+      "oneOf": [
+        {
+          "const": "auto",
+          "title": "Auto: when the loft is a half hull"
+        },
+        {
+          "const": "yes",
+          "title": "Yes"
+        },
+        {
+          "const": "no",
+          "title": "No"
+        }
+      ]
+    },
+    "hl_curves": {
+      "type": "boolean",
+      "title": "Sectional area curve and design waterline in the note",
+      "default": true
+    },
+    "hl_draft": {
+      "type": "number",
+      "title": "Design draft (blank: from Hull setup)",
+      "unit": "mm",
+      "minimum": 0
+    },
+    "paper": {
+      "type": "string",
+      "title": "Sheet",
+      "default": "a2",
+      "oneOf": [
+        {
+          "const": "a3",
+          "title": "A3"
+        },
+        {
+          "const": "a2",
+          "title": "A2"
+        },
+        {
+          "const": "a1",
+          "title": "A1"
+        }
+      ]
+    },
+    "offsets_table": {
+      "type": "boolean",
+      "title": "Table of offsets on a second sheet",
+      "default": true
+    },
+    "ga_sections": {
+      "type": "string",
+      "title": "Sections: m from AP, with spaces between (blank: one at the middle; none: no sections)",
+      "default": ""
+    },
+    "ga_draft": {
+      "type": "number",
+      "title": "DWL draft (blank: no DWL line)",
+      "minimum": 0,
+      "unit": "mm"
+    },
+    "ga_lpp": {
+      "type": "number",
+      "title": "Lpp for the FP mark (blank: no FP mark)",
+      "minimum": 0,
+      "unit": "mm"
+    },
+    "ga_hidden": {
+      "type": "boolean",
+      "title": "Show hidden lines (the bodies inside the hull)",
+      "default": true
+    },
+    "ga_labels": {
+      "type": "boolean",
+      "title": "Names of the tanks and the weight items",
+      "default": true
+    },
+    "tank_name": {
+      "type": "string",
+      "title": "Tank name (blank: all tanks)",
+      "default": ""
+    },
+    "tank_steps": {
+      "type": "integer",
+      "title": "Steps from empty to full",
+      "default": 10,
+      "minimum": 1,
+      "maximum": 50
+    },
+    "draw_tank_table": {
+      "type": "boolean",
+      "title": "Drawing: tank tables",
+      "default": true
     }
   },
   "runtime": {
     "module": "shipshape.wasm",
     "commands": [
       "component.properties",
+      "construct.plane.offset",
+      "document.inspect",
       "drawing.create",
       "drawing.delete",
       "drawing.list",
       "drawing.open",
+      "drawing.sheet.add",
       "drawing.symbol.define",
       "drawing.symbol.place",
       "drawing.view.base",
+      "drawing.view.section",
       "edit.checkpoint",
       "edit.restore_checkpoint",
       "inspect.classify_points",
@@ -639,12 +962,185 @@
       "note.add",
       "note.list",
       "note.update",
+      "parameters.add",
+      "parameters.change",
+      "parameters.list",
+      "sketch.create",
+      "sketch.finish",
+      "sketch.inspect",
+      "sketch.line",
+      "sketch.point",
+      "sketch.spline.control_point",
       "solid.extrude",
+      "solid.loft",
+      "solid.mirror",
       "solid.split_body",
       "storage.get",
-      "storage.set"
+      "storage.set",
+      "timeline.delete",
+      "timeline.dependents",
+      "timeline.edit",
+      "timeline.group",
+      "timeline.inspect",
+      "timeline.move_many",
+      "timeline.rename"
     ],
     "entries": [
+      {
+        "name": "hull-setup",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Hull setup (dimensions, stations)",
+          "x-solidcraft-icon": "icons/hull-setup.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "loa_m",
+            "lwl_m",
+            "lbp_m",
+            "beam_m",
+            "bwl_m",
+            "depth_m",
+            "draft_m"
+          ],
+          "properties": {
+            "loa_m": {
+              "$ref": "#/$defs/hs_loa"
+            },
+            "lwl_m": {
+              "$ref": "#/$defs/hs_lwl"
+            },
+            "lbp_m": {
+              "$ref": "#/$defs/hs_lbp"
+            },
+            "beam_m": {
+              "$ref": "#/$defs/hs_beam"
+            },
+            "bwl_m": {
+              "$ref": "#/$defs/hs_bwl"
+            },
+            "depth_m": {
+              "$ref": "#/$defs/hs_depth"
+            },
+            "draft_m": {
+              "$ref": "#/$defs/hs_draft"
+            },
+            "sheer_ap_m": {
+              "$ref": "#/$defs/hs_sheer_ap"
+            },
+            "sheer_fp_m": {
+              "$ref": "#/$defs/hs_sheer_fp"
+            },
+            "stations": {
+              "$ref": "#/$defs/hs_stations"
+            },
+            "half_stations": {
+              "$ref": "#/$defs/hs_half"
+            },
+            "custom_stations": {
+              "$ref": "#/$defs/hs_custom"
+            },
+            "waterline_spacing_m": {
+              "$ref": "#/$defs/hs_wl_spacing"
+            },
+            "waterlines": {
+              "$ref": "#/$defs/hs_wl_more"
+            },
+            "buttock_spacing_m": {
+              "$ref": "#/$defs/hs_bl_spacing"
+            },
+            "buttocks": {
+              "$ref": "#/$defs/hs_bl_more"
+            },
+            "section": {
+              "$ref": "#/$defs/hs_section"
+            },
+            "bilge_radius_m": {
+              "$ref": "#/$defs/hs_bilge_radius"
+            },
+            "chine_height_m": {
+              "$ref": "#/$defs/hs_chine_height"
+            },
+            "deadrise_deg": {
+              "$ref": "#/$defs/hs_deadrise"
+            },
+            "transom_width_m": {
+              "$ref": "#/$defs/hs_transom_width"
+            },
+            "transom_height_m": {
+              "$ref": "#/$defs/hs_transom_height"
+            },
+            "keel_rise_m": {
+              "$ref": "#/$defs/hs_keel_rise"
+            },
+            "stem_rake_deg": {
+              "$ref": "#/$defs/hs_stem_rake"
+            },
+            "target_cb": {
+              "$ref": "#/$defs/hs_target_cb"
+            },
+            "target_cp": {
+              "$ref": "#/$defs/hs_target_cp"
+            },
+            "target_cm": {
+              "$ref": "#/$defs/hs_target_cm"
+            },
+            "target_lcb_m": {
+              "$ref": "#/$defs/hs_target_lcb"
+            },
+            "forward": {
+              "$ref": "#/$defs/hs_forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "hull-loft",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Hull loft (from the section sketches)",
+          "x-solidcraft-icon": "icons/hull-loft.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "prefix": {
+              "$ref": "#/$defs/hl_prefix"
+            },
+            "body_name": {
+              "$ref": "#/$defs/hl_body"
+            },
+            "mirror": {
+              "$ref": "#/$defs/hl_mirror"
+            },
+            "curves": {
+              "$ref": "#/$defs/hl_curves"
+            },
+            "draft_mm": {
+              "$ref": "#/$defs/hl_draft"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
       {
         "name": "hydro-table",
         "effect": "edit",
@@ -1250,6 +1746,159 @@
             },
             "note": {
               "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "lines-drawing",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Lines plan drawing",
+          "x-solidcraft-icon": "icons/lines-drawing.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "hull"
+          ],
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "paper": {
+              "$ref": "#/$defs/paper"
+            },
+            "stations": {
+              "$ref": "#/$defs/n_stations"
+            },
+            "lpp_mm": {
+              "$ref": "#/$defs/lbp"
+            },
+            "waterline_spacing_mm": {
+              "$ref": "#/$defs/wl_spacing"
+            },
+            "buttock_spacing_mm": {
+              "$ref": "#/$defs/bt_spacing"
+            },
+            "dwl_mm": {
+              "$ref": "#/$defs/dwl_draft"
+            },
+            "offsets_table": {
+              "$ref": "#/$defs/offsets_table"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            }
+          }
+        }
+      },
+      {
+        "name": "arrangement-drawing",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Arrangement drawing (profile, plan, sections)",
+          "x-solidcraft-icon": "icons/arrangement-drawing.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "hull"
+          ],
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "paper": {
+              "$ref": "#/$defs/paper"
+            },
+            "sections": {
+              "$ref": "#/$defs/ga_sections"
+            },
+            "draft_mm": {
+              "$ref": "#/$defs/ga_draft"
+            },
+            "lpp_mm": {
+              "$ref": "#/$defs/ga_lpp"
+            },
+            "hidden_lines": {
+              "$ref": "#/$defs/ga_hidden"
+            },
+            "labels": {
+              "$ref": "#/$defs/ga_labels"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            }
+          }
+        }
+      },
+      {
+        "name": "tank-table",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Tank calibration tables",
+          "x-solidcraft-icon": "icons/tank-table.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "hull"
+          ],
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "tank": {
+              "$ref": "#/$defs/tank_name"
+            },
+            "steps": {
+              "$ref": "#/$defs/tank_steps"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            },
+            "draw_table": {
+              "$ref": "#/$defs/draw_tank_table"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
             }
           }
         }

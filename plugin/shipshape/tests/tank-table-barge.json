@@ -1,0 +1,49 @@
+{
+  "entry": "tank-table",
+  "design": "barge-loading.sc",
+  "params": {
+    "hull": [
+      {
+        "type": "body",
+        "name": "Hull"
+      }
+    ],
+    "forward": "+X",
+    "steps": 2,
+    "note": false,
+    "draw_table": true
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "steps": 2,
+        "tanks": [
+          {
+            "name": "Hold",
+            "capacity": 12.0,
+            "rows": [
+              {
+                "sounding": 0.0,
+                "volume": 0.0
+              },
+              {
+                "sounding": 0.5,
+                "volume": 6.0,
+                "mass": 6.15,
+                "fsm": 36.9
+              },
+              {
+                "sounding": 1.0,
+                "volume": 12.0,
+                "mass": 12.3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "model": {
+      "body_count": 1
+    }
+  }
+}

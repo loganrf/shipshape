@@ -12,6 +12,11 @@ pub const HYDRO: &str = "Shipshape: upright hydrostatics";
 
 /// The first words of the lines export note.
 pub const LINES: &str = "Shipshape: lines plan export";
+/// The first words of the hull setup and hull loft notes.
+pub const HULL: &str = "Shipshape: hull setup";
+pub const LOFT: &str = "Shipshape: hull loft";
+/// The first words of the tank tables note.
+pub const TANKS: &str = "Shipshape: tank calibration tables";
 /// The first words of the CFD export note.
 pub const CFD: &str = "Shipshape: CFD export";
 
@@ -28,9 +33,35 @@ pub fn hydro_text(rows: &[Value], density: f64) -> String {
     out.trim_end().to_string()
 }
 
+/// The most characters that a note holds (SolidCraft 0.62: 4000), with some room.
+pub const ROOM: usize = 3900;
+
+/// The text if a note can hold it. If not, the first lines that fit and a line that says how
+/// many lines are not there: a long result must not make the run fail.
+pub fn fit(text: &str) -> String {
+    if text.chars().count() <= ROOM {
+        return text.to_string();
+    }
+    let lines: Vec<&str> = text.lines().collect();
+    let (mut out, mut used, mut kept) = (String::new(), 0, 0);
+    for l in &lines {
+        let n = l.chars().count() + 1;
+        if used + n > ROOM - 80 {
+            break;
+        }
+        out.push_str(l);
+        out.push('\n');
+        used += n;
+        kept += 1;
+    }
+    out.push_str(&format!("(The note is full: {} more lines are not shown. Use the drawing of the entry for the full result.)", lines.len() - kept));
+    out
+}
+
 /// Puts the text in a note at the top of the box `lo`..`hi`, in place of an earlier note that
 /// starts with `title`.
 pub fn show(title: &str, text: &str, lo: V3, hi: V3) -> Result<(), PluginError> {
+    let text = &fit(text);
     let notes = call("note.list", json!({}))?;
     let old = notes["notes"].as_array().into_iter().flatten()
         .find(|n| n["text"].as_str().is_some_and(|t| t.starts_with(title)))
@@ -46,6 +77,9 @@ pub fn show(title: &str, text: &str, lo: V3, hi: V3) -> Result<(), PluginError> 
                 REPORT => 0.35,
                 CFD => 0.65,
                 LINES => 0.95,
+                HULL => 0.1,
+                TANKS => 0.55,
+                LOFT => 0.45,
                 _ => 0.5,
             };
             let at = [lo[0] + t * (hi[0] - lo[0]), lo[1] + t * (hi[1] - lo[1]), hi[2]];

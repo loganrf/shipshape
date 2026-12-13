@@ -1,0 +1,22 @@
+{
+  "entry": "hull-setup",
+  "params": {
+    "loa_m": 30.48,
+    "lwl_m": 29.0,
+    "lbp_m": 29.0,
+    "beam_m": 6.7,
+    "bwl_m": 6.0,
+    "depth_m": 3.05,
+    "draft_m": 1.2,
+    "stations": 4,
+    "waterline_spacing_m": 1.0,
+    "buttocks": "1 2",
+    "section": "round-bilge",
+    "note": false
+  },
+  "expect": {
+    "model": {
+      "body_count": 0
+    }
+  }
+}

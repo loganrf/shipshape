@@ -13,6 +13,11 @@
 //! - `weight-item`, `tank`, `condition`, `loading-data`, `weather-inputs`, `windage-item`: the loading data kept in the design
 //!   (WT-01 to WT-06); `loading-report`: the weight and centre of each condition.
 //! - `export-cfd`: the hull as STL with a sidecar JSON and an OpenFOAM case stub (EX-07 to EX-09).
+//! - `hull-setup`: the principal dimensions as parameters, the station, waterline and buttock
+//!   planes and the construction boxes (HF-01 to HF-07, HF-11, HF-12); `hull-loft`: the hull through
+//!   the section sketches (HF-09, HF-10).
+//! - `lines-drawing`, `arrangement-drawing`, `tank-table`: the drawing sheets of phase 4 (EX-01, EX-04,
+//!   EX-05, WT-05).
 //! - `export-lines`: the lines plan and station sections as DXF, and the table of offsets (EX-01 to EX-04).
 
 wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
@@ -22,12 +27,14 @@ pub mod draw;
 pub mod export;
 pub mod frame;
 pub mod host;
+pub mod hull;
 pub mod hydro;
 pub mod lines;
 pub mod loading;
 pub mod mesh;
 pub mod note;
 pub mod plots;
+pub mod sheets;
 pub mod stab;
 pub mod weather;
 
@@ -59,6 +66,11 @@ impl Guest for Plugin {
             "loading-report" => loading_report(&p)?,
             "export-cfd" => export_cfd(&p)?,
             "export-lines" => export_lines(&p)?,
+            "lines-drawing" => lines_drawing(&p)?,
+            "arrangement-drawing" => arrangement_drawing(&p)?,
+            "tank-table" => tank_table(&p)?,
+            "hull-setup" => hull::setup(&p, |f| control::progress(f as f32, "hull setup"))?,
+            "hull-loft" => hull::loft(&p, |f| control::progress(f as f32, "hull loft"))?,
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
         };
         let end = limits::get();
@@ -470,7 +482,12 @@ fn loading_data(p: &Value) -> Result<Value, PluginError> {
     if !text.is_empty() {
         let add: Value = serde_json::from_str(text).map_err(|e| invalid("data", format!("not JSON: {e}")))?;
         if mode == "replace" {
+            // The hull setup data is not loading data: it stays.
+            let hull = doc["hull"].take();
             doc = json!({"items": [], "tanks": [], "conditions": [], "downflooding": {}, "weather": {}});
+            if !hull.is_null() {
+                doc["hull"] = hull;
+            }
         }
         loading::merge(&mut doc, &add).map_err(|e| invalid("data", e))?;
         what = format!("{mode}d");
@@ -534,6 +551,51 @@ fn export_lines(p: &Value) -> Result<Value, PluginError> {
         show_note(note::LINES, &export::lines_text(note::LINES, &out), &whole)?;
     }
     Ok(out)
+}
+
+/// `lines-drawing`: the lines plan and the table of offsets on drawing sheets.
+fn lines_drawing(p: &Value) -> Result<Value, PluginError> {
+    let (hull, _) = hull_input(p)?;
+    sheets::lines_sheet(p, &hull)
+}
+
+/// `arrangement-drawing`: profile, plan and sections of all bodies, with the names of the
+/// tanks and the weight items.
+fn arrangement_drawing(p: &Value) -> Result<Value, PluginError> {
+    let (hull, whole) = hull_input(p)?;
+    sheets::arrangement(p, &hull, &whole, &all_bodies()?)
+}
+
+/// `tank-table`: the calibration table of one tank or of all tanks (WT-05), in a note and on
+/// a drawing.
+fn tank_table(p: &Value) -> Result<Value, PluginError> {
+    let (hull, whole) = hull_input(p)?;
+    let doc = loading::load()?;
+    let want = p["tank"].as_str().map(str::trim).filter(|s| !s.is_empty());
+    let tanks: Vec<&Value> = doc["tanks"].as_array().into_iter().flatten()
+        .filter(|t| want.is_none_or(|w| t["name"] == w)).collect();
+    if tanks.is_empty() {
+        return Err(invalid("tank", match want {
+            Some(w) => format!("the loading data has no tank `{w}`"),
+            None => "the loading data has no tanks: add one with the Tank entry".to_string(),
+        }));
+    }
+    let steps = p["steps"].as_u64().unwrap_or(10);
+    if !(1..=50).contains(&steps) {
+        return Err(invalid("steps", "give 1 to 50 steps"));
+    }
+    let mut tables = Vec::new();
+    for (i, t) in tanks.iter().enumerate() {
+        let rows = loading::calibration(&hull, t, steps as usize)?;
+        tables.push(json!({"name": t["name"], "density": t["density"].as_f64().unwrap_or(1.0),
+                           "capacity": rows[0]["capacity"], "rows": rows}));
+        control::progress((i + 1) as f32 / tanks.len() as f32, "tank tables");
+    }
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::TANKS, &sheets::tank_text(note::TANKS, &tables), &whole)?;
+    }
+    let drawing = if plots::on(p, "draw_table") { Some(sheets::tank_tables(&tables, &hull.bodies.join(", "))?) } else { None };
+    Ok(json!({"tanks": tables, "steps": steps, "drawing": drawing}))
 }
 
 /// All the bodies of the design, for the place of a note.

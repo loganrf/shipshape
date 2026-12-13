@@ -1,4 +1,4 @@
-# The Shipshape plugin (phase 3)
+# The Shipshape plugin (phases 3 and 4)
 
 The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Python prototype in
 `src/shipshape`, and they call the same SolidCraft commands. The tests in
@@ -15,6 +15,8 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 
 | Entry | What it does |
 | --- | --- |
+| `hull-setup` (Hull setup (dimensions, stations)) | Writes the principal dimensions as model parameters, and makes the station, waterline and buttock planes with a construction box on each station. Optionally draws a starting section on each station. A second run changes the dimensions and the plane list. A long job. |
+| `hull-loft` (Hull loft (from the section sketches)) | Lofts the hull through the section sketches and mirrors a half hull. The note gives the sectional area curve and the design waterline. A long job. |
 | `hydro-table` (Hydrostatics) | The upright hydrostatic table at drafts in equal steps: the same keys as `shipshape.hydrostatics.Row` (∇, Δ, LCB, TCB, KB, Awp, LCF, TCF, IT, IL, BMt, BMl, KMt, KMl, TPC, MCT, WSA, LWL, BWL, Am, Cb, Cp, Cm, Cwp). A long job. |
 | `stab-gz` (Stability (GZ and criteria)) | For one loading: the free-floating equilibrium with GMt, the GZ curve with free trim, the heel at which each downflooding point goes under, and the IMO 2008 IS Code, Part A, 2.2 checks, and the 2.3 weather criterion if you select it. A long job. |
 | `weight-item` (Weight item) | Adds, changes or removes one weight item: a mass and its centre, or a body whose material gives them. |
@@ -26,7 +28,64 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `loading-report` (Loading conditions report) | Δ, LCG, TCG, KG and FSM of each loading condition, in a note and a drawing. A long job. |
 | `export-cfd` (CFD export (STL)) | Writes the hull as a closed binary STL, with a sidecar JSON and, if you select it, an OpenFOAM case stub. A long job. |
 | `export-lines` (Lines plan export (DXF, offsets)) | Writes the lines plan as DXF with layers, one DXF for each station at 1:1, and the table of offsets as CSV. A long job. |
+| `lines-drawing` (Lines plan drawing) | Makes the drawing "Shipshape lines": the lines plan on a sheet at a standard scale, and the table of offsets on a second sheet. A long job. |
+| `arrangement-drawing` (Arrangement drawing (profile, plan, sections)) | Makes the drawing "Shipshape arrangement": profile, plan and transverse sections of all the bodies, with the names of the tanks and the weight items. A long job. |
+| `tank-table` (Tank calibration tables) | The calibration table of one tank or of all tanks: sounding, ullage, volume, mass, LCG, TCG, VCG and FSM, in a note and a drawing. A long job. |
 | `kn-table` (KN cross curves) | KN at displacements in equal steps and at each heel. G is on the baseline at the upright LCB. A long job. |
+
+### Hull setup and hull loft
+
+The work flow is: **Hull setup**, then draw or change the sections, then **Hull loft**, then the
+analysis entries on the body `Hull`.
+
+**Hull setup** (HF-01 to HF-07, HF-11, HF-12) is a port of `shipshape.hullform`:
+
+- Each dimension is a model parameter (`ss_LOA`, `ss_LWL`, `ss_LBP`, `ss_B`, `ss_BWL`, `ss_D`,
+  `ss_T`, `ss_sheer_AP`, `ss_sheer_FP`, `ss_transom_B`, `ss_transom_H`, `ss_keel_rise`,
+  `ss_stem_rake`, `ss_deadrise`). You can change a parameter in SolidCraft: the planes and the
+  boxes follow, and the plugin does not have to run.
+- Planes: `SS_AP`, `SS_FP`, `SS_BL` (baseline), `SS_CL` (centreplane), `SS_DWL`, the stations
+  `St00` to `StNN` at `ss_LBP * i / N` (and `St00_5`... for half stations at the ends), the
+  waterlines `WL01000` (height in mm) and the buttocks `BL01000`. A custom station list is in m
+  from AP.
+- On each station, the sketch `Box_<station>` has a construction box: the centreline, the
+  baseline, the DWL line, the sheer point, half the beam wide and as high as the sheer there.
+- All of it is in the timeline folder `Shipshape`.
+- **Starting section on each station** draws one closed half section (port side) in the sketch
+  `Sec_<station>`: a round bilge (one control-point spline), a single chine or a double chine.
+  The curves are normal sketch curves with number positions, for you to change. The plan form
+  is full from 0.35 to 0.55 LBP. It goes to the transom width at AP and to a small flat at FP.
+  The stem rake and LOA do not change the starting sections.
+- The targets (Cb, Cp, Cm, LCB) drive no geometry. The hull loft note shows them.
+
+A second run of Hull setup (HF-12) is one undo step. It sets the parameters again and compares
+the plane lists:
+
+- A station keeps its plane, its box and its section sketch when the new list has a station at
+  the same place. It gets its new number: with 10 to 20 spaces, `St05` becomes `St10`.
+- New stations, waterlines and buttocks get planes and boxes, in the folder.
+- A plane that is not in the new list is deleted, if only its box uses it. If a section or
+  another feature uses it, the run stops and changes nothing.
+- Starting sections go only on stations that have no `Sec_` sketch. A second run does not
+  change sketch curves.
+- The frame is the one of the first run.
+
+**Hull loft** (HF-09, HF-10) lofts a solid through all sketches whose names start with `Sec_`
+(or another start that you give), in their order along the hull. Each sketch must have one
+closed section. If the loft has one side on the centreplane, the plugin mirrors it and joins
+the two sides. The features are `SS_Loft` and `SS_Mirror`, in the folder `Shipshape hull`. The
+loft is a normal SolidCraft feature: when you change a section curve, the hull follows, and the
+plugin does not have to run. Run Hull loft again only after you add or remove a section sketch:
+it then sets the section list of `SS_Loft` and keeps the features after it.
+
+The note gives the volume, and at the design draft the sectional area and the half-breadth at
+each section, with ∇, LCB, Cb, Cp and Cm (trapezoid rule, L = LBP) beside the targets. It names
+the sections where the curvature of a curve changes sign. It gives a warning if the hull goes
+below the baseline: a loft can go some millimetres past its sections where the keel line bends
+(spec R-06).
+
+Not done: guide curves as loft rails (HF-08). Draw the section curves with care near the keel,
+or add sections there.
 
 ### Hydrostatics fields
 
@@ -186,6 +245,30 @@ symbol takes at most 64 texts, so long tables show every n-th row; the reply has
 
 The reply also has `frame` (the ship frame used) and `budget` (host calls, guest time, fuel).
 
+### Drawing sheets (phase 4)
+
+See [docs/phase4.md](../docs/phase4.md) for the method and the limits.
+
+`lines-drawing` fields: **Hull bodies**, **Sheet** (A3, A2 or A1; default A2), **Stations
+from AP to FP**, **Length between perpendiculars**, **Waterline spacing**, **Buttock
+spacing**, **DWL draft** and **Table of offsets on a second sheet**. The fields for the
+curves are the same as in `export-lines`. The scale is the largest standard scale that fits
+the sheet.
+
+`arrangement-drawing` fields: **Hull bodies**, **Sheet**, **Sections** (m from AP, with spaces
+between; blank gives one section at the middle; `none` gives no sections; 4 at most), **DWL
+draft**, **Lpp for the FP mark**, **Show hidden lines** and **Names of the tanks and the
+weight items**. The drawing shows all the bodies of the design, not only the hull bodies. A
+tank that is a box in the hull shows as a dashed rectangle in the profile and the plan, but
+not in the sections.
+
+`tank-table` fields: **Hull bodies**, **Tank name** (blank: all tanks), **Steps from empty to
+full** (1 to 50; default 10), **Show the results in a note** and **Drawing: tank tables**.
+The sounding is the height above the lowest point of the tank, with the ship upright.
+
+A note holds 4000 characters. A longer result does not fail the run: the note shows the lines
+that fit and says how many lines are not shown.
+
 ### Differences from the Python code
 
 - No R-03 retries: in SolidCraft 0.62 a failed command fails the whole run
@@ -206,10 +289,27 @@ plugin/package.sh                      # makes plugin/dist/shipshape.zip
 source .venv/bin/activate
 solidcraft plugin check plugin/shipshape
 solidcraft plugin test plugin/shipshape
-python -m pytest -q tests/test_plugin.py tests/test_plugin_loading.py tests/test_plugin_export.py
+python -m pytest -q tests/test_plugin.py tests/test_plugin_loading.py tests/test_plugin_export.py tests/test_plugin_hull.py tests/test_plugin_drawings.py
 ```
 
 Install `plugin/dist/shipshape.zip` as the README describes for the spike (step 4), with the
 id `shipshape`. The plugin asks for one folder with write access (`exports`), for the files of
 CFD export: give the folder at Install. From the command line, approve it in `plugin.install`:
 `"approve": {"folders": [{"name": "exports", "path": "/abs/folder", "read": false, "write": true}]}`. CI also attaches the zip to each run (the `shipshape-plugin` artifact).
+
+## Releases
+
+The workflow `.github/workflows/release.yml` builds the package, runs the plugin's test cases
+and `solidcraft plugin check`, and makes a GitHub release with two files:
+`shipshape-plugin-<version>.zip` (the file for Install) and its SHA-256 sum.
+
+To make a release:
+
+1. Set `version` in `plugin/shipshape/plugin.json`, and merge that change.
+2. Push the tag `v<version>` on that commit, for example `git tag v0.1.0 && git push origin v0.1.0`.
+   Or, on GitHub, open Actions, select the `release` workflow, click Run workflow and give the
+   tag: the workflow then makes the tag.
+
+The workflow stops if the tag does not agree with the version in `plugin.json`. A run with no
+tag only builds: the package is the workflow artifact `shipshape-plugin-<version>`. A second
+run for the same tag replaces the files of the release.

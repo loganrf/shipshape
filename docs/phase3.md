@@ -10,7 +10,7 @@ with the Python code on the validation bodies.
 | 2 | `stab-gz`, `kn-table`: equilibrium (HS-05), GZ (ST-01), KN (ST-02), downflooding (ST-03), IS Code 2.2 (ST-04) | Done 13 Dec 2026 |
 | 3 | `weights.edit`: items, tanks and loading conditions, kept in the design (entries `weight-item`, `tank`, `condition`, `loading-data`, `loading-report`) | 3a done (PR 15); 3b: weather criterion (IS Code 2.3) |
 | 4 | `export.lines`, `export.cfd` (the results drawing is done) | Done 13 Dec 2026: `export-cfd` (4a), `export-lines` (4b) |
-| 5 | `hull.setup`, `hull.loft`; Gate 3 | |
+| 5 | `hull.setup`, `hull.loft`; Gate 3 | Done 13 Dec 2026: `hull-setup`, `hull-loft`; Gate 3 passes |
 
 Gate 3: CI is green, and a design file opens without the plugin.
 
@@ -124,6 +124,49 @@ does not need `file.export_view_dxf` and its post-processor (Q-04).
 
 EX-10 (analysis tables as CSV and JSON files) is not done: the analysis entries put their tables
 in notes and drawings. EX-05 (arrangement views) is for the drawings phase.
+
+## Step 5 results
+
+`hull-setup` is a port of `shipshape.hullform` (HF-01 to HF-06, HF-11). It makes the same
+parameters, planes and construction boxes as the Python code, in both test frames. New in the
+plugin:
+
+- HF-07: starting sections (round bilge, single chine, double chine) in the sketches
+  `Sec_<station>`.
+- HF-12: a second run changes the plane list in one undo step. A station is the same station
+  when its offset expression is the same, so the designer's sections stay in their places when
+  the number of spaces changes.
+- HF-09: `hull-loft` (`solid.loft` through the `Sec_` sketches, `solid.mirror` with join for a
+  half hull). The Python code has no loft.
+- HF-10: the sectional area curve and the design waterline from station cuts, and a warning
+  for a hull below the baseline.
+
+Results: the setup of 11 stations with starting sections uses 163 host calls and 0.5 s. The loft
+with its curves uses 66 host calls and 6 s. For a single-chine section the sectional area agrees
+with the closed form to 1e-6. A loft of three drawn rectangles gives the box volume exactly.
+Tests: `tests/test_plugin_hull.py`.
+
+Not done: HF-08 (guide curves as loft rails). The starting hull with a keel rise goes 2 mm below
+the baseline between the sections (R-06), and the loft note gives the warning.
+
+One correction in this step: `loading-data` with "replace" now keeps the hull setup data.
+
+## Gate 3
+
+Gate 3 passes (13 Dec 2026): CI is green, and a design file opens without the plugin.
+
+The test `test_gate3_design_opens_without_the_plugin` makes a design with the plugin only: the
+parameters, the planes, the sketches, a lofted hull, loading data, three notes and a hydrostatics
+drawing. A SolidCraft that has no plugin installed then opens the file:
+
+- no feature has an error, and the hull has the same volume;
+- the notes and the drawing are there, and the plugin's data is still in the file
+  (`plugins/shipshape/data.json`);
+- a change of `ss_LBP` from 29 m to 35 m moves the stations, and the loft follows (HF-02).
+
+The reason is the design rule of phase 3 (spec Q-02): the plugin makes only normal SolidCraft
+features, and its own data is JSON in the file. Nothing in the design needs the plugin to
+rebuild.
 
 ## Results drawings (before step 3)
 

@@ -248,12 +248,34 @@ fn num(v: f64) -> String {
     if (v - v.round()).abs() < 1e-6 { format!("{}", v.round() as i64) } else { format!("{v:.1}") }
 }
 
-/// `export-lines`: the lines plan as DXF (EX-01, EX-02), one DXF for each station at 1:1
-/// (EX-03) and the table of offsets as CSV (EX-04). Returns what it wrote and the offsets.
-pub fn lines_plan(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
-    let name = stem(p, "lines")?;
-    let write_files = p["write_files"].as_bool().unwrap_or(true);
-    let chord = p["chord_mm"].as_f64().unwrap_or(0.25);
+/// The curves and the offsets of the lines plan, in mm in the ship frame.
+pub struct LinesData {
+    pub n_st: usize,
+    pub lbp: f64,
+    pub xs: Vec<f64>,
+    pub wls: Vec<f64>,
+    pub bts: Vec<f64>,
+    pub dwl: Option<f64>,
+    /// The waterlines of the table of offsets: `wls` and the DWL.
+    pub levels: Vec<f64>,
+    pub sections: Vec<Vec<Poly>>,
+    pub wl_curves: Vec<Vec<Poly>>,
+    pub dwl_curves: Option<Vec<Poly>>,
+    pub bt_curves: Vec<Vec<Poly>>,
+    pub profile: Vec<Poly>,
+    pub lo: V3,
+    pub hi: V3,
+    pub half_b: f64,
+    pub chord: f64,
+    pub triangles: usize,
+    pub half_breadths: Vec<Vec<Option<f64>>>,
+    pub heights: Vec<Vec<Option<f64>>>,
+    pub keel: Vec<Option<f64>>,
+    pub sheer: Vec<Option<f64>>,
+}
+
+/// Cuts and meshes the hull, and takes the curves of the lines plan from the meshes.
+pub fn lines_data(p: &Value, hull: &Hull, chord: f64) -> Result<LinesData, PluginError> {
     if !(0.001..=1000.0).contains(&chord) {
         return Err(invalid("chord_mm", "give a chord tolerance from 0.001 mm to 1000 mm"));
     }
@@ -302,40 +324,27 @@ pub fn lines_plan(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
         .map(|s| bts.iter().map(|&y| least(lines::crossings(s, 1, y, 2))).collect()).collect();
     let keel: Vec<Option<f64>> = sections.iter().map(|s| least(s.iter().flatten().map(|q| q[2]).collect())).collect();
     let sheer: Vec<Option<f64>> = sections.iter().map(|s| largest(s.iter().flatten().map(|q| q[2]).collect())).collect();
-    let cell = |v: &Option<f64>| v.map(|x| format!("{x:.1}")).unwrap_or_default();
-    let mut csv = format!("Shipshape table of offsets,mm,chord tolerance {:.3} mm\n\nHalf-breadths\nStation,x", parts.chord);
-    for &z in &levels {
-        csv.push_str(&format!(",WL {}{}", num(z), if Some(z) == dwl { " (DWL)" } else { "" }));
-    }
-    csv.push('\n');
-    for (i, row) in half_breadths.iter().enumerate() {
-        csv.push_str(&format!("{i},{:.1}", xs[i]));
-        for v in row {
-            csv.push_str(&format!(",{}", cell(v)));
-        }
-        csv.push('\n');
-    }
-    csv.push_str("\nHeights above the baseline\nStation,x,Keel");
-    for &y in &bts {
-        csv.push_str(&format!(",Butt {}", num(y)));
-    }
-    csv.push_str(",Sheer\n");
-    for (i, row) in heights.iter().enumerate() {
-        csv.push_str(&format!("{i},{:.1},{}", xs[i], cell(&keel[i])));
-        for v in row {
-            csv.push_str(&format!(",{}", cell(v)));
-        }
-        csv.push_str(&format!(",{}\n", cell(&sheer[i])));
-    }
+    Ok(LinesData {
+        n_st, lbp, xs, wls, bts, dwl, levels, sections, wl_curves, dwl_curves, bt_curves, profile, lo, hi, half_b,
+        chord: parts.chord, triangles: parts.triangles, half_breadths, heights, keel, sheer,
+    })
+}
 
-    // The lines plan: profile at the top left, half-breadth plan below it, body plan on the right.
-    let th = ((hi[2] - lo[2]) / 30.0).max(1.0);
+/// The frame of the plan for a text height `th` (mm at 1:1): z0, z1 and x0, x1 of the grid.
+fn plan_frame(d: &LinesData, th: f64) -> (f64, f64, f64, f64) {
+    (d.lo[2].min(0.0) - th, d.hi[2] + th, d.lo[0].min(0.0) - th, d.hi[0].max(d.lbp) + th)
+}
+
+/// The lines plan at 1:1: profile at the top left, half-breadth plan below it, body plan on the
+/// right. `th` is the text height.
+pub fn plan(data: &LinesData, th: f64) -> lines::Plan {
+    let LinesData { n_st, lbp, xs, wls, bts, dwl, sections, wl_curves, dwl_curves, bt_curves, profile, half_b, .. } = data;
+    let (n_st, lbp, half_b, dwl) = (*n_st, *lbp, *half_b, *dwl);
     let gap = 6.0 * th;
-    let (z0, z1) = (lo[2].min(0.0) - th, hi[2] + th);
-    let (x0, x1) = (lo[0].min(0.0) - th, hi[0].max(lbp) + th);
+    let (z0, z1, x0, x1) = plan_frame(data, th);
     let y_base = z0 - gap;                         // the centreline of the half-breadth plan
     let bx = x1 + gap + half_b + 2.0 * th;         // the centreline of the body plan
-    let mut d = Dxf::new(&LAYERS);
+    let mut d = lines::Plan::default();
     let xz = |q: &V3| [q[0], q[2]];
     let xy = |q: &V3| [q[0], y_base - q[1]];
     // Profile.
@@ -347,7 +356,7 @@ pub fn lines_plan(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
         d.text("TEXT", [x - 0.4 * th, z0 - 1.6 * th], th, &label);
         d.text("TEXT", [x - 0.4 * th, y_base - half_b - 2.6 * th], th, &label);
     }
-    for &z in &wls {
+    for &z in wls {
         d.line("GRID", [x0, z], [x1, z]);
         d.text("TEXT", [x0 - 6.0 * th, z - 0.4 * th], th, &format!("WL {}", num(z)));
         d.line("GRID", [bx - half_b - th, z], [bx + half_b + th, z]);
@@ -357,10 +366,10 @@ pub fn lines_plan(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
         d.text("TEXT", [x1 + th, z - 0.4 * th], th, "DWL");
         d.line("DWL", [bx - half_b - th, z], [bx + half_b + th, z]);
     }
-    for c in &profile {
+    for c in profile {
         d.poly("PROFILE", &c.iter().map(xz).collect::<Vec<_>>());
     }
-    for curves in &bt_curves {
+    for curves in bt_curves {
         for c in curves {
             d.poly("BUTTOCKS", &c.iter().map(xz).collect::<Vec<_>>());
         }
@@ -368,14 +377,14 @@ pub fn lines_plan(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
     d.text("TEXT", [x0, z1 + th], 1.4 * th, "PROFILE");
     // Half-breadth plan (port side, drawn below the centreline).
     d.line("GRID", [x0, y_base], [x1, y_base]);
-    for &y in &bts {
+    for &y in bts {
         d.line("GRID", [x0, y_base - y], [x1, y_base - y]);
         d.text("TEXT", [x0 - 6.0 * th, y_base - y - 0.4 * th], th, &format!("B {}", num(y)));
         for s in [-1.0, 1.0] {
             d.line("GRID", [bx + s * y, z0], [bx + s * y, z1]);
         }
     }
-    for curves in &wl_curves {
+    for curves in wl_curves {
         for c in curves {
             d.poly("WATERLINES", &c.iter().map(xy).collect::<Vec<_>>());
         }
@@ -398,8 +407,48 @@ pub fn lines_plan(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
         }
     }
     d.text("TEXT", [bx - half_b, z1 + th], 1.4 * th, "BODY PLAN");
-    let plan_entities = d.entities;
-    let plan = d.finish();
+    d
+}
+
+/// `export-lines`: the lines plan as DXF (EX-01, EX-02), one DXF for each station at 1:1
+/// (EX-03) and the table of offsets as CSV (EX-04). Returns what it wrote and the offsets.
+pub fn lines_plan(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
+    let name = stem(p, "lines")?;
+    let write_files = p["write_files"].as_bool().unwrap_or(true);
+    let chord = p["chord_mm"].as_f64().unwrap_or(0.25);
+    let data = lines_data(p, hull, chord)?;
+    let LinesData { xs, wls, bts, dwl, levels, sections, wl_curves, bt_curves, half_b, half_breadths, heights, keel, sheer, .. } = &data;
+    let (half_b, dwl) = (*half_b, *dwl);
+    let parts_chord = data.chord;
+    let th = ((data.hi[2] - data.lo[2]) / 30.0).max(1.0);
+    let (z0, z1, _, _) = plan_frame(&data, th);
+    let cell = |v: &Option<f64>| v.map(|x| format!("{x:.1}")).unwrap_or_default();
+    let mut csv = format!("Shipshape table of offsets,mm,chord tolerance {:.3} mm\n\nHalf-breadths\nStation,x", parts_chord);
+    for &z in levels {
+        csv.push_str(&format!(",WL {}{}", num(z), if Some(z) == dwl { " (DWL)" } else { "" }));
+    }
+    csv.push('\n');
+    for (i, row) in half_breadths.iter().enumerate() {
+        csv.push_str(&format!("{i},{:.1}", xs[i]));
+        for v in row {
+            csv.push_str(&format!(",{}", cell(v)));
+        }
+        csv.push('\n');
+    }
+    csv.push_str("\nHeights above the baseline\nStation,x,Keel");
+    for &y in bts {
+        csv.push_str(&format!(",Butt {}", num(y)));
+    }
+    csv.push_str(",Sheer\n");
+    for (i, row) in heights.iter().enumerate() {
+        csv.push_str(&format!("{i},{:.1},{}", xs[i], cell(&keel[i])));
+        for v in row {
+            csv.push_str(&format!(",{}", cell(v)));
+        }
+        csv.push_str(&format!(",{}\n", cell(&sheer[i])));
+    }
+
+    let (plan, plan_entities) = plan(&data, th).dxf(&LAYERS);
 
     // One DXF for each station, at 1:1: x is the half-breadth (port +), y is the height.
     let mut files = vec![format!("{name}.dxf"), format!("{name}-offsets.csv")];
@@ -414,10 +463,10 @@ pub fn lines_plan(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
         }
         f.line("GRID", [0.0, z0], [0.0, z1]);
         f.line("GRID", [-half_b - th, 0.0], [half_b + th, 0.0]);
-        for &z in &wls {
+        for &z in wls {
             f.line("GRID", [-half_b - th, z], [half_b + th, z]);
         }
-        for &y in &bts {
+        for &y in bts {
             for sgn in [-1.0, 1.0] {
                 f.line("GRID", [sgn * y, z0], [sgn * y, z1]);
             }
@@ -444,13 +493,13 @@ pub fn lines_plan(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
     };
     Ok(json!({
         "files": files, "written": write_files,
-        "chord_mm": parts.chord, "chord_asked_mm": chord, "triangles": parts.triangles, "plan_entities": plan_entities,
+        "chord_mm": parts_chord, "chord_asked_mm": chord, "triangles": data.triangles, "plan_entities": plan_entities,
         "offsets": {
             "stations": xs.iter().map(|x| x * m).collect::<Vec<_>>(),
             "waterlines": levels.iter().map(|z| z * m).collect::<Vec<_>>(),
             "buttocks": bts.iter().map(|y| y * m).collect::<Vec<_>>(),
             "dwl": dwl.map(|z| z * m),
-            "half_breadths": scale(&half_breadths), "heights": scale(&heights),
+            "half_breadths": scale(half_breadths), "heights": scale(heights),
             "keel": keel.iter().map(|v| v.map(|x| x * m)).collect::<Vec<_>>(),
             "sheer": sheer.iter().map(|v| v.map(|x| x * m)).collect::<Vec<_>>(),
         },
