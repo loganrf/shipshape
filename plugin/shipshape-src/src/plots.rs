@@ -115,15 +115,7 @@ fn side_view(p: &Value, rows: &[Value], hull: &Hull, whole: &[Body], sheet: &Val
     // The labels in a column, spread so that they do not cover each other, with a leader to
     // the end of each line.
     let want: Vec<f64> = lines.iter().map(|q| paper(0.0, f(&q["draft"]) * 1e3)[1]).collect();
-    let gap = CAP_SMALL * 1.6;
-    let mut ys = want.clone();
-    for i in 1..ys.len() {
-        ys[i] = ys[i].max(ys[i - 1] + gap);
-    }
-    if !ys.is_empty() {
-        let shift = (ys.iter().sum::<f64>() - want.iter().sum::<f64>()) / ys.len() as f64;
-        ys.iter_mut().for_each(|y| *y -= shift);
-    }
+    let ys = draw::spread(&want, CAP_SMALL * 1.6);
     for ((q, y), w) in lines.iter().zip(&ys).zip(&want) {
         let t = f(&q["draft"]) * 1e3;
         art.line(&[paper(u0 - over, t), paper(u1 + over, t)], "thin");
@@ -258,7 +250,7 @@ pub fn kn(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginErr
         }
         table(&mut art, r, "KN (m)", &cols);
         if step > 1 {
-            art.text([r.x, r.y + 4.0], &format!("Every {step}th heel; the reply has all heels."), CAP_SMALL, "left");
+            art.text([r.x, r.y + 4.0], &format!("One heel in {step} is shown; the reply has all heels."), CAP_SMALL, "left");
         }
     }
     let lcg: Vec<String> = arr(&out["lcg"]).iter().map(|v| format!("{:.3}", f(v))).collect();

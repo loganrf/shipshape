@@ -322,7 +322,8 @@
       "drawing.create",
       "drawing.symbol.define",
       "drawing.symbol.place",
-      "drawing.view.base"
+      "drawing.view.base",
+      "drawing.open"
     ],
     "entries": [
       {
