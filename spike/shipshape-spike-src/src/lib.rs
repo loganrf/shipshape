@@ -8,7 +8,8 @@
 //! halves at each waterplane. On a lofted hull, SolidCraft 0.62's kernel refuses some whole-hull
 //! cuts near the keel; the halves take them (see `halves`). The plugin cannot retry a refused cut,
 //! because in 0.62 a failed host command fails the whole run, also when the plugin handles the error.
-//! The model axes are the ship axes: x forward, y to port, z up. Lengths are in mm.
+//! Up is +z. The hull's length is along x or y, the longer side of its bounding box, with the
+//! bow at the + end. Lengths are in mm.
 //!
 //! The result also tells how much of the run's budgets the run used: host calls, guest time
 //! (from `craft:host/limits`) and fuel. Native CAD work is not guest time.
@@ -73,6 +74,10 @@ impl Guest for Plugin {
         // A preview shows the note too; the app drops it with the rest of the preview.
         if p["note"].as_bool().unwrap_or(true) {
             show_note(&whole, &text)?;
+        }
+        // The results drawing: not in a preview, which the app drops.
+        if p["drawing"].as_bool().unwrap_or(false) && !preview {
+            result["drawing"] = drawing(&p, &entry, &hull, &whole, &result)?;
         }
         let end = limits::get();
         result["preview"] = json!(preview);
@@ -161,13 +166,16 @@ fn waterplanes(hull: &str, whole: &Value, drafts: &[f64], finish: &str) -> Resul
             cf[0] += a * x / awp;
             cf[1] += a * y / awp;
         }
-        let (mut it, mut il) = (0.0, 0.0);
+        // ∫ x² dA and ∫ y² dA about the centre of flotation. IL is the moment along the length
+        // and IT across it; the length is along x or y (see `length_axis`).
+        let (mut ixx_t, mut iyy_t) = (0.0, 0.0);
         for &(a, x, y, ixx, iyy) in &parts {
-            il += ixx + a * (x - cf[0]).powi(2);
-            it += iyy + a * (y - cf[1]).powi(2);
+            ixx_t += ixx + a * (x - cf[0]).powi(2);
+            iyy_t += iyy + a * (y - cf[1]).powi(2);
         }
+        let (il, it) = if length_axis(whole) == 0 { (ixx_t, iyy_t) } else { (iyy_t, ixx_t) };
         rows.push(json!({
-            "draft_mm": t, "volume_mm3": vol, "cob_mm": cob, "awp_mm2": awp, "cf_mm": cf,
+            "draft_mm": t, "volume_mm3": vol, "cob_mm": cob, "kb_mm": cob[2], "awp_mm2": awp, "cf_mm": cf,
             "it_mm4": it, "il_mm4": il, "bmt_mm": it / vol, "bml_mm": il / vol,
         }));
     }
@@ -213,10 +221,11 @@ fn summary(entry: &str, result: &Value) -> String {
             out.push_str(&format!("{:9.1}   {:12.4}\n", num(&v[0]), num(&v[1]) * 1e-9));
         }
     } else {
-        out.push_str(&format!("{NOTE_TITLE}: Waterplanes\nDraft (mm)   Volume (m³)   BMt (m)   BMl (m)\n"));
+        out.push_str(&format!("{NOTE_TITLE}: Waterplanes\nDraft (mm)   Volume (m³)   KB (m)   BMt (m)   BMl (m)\n"));
         for r in result["rows"].as_array().into_iter().flatten() {
-            out.push_str(&format!("{:9.1}   {:11.4}   {:7.3}   {:7.3}\n", num(&r["draft_mm"]),
-                                  num(&r["volume_mm3"]) * 1e-9, num(&r["bmt_mm"]) * 1e-3, num(&r["bml_mm"]) * 1e-3));
+            out.push_str(&format!("{:9.1}   {:11.4}   {:6.3}   {:7.3}   {:7.3}\n", num(&r["draft_mm"]),
+                                  num(&r["volume_mm3"]) * 1e-9, num(&r["kb_mm"]) * 1e-3,
+                                  num(&r["bmt_mm"]) * 1e-3, num(&r["bml_mm"]) * 1e-3));
         }
     }
     out.trim_end().to_string()
@@ -240,6 +249,217 @@ fn show_note(whole: &Value, text: &str) -> Result<(), PluginError> {
         }
     }
     Ok(())
+}
+
+// -- results drawing ------------------------------------------------------------------------
+
+/// The name of the results drawing. A later run replaces the drawing with this name.
+const DRAWING_NAME: &str = "Shipshape results";
+/// Text heights on the sheet (mm).
+const CAP: f64 = 2.5;
+const CAP_SMALL: f64 = 2.0;
+/// The most waterlines on the side view, and the most rows in the table.
+const MAX_LINES: usize = 10;
+const MAX_ROWS: usize = 30;
+/// The plot frame on the A3 sheet (mm from its lower-left corner): x, y, width, height.
+const PLOT: [f64; 4] = [265.0, 95.0, 115.0, 80.0];
+/// The top left of the table (mm).
+const TABLE: [f64; 2] = [25.0, 175.0];
+
+/// One waterline of the drawing: draft (mm), displacement (t), and the row of the
+/// waterplane entry when the line is at one of its drafts.
+struct Line {
+    draft: f64,
+    disp: f64,
+    row: Option<Value>,
+}
+
+/// A drawing of the results on one A3 sheet: a side view of the hull with a line at each
+/// waterline and the design waterline (DWL), a table, and a plot of displacement against draft.
+fn drawing(p: &Value, entry: &str, hull: &str, whole: &Value, result: &Value) -> Result<Value, PluginError> {
+    let rho = p["density"].as_f64().unwrap_or(1.025);
+    if !(rho > 0.0) {
+        return Err(invalid("density", "give a density more than 0"));
+    }
+    let side = p["side"].as_str().unwrap_or("starboard");
+    if !matches!(side, "starboard" | "port") {
+        return Err(invalid("side", "use starboard or port"));
+    }
+    let dwl_t = p["displacement_t"].as_f64().unwrap_or(0.0);
+    let (z_lo, _) = z_range(whole);
+
+    // The curve: displacement (t) at each draft, from 0 at the keel.
+    let mut curve = vec![(z_lo, 0.0, None)];
+    if entry == "splits" {
+        for v in result["volumes"].as_array().into_iter().flatten() {
+            curve.push((num(&v[0]), num(&v[1]) * 1e-9 * rho, None));
+        }
+    } else {
+        for r in result["rows"].as_array().into_iter().flatten() {
+            curve.push((num(&r["draft_mm"]), num(&r["volume_mm3"]) * 1e-9 * rho, Some(r.clone())));
+        }
+    }
+    let (t_max, d_max) = curve.last().map(|c| (c.0, c.1)).unwrap_or((z_lo, 0.0));
+    let at = |d: f64| -> Option<f64> {
+        curve.windows(2).find(|w| w[0].1 <= d && d <= w[1].1)
+            .map(|w| if w[1].1 > w[0].1 { w[0].0 + (w[1].0 - w[0].0) * (d - w[0].1) / (w[1].1 - w[0].1) } else { w[1].0 })
+    };
+
+    // The waterlines: at round displacements when there are many drafts, else at each draft.
+    let mut lines: Vec<Line> = Vec::new();
+    if curve.len() > MAX_LINES + 1 {
+        let step = nice_step(d_max / 8.0);
+        let mut d = step;
+        while d <= d_max + 1e-9 && lines.len() < MAX_LINES {
+            if let Some(t) = at(d) {
+                lines.push(Line { draft: t, disp: d, row: None });
+            }
+            d += step;
+        }
+    } else {
+        for c in curve.iter().skip(1) {
+            lines.push(Line { draft: c.0, disp: c.1, row: c.2.clone() });
+        }
+    }
+    let dwl = if dwl_t > 0.0 { at(dwl_t) } else { None };
+
+    // A new drawing in place of the drawing of an earlier run.
+    for d in call("drawing.list", json!({}))?["drawings"].as_array().cloned().unwrap_or_default() {
+        if d["name"] == DRAWING_NAME {
+            call("drawing.delete", json!({"drawing": d["id"]}))?;
+        }
+    }
+    let dr = call("drawing.create", json!({"name": DRAWING_NAME}))?;
+    let sheet = dr["sheets"][0]["id"].clone();
+
+    // The side view. Up is +z; the hull's length is along its longer horizontal axis, with the
+    // bow at +x or +y. Starboard is forward x up.
+    let lo = |k: usize| num(&whole["bbox"]["min"][k]);
+    let hi = |k: usize| num(&whole["bbox"]["max"][k]);
+    let along_x = length_axis(whole) == 0;
+    let fwd = if along_x { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+    let stbd = [fwd[1], -fwd[0], 0.0];
+    let (dir, sign) = if side == "starboard" { ([-stbd[0], -stbd[1], 0.0], 1.0) } else { (stbd, -1.0) };
+    // Model coordinate across the paper (left to right): the bow is on the right from starboard.
+    let k = if along_x { 0 } else { 1 };
+    let (u0, u1) = if sign > 0.0 { (lo(k), hi(k)) } else { (-hi(k), -lo(k)) };
+    let v = call("drawing.view.base", json!({"sheet": sheet, "view": {"direction": dir, "up": [0.0, 0.0, 1.0]},
+                                             "position_mm": [215.0, 235.0]}))?;
+    let view = v["view"].clone();
+    let f = num(&v["scale"]["factor"]);
+    let b0 = [num(&v["boundary_mm"]["min"][0]), num(&v["boundary_mm"]["min"][1])];
+    let paper = |u: f64, z: f64| [b0[0] + (u - u0) * f, b0[1] + (z - lo(2)) * f];
+
+    // The waterlines on the view, in model mm in the view's plane.
+    let over = 0.04 * (u1 - u0);
+    call("drawing.sketch.create", json!({"owner": view, "name": "Waterlines"}))?;
+    for l in &lines {
+        call("sketch.line", json!({"points": [[u0 - over, l.draft], [u1 + over, l.draft]]}))?;
+    }
+    if let Some(t) = dwl {
+        call("sketch.line", json!({"points": [[u0 - 2.0 * over, t], [u1 + over, t]]}))?;
+    }
+    call("sketch.finish", json!({}))?;
+    let label_x = paper(u1 + over, 0.0)[0] + 2.0;
+    for l in &lines {
+        let y = paper(0.0, l.draft)[1] - CAP_SMALL / 2.0;
+        note(&sheet, [label_x, y], &format!("{:.0} t  T {:.3} m", l.disp, l.draft * 1e-3), CAP_SMALL, "left")?;
+    }
+    if let Some(t) = dwl {
+        let y = paper(0.0, t)[1] - CAP_SMALL / 2.0;
+        note(&sheet, [paper(u0 - 2.0 * over, 0.0)[0] - 2.0, y],
+             &format!("DWL {dwl_t:.0} t  T {:.3} m", t * 1e-3), CAP_SMALL, "right")?;
+    }
+
+    // The title.
+    let what = if entry == "splits" { "Many splits" } else { "Waterplanes" };
+    let mut title = format!("{what}: {hull}, seen from {side}. Density {rho} t/m³. Drafts and KB from z = 0 of the model (the baseline).");
+    if dwl_t > 0.0 && dwl.is_none() {
+        title.push_str(&format!("\nNo DWL: {dwl_t} t is more than the largest displacement, {d_max:.0} t."));
+    }
+    note(&sheet, [25.0, 275.0], &title, CAP, "left")?;
+
+    // The table: one note for each column.
+    let step = lines.len().div_ceil(MAX_ROWS).max(1);
+    let rows: Vec<&Line> = lines.iter().step_by(step).collect();
+    let mut cols: Vec<(&str, Vec<String>)> = vec![
+        ("Displacement (t)", rows.iter().map(|l| format!("{:.1}", l.disp)).collect()),
+        ("Draft (m)", rows.iter().map(|l| format!("{:.3}", l.draft * 1e-3)).collect()),
+    ];
+    if rows.iter().all(|l| l.row.is_some()) && !rows.is_empty() {
+        let col = |key: &str, scale: f64, dp: usize| -> Vec<String> {
+            rows.iter().map(|l| format!("{:.dp$}", num(&l.row.as_ref().unwrap()[key]) * scale)).collect()
+        };
+        cols.push(("Volume (m³)", col("volume_mm3", 1e-9, 2)));
+        cols.push(("KB (m)", col("kb_mm", 1e-3, 3)));
+        cols.push(("BMt (m)", col("bmt_mm", 1e-3, 3)));
+        cols.push(("BMl (m)", col("bml_mm", 1e-3, 2)));
+    }
+    let mut x = TABLE[0];
+    for (head, vals) in &cols {
+        let w = (head.chars().count().max(8) as f64) * CAP * 0.62;
+        let text = format!("{head}\n{}", vals.join("\n"));
+        note(&sheet, [x + w, TABLE[1]], &text, CAP, "right")?;
+        x += w + 4.0;
+    }
+
+    // The plot: displacement (x) against draft (y), with a tick at each waterline.
+    let [px, py, pw, ph] = PLOT;
+    let sx = |d: f64| px + d / d_max.max(1e-9) * pw;
+    let sy = |t: f64| py + (t - z_lo) / (t_max - z_lo).max(1e-9) * ph;
+    call("drawing.sketch.create", json!({"owner": sheet, "name": "Displacement curve"}))?;
+    call("sketch.line", json!({"points": [[px, py], [px + pw, py], [px + pw, py + ph], [px, py + ph]], "closed": true}))?;
+    let pts: Vec<[f64; 2]> = curve.iter().map(|c| [sx(c.1), sy(c.0)]).collect();
+    call("sketch.line", json!({"points": distinct(pts)}))?;
+    let mut ticks = vec![[px, py]];
+    for l in &lines {
+        ticks.extend([[sx(l.disp), py], [sx(l.disp), py + 2.0], [sx(l.disp), py]]);
+    }
+    ticks.push([px + pw, py]);
+    call("sketch.line", json!({"points": distinct(ticks)}))?;
+    if let Some(t) = dwl {
+        call("sketch.line", json!({"points": [[px, sy(t)], [sx(dwl_t), sy(t)], [sx(dwl_t), py]]}))?;
+    }
+    call("sketch.finish", json!({}))?;
+    note(&sheet, [px, py - 5.0], "0", CAP_SMALL, "centre")?;
+    note(&sheet, [px + pw, py - 5.0], &format!("{d_max:.0}"), CAP_SMALL, "centre")?;
+    note(&sheet, [px + pw / 2.0, py - 9.0], "Displacement (t)", CAP, "centre")?;
+    note(&sheet, [px - 2.0, py - CAP_SMALL / 2.0], &format!("{:.2}", if z_lo.abs() < 5.0 { 0.0 } else { z_lo * 1e-3 }), CAP_SMALL, "right")?;
+    note(&sheet, [px - 2.0, py + ph - CAP_SMALL / 2.0], &format!("{:.2}", t_max * 1e-3), CAP_SMALL, "right")?;
+    note(&sheet, [px, py + ph + 3.0], "Draft (m)", CAP, "left")?;
+    if let Some(t) = dwl {
+        note(&sheet, [px + 2.0, sy(t) + 1.5], &format!("DWL {:.3} m", t * 1e-3), CAP_SMALL, "left")?;
+    }
+
+    Ok(json!({"drawing": dr["id"], "sheet": sheet, "view": view, "lines": lines.len(),
+              "dwl_mm": dwl, "scale": v["scale"]["text"]}))
+}
+
+/// A note on the sheet at `at` (mm from the sheet's lower-left corner).
+fn note(sheet: &Value, at: [f64; 2], text: &str, cap: f64, align: &str) -> Result<(), PluginError> {
+    call("drawing.note.add", json!({"anchor": {"sheet": sheet}, "at": at, "content": text, "cap_mm": cap, "align": align}))?;
+    Ok(())
+}
+
+/// The points with no point the same as the point before it (a polyline takes no zero-length line).
+fn distinct(pts: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
+    let mut out: Vec<[f64; 2]> = Vec::new();
+    for q in pts {
+        if out.last().is_none_or(|l| (l[0] - q[0]).abs() > 1e-6 || (l[1] - q[1]).abs() > 1e-6) {
+            out.push(q);
+        }
+    }
+    out
+}
+
+/// A round step (1, 2 or 5 times a power of 10) near `x`.
+fn nice_step(x: f64) -> f64 {
+    if !(x > 0.0) {
+        return 1.0;
+    }
+    let p = 10f64.powf(x.log10().floor());
+    let m = x / p;
+    p * if m < 1.5 { 1.0 } else if m < 3.5 { 2.0 } else if m < 7.5 { 5.0 } else { 10.0 }
 }
 
 // -- commands -------------------------------------------------------------------------------
@@ -272,7 +492,7 @@ struct Part {
 fn halves(hull: &str, whole: &Value) -> Result<Vec<Part>, PluginError> {
     let lo = |k: usize| num(&whole["bbox"]["min"][k]);
     let hi = |k: usize| num(&whole["bbox"]["max"][k]);
-    let k = if hi(0) - lo(0) >= hi(1) - lo(1) { 0 } else { 1 };
+    let k = length_axis(whole);
     let mut normal = [0.0; 3];
     normal[k] = 1.0;
     let centre: Vec<f64> = (0..3).map(|i| (lo(i) + hi(i)) / 2.0).collect();
@@ -281,6 +501,12 @@ fn halves(hull: &str, whole: &Value) -> Result<Vec<Part>, PluginError> {
         let (z_lo, z_hi) = z_range(b);
         Part { name: b["name"].as_str().unwrap_or_default().to_string(), z_lo, z_hi }
     }).collect())
+}
+
+/// The model axis along the hull's length: 0 (x) or 1 (y), the longer side of its bounding box.
+fn length_axis(whole: &Value) -> usize {
+    let size = |k: usize| num(&whole["bbox"]["max"][k]) - num(&whole["bbox"]["min"][k]);
+    if size(0) >= size(1) { 0 } else { 1 }
 }
 
 /// All the pieces of the parts at the plane z = t. A part on one side of the plane is not cut.
