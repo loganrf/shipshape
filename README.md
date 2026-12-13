@@ -1,5 +1,7 @@
 # shipshape
 
+**Human Note: This is AI slop, full stop. I started this project to assist with my personal projects, but do not take it as a polished product or trust it implicitly for any use-case.**
+
 shipshape does naval architecture on the exact B-rep of a SolidCraft design. It is the Python
 prototype (phases 1 and 2) of the SolidCraft marine architecture plugin. The specification is the
 "SolidCraft marine architecture plugin: specification and feasibility" document.
