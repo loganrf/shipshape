@@ -9,7 +9,7 @@ with the Python code on the validation bodies.
 | 1 | `hydro-table`: upright hydrostatics (HS-01 to HS-03, HS-07) | Done 13 Dec 2026 |
 | 2 | `stab-gz`, `kn-table`: equilibrium (HS-05), GZ (ST-01), KN (ST-02), downflooding (ST-03), IS Code 2.2 (ST-04) | Done 13 Dec 2026 |
 | 3 | `weights.edit`: items, tanks and loading conditions, kept in the design (entries `weight-item`, `tank`, `condition`, `loading-data`, `loading-report`) | 3a done (PR 15); 3b: weather criterion (IS Code 2.3) |
-| 4 | `export.lines`, `export.cfd` (the results drawing is done) | 4a done: `export-cfd`; 4b: `export-lines` |
+| 4 | `export.lines`, `export.cfd` (the results drawing is done) | Done 13 Dec 2026: `export-cfd` (4a), `export-lines` (4b) |
 | 5 | `hull.setup`, `hull.loft`; Gate 3 | |
 
 Gate 3: CI is green, and a design file opens without the plugin.
@@ -108,6 +108,22 @@ folder, with a scratch export folder).
 CI now also runs `tests/test_plugin_loading.py` and `tests/test_plugin_export.py` in the plugin
 job. Before, the loading tests did not run in CI, because only the plugin job builds the
 component.
+
+## Step 4b results
+
+`export-lines` writes the lines plan DXF with layers, one DXF for each station at 1:1 and the
+table of offsets as CSV (EX-01 to EX-04). The plugin writes the DXF itself (R12, ASCII), so it
+does not need `file.export_view_dxf` and its post-processor (Q-04).
+
+- The Wigley hull: the half-breadths of the table and the DWL curve of the DXF agree with the
+  closed form within 2 chord tolerances.
+- The 100 ft hull: the half-breadths agree with `offsets.offsets` (`inspect.classify_points`)
+  within 2 chord tolerances (chord 0.54 mm).
+- The manifest now asks for 20 000 000 000 fuel and 128 MiB of memory: the 100 ft hull uses
+  1.6e9 fuel to read 68 000 triangles. Both are below the app's default ceilings.
+
+EX-10 (analysis tables as CSV and JSON files) is not done: the analysis entries put their tables
+in notes and drawings. EX-05 (arrangement views) is for the drawings phase.
 
 ## Results drawings (before step 3)
 

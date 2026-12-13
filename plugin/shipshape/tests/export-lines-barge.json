@@ -1,0 +1,42 @@
+{
+  "entry": "export-lines",
+  "design": "barge-design.json",
+  "params": {
+    "hull": [
+      {
+        "type": "body",
+        "name": "Hull"
+      }
+    ],
+    "forward": "+X",
+    "stations": 5,
+    "dwl_mm": 1500.0,
+    "write_files": false,
+    "note": false
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "written": false,
+        "curves": {
+          "stations": 5,
+          "waterlines": 5,
+          "buttocks": 2
+        },
+        "offsets": {
+          "stations": [
+            0.0,
+            5.0,
+            10.0,
+            15.0,
+            20.0
+          ],
+          "dwl": 1.5
+        }
+      }
+    },
+    "model": {
+      "body_count": 1
+    }
+  }
+}

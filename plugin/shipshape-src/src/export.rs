@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use crate::craft::plugin::files;
 use crate::hydro::{self, Hull, ON_PLANE};
 use crate::mesh::{self, Mesh};
+use crate::frame::V3;
 use crate::{PluginError, host, invalid};
 
 /// The name of the folder grant in the manifest.
@@ -220,6 +221,260 @@ pub fn cfd_text(title: &str, out: &Value) -> String {
     t.push_str(if out["written"] == true { "Files in the plugin's export folder:\n" } else { "Files (not written):\n" });
     for f in out["files"].as_array().into_iter().flatten() {
         t.push_str(&format!("  {}\n", f.as_str().unwrap_or("")));
+    }
+    t.trim_end().to_string()
+}
+
+// -- lines plan (EX-01 to EX-04) ---------------------------------------------------------------
+
+use crate::draw::nice_step;
+use crate::lines::{self, Dxf, Poly};
+
+const LAYERS: [(&str, u8); 8] = [("STATIONS", 1), ("WATERLINES", 5), ("BUTTOCKS", 3), ("DWL", 4), ("GRID", 8),
+                                 ("PROFILE", 7), ("TEXT", 7), ("0", 7)];
+
+/// Values from `step` in steps of `step`, below `end` (not nearer to it than 1 % of the step).
+fn steps(step: f64, end: f64) -> Vec<f64> {
+    let mut out = Vec::new();
+    let mut v = step;
+    while v < end - 0.01 * step && out.len() < 60 {
+        out.push(v);
+        v += step;
+    }
+    out
+}
+
+fn num(v: f64) -> String {
+    if (v - v.round()).abs() < 1e-6 { format!("{}", v.round() as i64) } else { format!("{v:.1}") }
+}
+
+/// `export-lines`: the lines plan as DXF (EX-01, EX-02), one DXF for each station at 1:1
+/// (EX-03) and the table of offsets as CSV (EX-04). Returns what it wrote and the offsets.
+pub fn lines_plan(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
+    let name = stem(p, "lines")?;
+    let write_files = p["write_files"].as_bool().unwrap_or(true);
+    let chord = p["chord_mm"].as_f64().unwrap_or(0.25);
+    if !(0.001..=1000.0).contains(&chord) {
+        return Err(invalid("chord_mm", "give a chord tolerance from 0.001 mm to 1000 mm"));
+    }
+    let n_st = p["stations"].as_u64().unwrap_or(11) as usize;
+    if !(2..=41).contains(&n_st) {
+        return Err(invalid("stations", "give 2 to 41 stations"));
+    }
+    let whole = host::measure(&hull.bodies)?;
+    let fr = hull.frame;
+    let ext = |k: usize| whole.iter().map(|b| fr.extent(b.lo, b.hi, k))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |a, e| (a.0.min(e.0), a.1.max(e.1)));
+    let (_, x_hi) = ext(0);
+    let lbp = hull.lpp.unwrap_or(x_hi);
+    if !(lbp > 0.0) {
+        return Err(invalid("lpp_mm", "give the length between perpendiculars, or put AP at the origin"));
+    }
+    let xs: Vec<f64> = (0..n_st).map(|i| lbp * i as f64 / (n_st - 1) as f64).collect();
+
+    let parts = lines::parts(hull, &xs, chord, |f| crate::control::progress(f as f32, "sections"))?;
+    let (lo, hi) = (parts.lo, parts.hi);
+    let half_b = hi[1].max(-lo[1]);
+    let wl_step = p["waterline_spacing_mm"].as_f64().filter(|s| *s > 0.0).unwrap_or_else(|| nice_step((hi[2] - lo[2].max(0.0)) / 6.0));
+    let bt_step = p["buttock_spacing_mm"].as_f64().filter(|s| *s > 0.0).unwrap_or_else(|| nice_step(half_b / 3.0));
+    let wls = steps(wl_step, hi[2]);
+    let bts = steps(bt_step, half_b);
+    let dwl = p["dwl_mm"].as_f64().filter(|t| *t > 0.0 && *t < hi[2]);
+
+    let sections: Vec<Vec<Poly>> = xs.iter().map(|&x| parts.section(x)).collect();
+    let wl_curves: Vec<Vec<Poly>> = wls.iter().map(|&z| lines::clip(&parts.slice(2, z), 1, 1.0)).collect();
+    let dwl_curves = dwl.map(|z| lines::clip(&parts.slice(2, z), 1, 1.0));
+    let bt_curves: Vec<Vec<Poly>> = bts.iter().map(|&y| parts.slice(1, y)).collect();
+    let profile = parts.slice(1, 0.0);
+
+    // The table of offsets, from the station sections.
+    let largest = |v: Vec<f64>| v.into_iter().fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x))));
+    let least = |v: Vec<f64>| v.into_iter().fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.min(x))));
+    let mut levels = wls.clone();
+    if let Some(z) = dwl {
+        levels.push(z);
+        levels.sort_by(f64::total_cmp);
+        levels.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    }
+    let half_breadths: Vec<Vec<Option<f64>>> = sections.iter()
+        .map(|s| levels.iter().map(|&z| largest(lines::crossings(s, 2, z, 1))).collect()).collect();
+    let heights: Vec<Vec<Option<f64>>> = sections.iter()
+        .map(|s| bts.iter().map(|&y| least(lines::crossings(s, 1, y, 2))).collect()).collect();
+    let keel: Vec<Option<f64>> = sections.iter().map(|s| least(s.iter().flatten().map(|q| q[2]).collect())).collect();
+    let sheer: Vec<Option<f64>> = sections.iter().map(|s| largest(s.iter().flatten().map(|q| q[2]).collect())).collect();
+    let cell = |v: &Option<f64>| v.map(|x| format!("{x:.1}")).unwrap_or_default();
+    let mut csv = format!("Shipshape table of offsets,mm,chord tolerance {:.3} mm\n\nHalf-breadths\nStation,x", parts.chord);
+    for &z in &levels {
+        csv.push_str(&format!(",WL {}{}", num(z), if Some(z) == dwl { " (DWL)" } else { "" }));
+    }
+    csv.push('\n');
+    for (i, row) in half_breadths.iter().enumerate() {
+        csv.push_str(&format!("{i},{:.1}", xs[i]));
+        for v in row {
+            csv.push_str(&format!(",{}", cell(v)));
+        }
+        csv.push('\n');
+    }
+    csv.push_str("\nHeights above the baseline\nStation,x,Keel");
+    for &y in &bts {
+        csv.push_str(&format!(",Butt {}", num(y)));
+    }
+    csv.push_str(",Sheer\n");
+    for (i, row) in heights.iter().enumerate() {
+        csv.push_str(&format!("{i},{:.1},{}", xs[i], cell(&keel[i])));
+        for v in row {
+            csv.push_str(&format!(",{}", cell(v)));
+        }
+        csv.push_str(&format!(",{}\n", cell(&sheer[i])));
+    }
+
+    // The lines plan: profile at the top left, half-breadth plan below it, body plan on the right.
+    let th = ((hi[2] - lo[2]) / 30.0).max(1.0);
+    let gap = 6.0 * th;
+    let (z0, z1) = (lo[2].min(0.0) - th, hi[2] + th);
+    let (x0, x1) = (lo[0].min(0.0) - th, hi[0].max(lbp) + th);
+    let y_base = z0 - gap;                         // the centreline of the half-breadth plan
+    let bx = x1 + gap + half_b + 2.0 * th;         // the centreline of the body plan
+    let mut d = Dxf::new(&LAYERS);
+    let xz = |q: &V3| [q[0], q[2]];
+    let xy = |q: &V3| [q[0], y_base - q[1]];
+    // Profile.
+    d.line("GRID", [x0, 0.0], [x1, 0.0]);
+    for (i, &x) in xs.iter().enumerate() {
+        d.line("GRID", [x, z0], [x, z1]);
+        d.line("GRID", [x, y_base + th], [x, y_base - half_b - th]);
+        let label = if i == 0 { "AP".to_string() } else if i == n_st - 1 { "FP".to_string() } else { i.to_string() };
+        d.text("TEXT", [x - 0.4 * th, z0 - 1.6 * th], th, &label);
+        d.text("TEXT", [x - 0.4 * th, y_base - half_b - 2.6 * th], th, &label);
+    }
+    for &z in &wls {
+        d.line("GRID", [x0, z], [x1, z]);
+        d.text("TEXT", [x0 - 6.0 * th, z - 0.4 * th], th, &format!("WL {}", num(z)));
+        d.line("GRID", [bx - half_b - th, z], [bx + half_b + th, z]);
+    }
+    if let Some(z) = dwl {
+        d.line("DWL", [x0, z], [x1, z]);
+        d.text("TEXT", [x1 + th, z - 0.4 * th], th, "DWL");
+        d.line("DWL", [bx - half_b - th, z], [bx + half_b + th, z]);
+    }
+    for c in &profile {
+        d.poly("PROFILE", &c.iter().map(xz).collect::<Vec<_>>());
+    }
+    for curves in &bt_curves {
+        for c in curves {
+            d.poly("BUTTOCKS", &c.iter().map(xz).collect::<Vec<_>>());
+        }
+    }
+    d.text("TEXT", [x0, z1 + th], 1.4 * th, "PROFILE");
+    // Half-breadth plan (port side, drawn below the centreline).
+    d.line("GRID", [x0, y_base], [x1, y_base]);
+    for &y in &bts {
+        d.line("GRID", [x0, y_base - y], [x1, y_base - y]);
+        d.text("TEXT", [x0 - 6.0 * th, y_base - y - 0.4 * th], th, &format!("B {}", num(y)));
+        for s in [-1.0, 1.0] {
+            d.line("GRID", [bx + s * y, z0], [bx + s * y, z1]);
+        }
+    }
+    for curves in &wl_curves {
+        for c in curves {
+            d.poly("WATERLINES", &c.iter().map(xy).collect::<Vec<_>>());
+        }
+    }
+    for c in dwl_curves.iter().flatten() {
+        d.poly("DWL", &c.iter().map(xy).collect::<Vec<_>>());
+    }
+    d.text("TEXT", [x0, y_base + 2.0 * th], 1.4 * th, "HALF-BREADTH PLAN");
+    // Body plan: the forward stations on the right, the aft stations on the left.
+    d.line("GRID", [bx, z0], [bx, z1]);
+    d.line("GRID", [bx - half_b - th, 0.0], [bx + half_b + th, 0.0]);
+    let mid = lbp / 2.0;
+    for (i, s) in sections.iter().enumerate() {
+        let sides: &[f64] = if (xs[i] - mid).abs() < 1e-6 { &[-1.0, 1.0] } else if xs[i] > mid { &[1.0] } else { &[-1.0] };
+        let half = lines::clip(s, 1, 1.0);
+        for &side in sides {
+            for c in &half {
+                d.poly("STATIONS", &c.iter().map(|q| [bx + side * q[1], q[2]]).collect::<Vec<_>>());
+            }
+        }
+    }
+    d.text("TEXT", [bx - half_b, z1 + th], 1.4 * th, "BODY PLAN");
+    let plan_entities = d.entities;
+    let plan = d.finish();
+
+    // One DXF for each station, at 1:1: x is the half-breadth (port +), y is the height.
+    let mut files = vec![format!("{name}.dxf"), format!("{name}-offsets.csv")];
+    let mut station_files: Vec<(String, String)> = Vec::new();
+    for (i, s) in sections.iter().enumerate() {
+        if s.is_empty() {
+            continue;
+        }
+        let mut f = Dxf::new(&LAYERS);
+        for c in s {
+            f.poly("STATIONS", &c.iter().map(|q| [q[1], q[2]]).collect::<Vec<_>>());
+        }
+        f.line("GRID", [0.0, z0], [0.0, z1]);
+        f.line("GRID", [-half_b - th, 0.0], [half_b + th, 0.0]);
+        for &z in &wls {
+            f.line("GRID", [-half_b - th, z], [half_b + th, z]);
+        }
+        for &y in &bts {
+            for sgn in [-1.0, 1.0] {
+                f.line("GRID", [sgn * y, z0], [sgn * y, z1]);
+            }
+        }
+        if let Some(z) = dwl {
+            f.line("DWL", [-half_b - th, z], [half_b + th, z]);
+        }
+        f.text("TEXT", [-half_b, z1 + th], th, &format!("Station {i}, x = {} mm from AP, scale 1:1, mm", num(xs[i])));
+        let path = format!("{name}-stations/st{i:02}.dxf");
+        files.push(path.clone());
+        station_files.push((path, f.finish()));
+    }
+    if write_files {
+        crate::control::progress(0.95, "files");
+        write(&format!("{name}.dxf"), plan.as_bytes())?;
+        write(&format!("{name}-offsets.csv"), csv.as_bytes())?;
+        for (path, text) in &station_files {
+            write(path, text.as_bytes())?;
+        }
+    }
+    let m = 1e-3;
+    let scale = |rows: &Vec<Vec<Option<f64>>>| -> Value {
+        json!(rows.iter().map(|r| r.iter().map(|v| v.map(|x| x * m)).collect::<Vec<_>>()).collect::<Vec<_>>())
+    };
+    Ok(json!({
+        "files": files, "written": write_files,
+        "chord_mm": parts.chord, "chord_asked_mm": chord, "triangles": parts.triangles, "plan_entities": plan_entities,
+        "offsets": {
+            "stations": xs.iter().map(|x| x * m).collect::<Vec<_>>(),
+            "waterlines": levels.iter().map(|z| z * m).collect::<Vec<_>>(),
+            "buttocks": bts.iter().map(|y| y * m).collect::<Vec<_>>(),
+            "dwl": dwl.map(|z| z * m),
+            "half_breadths": scale(&half_breadths), "heights": scale(&heights),
+            "keel": keel.iter().map(|v| v.map(|x| x * m)).collect::<Vec<_>>(),
+            "sheer": sheer.iter().map(|v| v.map(|x| x * m)).collect::<Vec<_>>(),
+        },
+        "curves": {"stations": sections.iter().filter(|s| !s.is_empty()).count(), "waterlines": wl_curves.iter().filter(|c| !c.is_empty()).count(),
+                   "buttocks": bt_curves.iter().filter(|c| !c.is_empty()).count()},
+    }))
+}
+
+/// The result as text for the note.
+pub fn lines_text(title: &str, out: &Value) -> String {
+    let c = &out["curves"];
+    let mut t = format!("{title}\n{} stations, {} waterlines, {} buttocks; chord {:.3} mm", c["stations"], c["waterlines"], c["buttocks"],
+                        host::num(&out["chord_mm"]));
+    if host::num(&out["chord_mm"]) > host::num(&out["chord_asked_mm"]) * 1.001 {
+        t.push_str(&format!(" (asked {} mm)", out["chord_asked_mm"]));
+    }
+    let files = out["files"].as_array().cloned().unwrap_or_default();
+    let st = files.iter().filter(|f| f.as_str().is_some_and(|s| s.contains("-stations/"))).count();
+    t.push_str(if out["written"] == true { "\nFiles in the plugin's export folder:\n" } else { "\nFiles (not written):\n" });
+    for f in files.iter().filter(|f| !f.as_str().is_some_and(|s| s.contains("-stations/"))) {
+        t.push_str(&format!("  {}\n", f.as_str().unwrap_or("")));
+    }
+    if st > 0 {
+        t.push_str(&format!("  {st} station files at 1:1 in the -stations folder\n"));
     }
     t.trim_end().to_string()
 }

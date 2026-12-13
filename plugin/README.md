@@ -25,6 +25,7 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `weather-inputs` (Weather criterion settings) | Sets the other inputs of the IS Code 2.3 weather criterion in the loading data. |
 | `loading-report` (Loading conditions report) | Δ, LCG, TCG, KG and FSM of each loading condition, in a note and a drawing. A long job. |
 | `export-cfd` (CFD export (STL)) | Writes the hull as a closed binary STL, with a sidecar JSON and, if you select it, an OpenFOAM case stub. A long job. |
+| `export-lines` (Lines plan export (DXF, offsets)) | Writes the lines plan as DXF with layers, one DXF for each station at 1:1, and the table of offsets as CSV. A long job. |
 | `kn-table` (KN cross curves) | KN at displacements in equal steps and at each heel. G is on the baseline at the upright LCB. A long job. |
 
 ### Hydrostatics fields
@@ -146,6 +147,34 @@ The entry checks that the mesh is closed and that the normals point out. The sid
 STEP (EX-06): use File > Export > STEP in the app. SolidCraft 0.62 does not let a plugin call
 `file.export_step` or `file.export_stl` with a path, so the plugin makes its STL from
 `model.mesh`.
+
+### Lines plan export
+
+`export-lines` writes these files in the plugin's export folder (see CFD export):
+
+- `<name>.dxf`: the lines plan in mm at 1:1 (EX-01). It has the profile with the buttocks, the
+  half-breadth plan with the waterlines (port side) and the body plan (forward stations on the
+  right, aft stations on the left). Each line family is on its own layer (EX-02): `STATIONS`,
+  `WATERLINES`, `BUTTOCKS`, `DWL`, `GRID`, `PROFILE` (the centreplane outline) and `TEXT`
+  (station numbers, AP, FP, waterline and buttock labels).
+- `<name>-stations/stNN.dxf`: one closed section for each station at 1:1, with both sides, for
+  frame cutting and lofting (EX-03). x is the half-breadth (port +), y is the height.
+- `<name>-offsets.csv`: the table of offsets in mm (EX-04): the half-breadth at each station
+  and waterline, and the keel, buttock and sheer heights at each station. A blank cell: the
+  line does not meet the section.
+
+Fields: **Stations from AP to FP** (default 11: St 0 to St 10, in equal spaces), **Length
+between perpendiculars** (blank: the bow end of the hull; AP is the frame origin), **Waterline
+spacing** and **Buttock spacing** (0: a round step from the hull size), **DWL draft**, **Chord
+tolerance** (default 0.25 mm) and **Write the files**.
+
+Method: the plugin cuts the hull at each station and meshes each part (`model.mesh`). A station
+section is the outline of a cut face, so its points are on the station plane and on the hull
+surface. Waterlines and buttocks are the cuts of the meshes with a plane. Between points, a
+curve is a polyline: its largest error is the chord tolerance in the note. On the 100 ft hull
+the chord is 0.54 mm, with 68 000 triangles in 53 host calls and about 6 s.
+
+Not in the plan yet: the deck edge in the half-breadth plan, and diagonals.
 
 ### Drawings
 

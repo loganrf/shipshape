@@ -569,6 +569,54 @@
       "type": "boolean",
       "title": "Write the files (off: only check)",
       "default": true
+    },
+    "lines_stem": {
+      "type": "string",
+      "title": "File name (no extension)",
+      "default": "lines",
+      "maxLength": 64
+    },
+    "n_stations": {
+      "type": "integer",
+      "title": "Stations from AP to FP (11: St 0 to St 10)",
+      "default": 11,
+      "minimum": 2,
+      "maximum": 41
+    },
+    "wl_spacing": {
+      "type": "number",
+      "title": "Waterline spacing (0: automatic)",
+      "default": 0,
+      "minimum": 0,
+      "unit": "mm"
+    },
+    "bt_spacing": {
+      "type": "number",
+      "title": "Buttock spacing (0: automatic)",
+      "default": 0,
+      "minimum": 0,
+      "unit": "mm"
+    },
+    "dwl_draft": {
+      "type": "number",
+      "title": "DWL draft (0: no DWL)",
+      "default": 0,
+      "minimum": 0,
+      "unit": "mm"
+    },
+    "lines_chord": {
+      "type": "number",
+      "title": "Chord tolerance",
+      "default": 0.25,
+      "minimum": 0.001,
+      "maximum": 1000,
+      "unit": "mm"
+    },
+    "lbp": {
+      "type": "number",
+      "title": "Length between perpendiculars (blank: the bow end of the hull)",
+      "minimum": 0,
+      "unit": "mm"
     }
   },
   "runtime": {
@@ -1144,11 +1192,72 @@
             }
           }
         }
+      },
+      {
+        "name": "export-lines",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Lines plan export (DXF, offsets)",
+          "x-solidcraft-icon": "icons/export-lines.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "hull"
+          ],
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "name": {
+              "$ref": "#/$defs/lines_stem"
+            },
+            "stations": {
+              "$ref": "#/$defs/n_stations"
+            },
+            "lpp_mm": {
+              "$ref": "#/$defs/lbp"
+            },
+            "waterline_spacing_mm": {
+              "$ref": "#/$defs/wl_spacing"
+            },
+            "buttock_spacing_mm": {
+              "$ref": "#/$defs/bt_spacing"
+            },
+            "dwl_mm": {
+              "$ref": "#/$defs/dwl_draft"
+            },
+            "chord_mm": {
+              "$ref": "#/$defs/lines_chord"
+            },
+            "write_files": {
+              "$ref": "#/$defs/write_files"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
       }
     ],
     "limits": {
-      "fuel": 1000000000,
-      "memory_mib": 64,
+      "fuel": 20000000000,
+      "memory_mib": 128,
       "deadline_ms": 30000
     },
     "data_format": 1,
