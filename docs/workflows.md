@@ -23,7 +23,7 @@ Some functions are in one front end only:
 
 | Only in the plugin | Only in Python |
 | --- | --- |
-| Hull loft, drawings, CFD export (STL), lines export (DXF), loading data in the design, drawing units | Bonjean curves, range of waterlines (HS-08), user criteria sets from a JSON file, assembly analysis (phase 6), openings to the sea (HS-06), Gate 1 and Gate 2 reports |
+| Hull loft, drawings, CFD export (STL), lines export (DXF), loading data in the design, drawing units | Bonjean curves, range of waterlines (HS-08), user criteria sets from a JSON file, openings to the sea (HS-06), Gate 1 and Gate 2 reports |
 
 ## 2. Set the ship frame
 
@@ -72,17 +72,26 @@ not draw sections and it does not loft.
    opening. Give it with `--openings`. The plugin does not have this function.
 4. Set the ship frame (section 2).
 
-### 3c. Hull from an assembly of plates and frames (Python only, phase 6 step A1)
+### 3c. Hull from an assembly of plates and frames (phase 6)
 
-1. Give each top-level component a role. Use the component property `shipshape.role`, or
+1. Give each top-level component a role. In the plugin, run **Assembly role** for each
+   component. In Python, use the component property `shipshape.role` or
    `--role component=role`. See [assembly.md](assembly.md#roles).
-2. If no closed hull body exists, give `--envelope-from` with the components of the shell
-   plates. For an open deck, give `--cap` at the top of the side plates or below it.
-3. Run `shipshape assembly design.sc --out assembly.json`.
-4. Read the list of compartments. If a compartment is missing, find the gap in its plates and
+2. For a bought part with simple geometry, use the role `mass-item`. Give its mass (kg, one
+   placement) and, if necessary, its centre (mm, x,y,z in the component's axes).
+3. If no closed hull body exists, give the components of the shell plates: **Make the envelope
+   from these components** in the plugin, `--envelope-from` in Python. For an open deck, give
+   the top of the deck at the top of the side plates or below it.
+4. Run **Weights from assembly** (plugin) or `shipshape assembly design.sc --out assembly.json`
+   (Python).
+5. Read the list of compartments. If a compartment is missing, find the gap in its plates and
    close it.
-5. Use the envelope as the hull in the other analyses. Use the weight groups as the lightship
-   (`--write-loading`).
+6. Put the weight groups in the loading data as the lightship: **Put the weight groups in the
+   loading data** (plugin) or `--write-loading` (Python).
+7. In the plugin, leave **Hull bodies** empty in the other entries: they then use the bodies
+   with the role `envelope` or `appendage`. For a hull of plates, select **Keep the envelope
+   body in the design** in step 4, and give the component of the envelope the role `envelope`
+   (or select the body `Envelope` as the hull).
 
 ## 4. Check the hull form
 
@@ -185,7 +194,8 @@ CI does steps 1 to 3 on each push and each week against the latest SolidCraft.
 | Tank calibration tables | `tank-table` | `shipshape tanks` |
 | Lightship and KG estimate | `lightship-estimate` | `shipshape lightship` |
 | Resistance | `resistance` | `shipshape resistance` |
-| Assembly weights and envelope | - | `shipshape assembly` |
+| Assembly roles | `assembly-role` | `--role`, or the component property |
+| Assembly weights and envelope | `assembly-weights` | `shipshape assembly` |
 | Table of offsets | `export-lines`, `lines-drawing` | `shipshape offsets` |
 | Lines plan | `lines-drawing`, `export-lines` | - |
 | Arrangement drawing | `arrangement-drawing` | - |

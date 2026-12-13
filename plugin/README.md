@@ -34,6 +34,8 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `arrangement-drawing` (Arrangement drawing (profile, plan, sections)) | Makes the drawing "Shipshape arrangement": profile, plan and transverse sections of all the bodies, with the names of the tanks and the weight items. A long job. |
 | `tank-table` (Tank calibration tables) | The calibration table of one tank or of all tanks: sounding, ullage, volume, mass, LCG, TCG, VCG and FSM, in a note and a drawing. A long job. |
 | `resistance` (Resistance and effective power) | Calm-water resistance and effective power at speeds in equal steps, by Holtrop-Mennen (1982) with the inputs measured on the hull: at a draft or a loading condition. A note, and a drawing with the charts and the table. See [docs/resistance.md](../docs/resistance.md). A long job. |
+| `assembly-role` (Assembly role) | Sets the role of one component of an assembly (the property `shipshape.role`), and the mass and centre of a mass item. See [docs/assembly.md](../docs/assembly.md). |
+| `assembly-weights` (Weights from assembly) | The lightship weight groups of an assembly (one for each top-level sub-assembly), the hull from the roles or an envelope made from plates, the floating position of the lightship, and the compartments. It can put the groups in the loading data. An empty **Hull bodies** selection in any other entry takes the bodies with the role `envelope` or `appendage`. A long job. |
 | `kn-table` (KN cross curves) | KN at displacements in equal steps and at each heel. G is on the baseline at the upright LCB. A long job. |
 
 ### Hull setup and hull loft

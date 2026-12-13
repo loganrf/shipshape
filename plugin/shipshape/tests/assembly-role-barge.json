@@ -1,0 +1,20 @@
+{
+  "entry": "assembly-role",
+  "design": "assembly-barge.sc",
+  "params": {
+    "component": "Electronics",
+    "role": "mass-item",
+    "mass_kg": 1200.0,
+    "cg_mm": "500,0,400"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "component": "Electronics"
+      }
+    },
+    "model": {
+      "body_count": 10
+    }
+  }
+}

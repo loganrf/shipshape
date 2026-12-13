@@ -1,0 +1,26 @@
+{
+  "entry": "assembly-weights",
+  "design": "assembly-barge.sc",
+  "params": {
+    "forward": "+X",
+    "afloat": false,
+    "note": false
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "hull": ["Moulded hull"],
+        "saved": false,
+        "assembly": {
+          "total": {
+            "mass": 35.3939042,
+            "lcg": 10.0
+          }
+        }
+      }
+    },
+    "model": {
+      "body_count": 10
+    }
+  }
+}

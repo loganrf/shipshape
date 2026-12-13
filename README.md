@@ -10,7 +10,8 @@ prototype (phases 1 and 2) of the SolidCraft marine architecture plugin. The spe
 [docs/analyses.md](docs/analyses.md) gives the inputs, outputs, method and limits of each
 analysis. [docs/README.md](docs/README.md) lists all the documents.
 
-Phase 6 status: step A1 (the Python prototype of assembly analysis) is done; V-10 passes. See
+Phase 6 status: steps A1 (assembly analysis in Python) and A2 (the plugin entries `assembly-role`
+and `assembly-weights`) are done; V-10 passes. See
 [docs/assembly.md](docs/assembly.md).
 
 Phase 5 status: steps R1 (resistance in Python) and R2 (the plugin entry `resistance`) are done;
@@ -51,7 +52,7 @@ Q-01 to Q-08. The 100 ft hull ([docs/hull-100ft.md](docs/hull-100ft.md)) answers
 | V-03, V-04 | `shipshape gate2`: box barge at trim and heel; the 100 ft hull by offsets and a mesh | Pass |
 | HS-08 | `waterlines.waterline_range`, `draw`: a displacement range, its range of waterlines, and sketches of them | Done |
 | RP-01 to RP-03 | `resistance.measure`, `holtrop_mennen`, `shipshape resistance`: calm-water resistance and effective power (Holtrop-Mennen 1982, ITTC-1957), with iE, AT, ABT and hB measured on the B-rep. See [docs/resistance.md](docs/resistance.md) | Done (phase 5, steps R1 and R2: also at a loading condition, and in the plugin) |
-| AS-01 to AS-06, AS-11 | `assembly.read`, `make_envelope`, `shipshape assembly`: the hull and the lightship weight list from the components and materials of an assembly; an envelope made from plates. See [docs/assembly.md](docs/assembly.md) | Done (phase 6, step A1: Python only; V-10 passes) |
+| AS-01 to AS-06, AS-11 | `assembly.read`, `make_envelope`, `shipshape assembly`: the hull and the lightship weight list from the components and materials of an assembly; an envelope made from plates. See [docs/assembly.md](docs/assembly.md) | Done (phase 6, steps A1 and A2: Python and plugin; V-10 passes) |
 | Phase 2, next step 4 | `lightship.estimate`, `shipshape lightship`: an early lightship weight and KG estimate from the plating areas of the hull | Done |
 
 The analysis cuts the hull at the waterplane with `solid.split_body` and measures the submerged

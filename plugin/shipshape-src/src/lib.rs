@@ -20,10 +20,15 @@
 //!   EX-05, WT-05).
 //! - `resistance`: calm-water resistance and effective power at a range of speeds, Holtrop-Mennen
 //!   (1982) with the inputs measured on the B-rep, at a draft or a loading condition (RP-01 to RP-04).
+//! - `assembly-role`, `assembly-weights`: the roles of the components of an assembly, and the
+//!   lightship weight groups and the hull from them, with an envelope made from plates (phase 6,
+//!   AS-01 to AS-06, AS-11). An empty hull selection in any entry takes the envelope and
+//!   appendage bodies of the assembly.
 //! - `export-lines`: the lines plan and station sections as DXF, and the table of offsets (EX-01 to EX-04).
 
 wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
 
+pub mod assembly;
 pub mod criteria;
 pub mod draw;
 pub mod export;
@@ -77,6 +82,8 @@ impl Guest for Plugin {
             "arrangement-drawing" => arrangement_drawing(&p)?,
             "tank-table" => tank_table(&p)?,
             "lightship-estimate" => lightship_estimate(&p)?,
+            "assembly-role" => assembly_role(&p)?,
+            "assembly-weights" => assembly_weights(&p)?,
             "hull-setup" => hull::setup(&p, |f| control::progress(f as f32, "hull setup"))?,
             "hull-loft" => hull::loft(&p, |f| control::progress(f as f32, "hull loft"))?,
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
@@ -709,6 +716,88 @@ fn lightship_estimate(p: &Value) -> Result<Value, PluginError> {
     Ok(json!({"structure": est, "lightship": ls, "saved": save, "drawing": drawing, "frame": hull.frame.to_json()}))
 }
 
+/// `assembly-role`: sets the role of a component (AS-02), and the mass and centre of a mass item.
+fn assembly_role(p: &Value) -> Result<Value, PluginError> {
+    let component = p["component"].as_str().map(str::trim).filter(|s| !s.is_empty())
+        .ok_or_else(|| invalid("component", "give the name of a component"))?;
+    let role = p["role"].as_str().unwrap_or("");
+    let mass = p["mass_kg"].as_f64();
+    if mass.is_some_and(|m| !(m >= 0.0)) {
+        return Err(invalid("mass_kg", "give a mass of 0 or more"));
+    }
+    assembly::set_role(component, role, mass, p["cg_mm"].as_str())
+}
+
+/// `assembly-weights`: the lightship weight groups of an assembly, the hull from the roles (or
+/// an envelope made from plates), and the floating position of the lightship.
+fn assembly_weights(p: &Value) -> Result<Value, PluginError> {
+    use std::collections::BTreeMap;
+    let from: Vec<String> = p["envelope_from"].as_str().unwrap_or("").split(';').map(str::trim)
+        .filter(|s| !s.is_empty()).map(str::to_string).collect();
+    let keep = p["keep_envelope"].as_bool().unwrap_or(false);
+    let cp = host::checkpoint()?;
+    let plain = Frame::new([0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]).map_err(|e| invalid("up", e))?;
+    control::progress(0.05, "components");
+    let pre = assembly::read(&plain, &BTreeMap::new())?;
+    let mut body_roles = BTreeMap::new();
+    let mut envelope = None;
+    let frame = if from.is_empty() {
+        let hull = pre.hull_bodies();
+        if hull.is_empty() {
+            return Err(invalid("envelope_from", "no body has the role envelope or appendage: give the components of the plates"));
+        }
+        ship_frame(p, &host::measure(&hull)?)?
+    } else {
+        let plates: Vec<String> = pre.bodies.iter()
+            .filter(|b| from.contains(&b.group) || from.contains(&pre.parts[&b.component].name))
+            .map(|b| b.name.clone()).collect();
+        if plates.is_empty() {
+            return Err(invalid("envelope_from", format!("no bodies in {}", from.join(", "))));
+        }
+        let frame = ship_frame(p, &host::measure(&plates)?)?;
+        control::progress(0.15, "envelope");
+        let cap = p["cap_mm"].as_f64().filter(|c| *c > 0.0);
+        let env = assembly::make_envelope(&plates, &frame, cap, "Envelope")?;
+        body_roles.insert(env["body"].as_str().unwrap_or("Envelope").to_string(), "envelope".to_string());
+        for b in pre.bodies.iter().filter(|b| b.roles.iter().any(|r| r == "envelope")) {
+            let rest: Vec<String> = b.roles.iter().filter(|r| *r != "envelope").cloned().collect();
+            body_roles.insert(b.name.clone(), if rest.is_empty() { "ignore".into() } else { rest.join(",") });
+        }
+        envelope = Some(env);
+        frame
+    };
+    control::progress(0.3, "weights");
+    let asm = assembly::read(&frame, &body_roles)?;
+    let out = asm.to_json();
+    let hull = hydro::Hull { bodies: asm.hull_bodies(), frame, density: p["density"].as_f64().unwrap_or(1.025),
+                             midship_x: None, lpp: None };
+    let total = asm.total();
+    let floating = if p["afloat"].as_bool().unwrap_or(true) && host::num(&total["mass"]) > 0.0 && !hull.bodies.is_empty() {
+        control::progress(0.4, "afloat");
+        let g = [host::num(&total["lcg"]), host::num(&total["tcg"]), host::num(&total["vcg"])];
+        Some(stab::equilibrium(&hull, host::num(&total["mass"]), g, None, true)?)
+    } else {
+        None
+    };
+    let whole = host::measure(&hull.bodies)?;
+    if !keep {
+        host::restore(&cp, false)?;
+    }
+    let save = p["save_items"].as_bool().unwrap_or(false);
+    if save {
+        let mut doc = loading::load()?;
+        assembly::with_assembly(&mut doc, &asm.groups());
+        doc["format"] = json!(1);
+        loading::check(&doc).map_err(|e| invalid("save_items", e))?;
+        loading::save(&doc)?;
+    }
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::ASSEMBLY, &assembly::text(note::ASSEMBLY, &out, floating.as_ref(), envelope.as_ref(), save), &whole)?;
+    }
+    Ok(json!({"assembly": out, "floating": floating, "envelope": envelope, "hull": hull.bodies,
+              "kept_envelope": keep && envelope.is_some(), "saved": save, "frame": hull.frame.to_json()}))
+}
+
 /// All the bodies of the design, for the place of a note.
 fn all_bodies() -> Result<Vec<host::Body>, PluginError> {
     let r = host::call("inspect.measure", json!({}))?;
@@ -795,7 +884,14 @@ fn hull_bodies(p: &Value) -> Result<Vec<String>, PluginError> {
     let out: Vec<String> = p["hull"].as_array().into_iter().flatten()
         .filter_map(|b| b["name"].as_str().map(str::to_string)).collect();
     if out.is_empty() {
-        return Err(invalid("hull", "pick the hull body"));
+        // An assembly: the bodies with the role envelope or appendage (AS-03).
+        let plain = Frame::new([0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]).map_err(|e| invalid("up", e))?;
+        let asm = assembly::read(&plain, &Default::default())?;
+        let hull = asm.hull_bodies();
+        if hull.is_empty() {
+            return Err(invalid("hull", "pick the hull body, or give a component the role envelope"));
+        }
+        return Ok(hull);
     }
     Ok(out)
 }
