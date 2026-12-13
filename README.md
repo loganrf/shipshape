@@ -6,6 +6,10 @@ shipshape does naval architecture on the exact B-rep of a SolidCraft design. It 
 prototype (phases 1 and 2) of the SolidCraft marine architecture plugin. The specification is the
 "SolidCraft marine architecture plugin: specification and feasibility" document.
 
+**Start here:** [docs/workflows.md](docs/workflows.md) gives the steps for each task.
+[docs/analyses.md](docs/analyses.md) gives the inputs, outputs, method and limits of each
+analysis. [docs/README.md](docs/README.md) lists all the documents.
+
 Phase 6 status: step A1 (the Python prototype of assembly analysis) is done; V-10 passes. See
 [docs/assembly.md](docs/assembly.md).
 

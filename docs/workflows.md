@@ -1,0 +1,194 @@
+# Workflows
+
+As of 13 Dec 2026 (plugin 0.1.0, Python package 0.4.0, SolidCraft 0.62).
+
+This guide tells you which steps to do, in which order, for each usual task. For the inputs,
+the outputs and the method of each analysis, see [analyses.md](analyses.md). For the install
+steps, see the [README](../README.md#install) and [plugin/README.md](../plugin/README.md).
+
+**Important:** The results support design work. They do not come from approved software. Do an
+independent check before you submit results to class or to an Administration (spec R-09).
+
+## 1. Select the tool
+
+Shipshape has two front ends. They use the same methods and the same SolidCraft commands. The
+tests compare the results of the two.
+
+| Front end | Use it when | How you run it |
+| --- | --- | --- |
+| The plugin (`shipshape`) | You work in the SolidCraft app. You want notes and drawings in the design. | Plugins group on the Model tab, or the Plugins menu. One entry for each task. |
+| The Python package (`shipshape`) | You want a script, a batch of runs, CSV or JSON files, CI, or a function that the plugin does not have. | The `shipshape` command, or `import shipshape`. |
+
+Some functions are in one front end only:
+
+| Only in the plugin | Only in Python |
+| --- | --- |
+| Hull loft, drawings, CFD export (STL), lines export (DXF), loading data in the design, drawing units | Bonjean curves, range of waterlines (HS-08), user criteria sets from a JSON file, assembly analysis (phase 6), openings to the sea (HS-06), Gate 1 and Gate 2 reports |
+
+## 2. Set the ship frame
+
+All the analyses use the ship frame: x forward from AP, y to port, z up from the baseline.
+SolidCraft lengths are in mm. Results are in m and t.
+
+1. Find the model axis that points forward, and the model axis that points up.
+2. Find the model point (mm) of AP on the centreplane at the baseline.
+3. Give these three values to each run:
+   - Plugin: **Forward is**, **Up is**, **AP, baseline origin x, y, z**. **Forward is: Auto**
+     takes the longer horizontal side of the hull, with the bow at the + end.
+   - Python: `--forward`, `--up`, `--origin X,Y,Z`. The default is `+X`, `+Z`, `0,0,0`.
+
+A hull that **Hull setup** makes has its AP at the model origin, forward on +X and up on +Z.
+The 100 ft test hull (`tests/data/hull-100ft.sc`) has forward on +Y: give `--forward +Y`.
+
+## 3. Get a hull body
+
+The analyses need one or more **closed** bodies that are the hull. Use one of these three
+workflows.
+
+### 3a. New hull from principal dimensions (plugin)
+
+1. Run **Hull setup**. Give LOA, LWL, LBP, maximum beam, BWL, depth and design draft. Give the
+   number of station spaces and the waterline and buttock spacing.
+2. Optional: set **Starting section on each station** to round bilge, single chine or double
+   chine. The plugin then draws one half section on each station.
+3. Change the section sketches `Sec_<station>` until the shape is correct.
+4. Run **Hull loft**. It lofts the sections and mirrors the half hull. The result is the body
+   `Hull`.
+5. Read the note of Hull loft. Compare Cb, Cp, Cm and LCB with your targets. Look for the
+   warning "below the baseline".
+6. Change a section curve to change the hull. The loft follows. Run **Hull loft** again only
+   after you add or remove a section sketch.
+7. To change the dimensions or the stations, run **Hull setup** again. It keeps the stations
+   that are at the same position, and their sketches.
+
+In Python, `shipshape setup` makes the parameters, the planes and the boxes (step 1). It does
+not draw sections and it does not loft.
+
+### 3b. Hull that you model yourself
+
+1. Model a closed solid body for the hull. The body must go to the deck or the sheer.
+2. Model each appendage (skeg, rudder, keel) as a separate closed body, or join it to the hull.
+3. In Python, model each opening to the sea (moon pool, sea chest) as a body that fills the
+   opening. Give it with `--openings`. The plugin does not have this function.
+4. Set the ship frame (section 2).
+
+### 3c. Hull from an assembly of plates and frames (Python only, phase 6 step A1)
+
+1. Give each top-level component a role. Use the component property `shipshape.role`, or
+   `--role component=role`. See [assembly.md](assembly.md#roles).
+2. If no closed hull body exists, give `--envelope-from` with the components of the shell
+   plates. For an open deck, give `--cap` at the top of the side plates or below it.
+3. Run `shipshape assembly design.sc --out assembly.json`.
+4. Read the list of compartments. If a compartment is missing, find the gap in its plates and
+   close it.
+5. Use the envelope as the hull in the other analyses. Use the weight groups as the lightship
+   (`--write-loading`).
+
+## 4. Check the hull form
+
+Do this before the stability and resistance work.
+
+1. Run **Hydrostatics** (`shipshape hydro`) from a light draft to above the design draft.
+2. Compare ∇, LCB, KB and Cb at the design draft with your design values.
+3. Optional: set **Drawing: side view with waterlines** and **Design displacement for the DWL**
+   to see the waterlines on the hull.
+4. Optional (Python): run `shipshape bonjean` for the section areas, and `shipshape waterlines`
+   for the range of waterlines of a displacement range.
+5. If a run fails in a cut, change the draft by a few mm. See
+   [the README problems table](../README.md#problems).
+
+## 5. Make the weight and loading data
+
+The plugin keeps one set of loading data in the design file. Python reads the same data from a
+JSON file (format: [analyses.md](analyses.md#11-loading-data)). Use **Loading data** to move data
+between the two: it shows the JSON, and it can add or replace data from JSON.
+
+1. Estimate the lightship, if you have no weight list yet: run **Lightship and KG estimate**
+   (`shipshape lightship`). Set the plate thicknesses, the bulkhead positions and the deck
+   heights from your scantlings. The defaults are not data of your vessel.
+2. Add the other weights with **Weight item**: machinery, outfit, crew, stores, cargo. Put each
+   in the group `lightship` or `deadweight`. An item that names a body gets its mass and centre
+   from the material of the body.
+3. Add each tank with **Tank**: a closed body, or a box that cuts the inside of the hull. Give
+   the density of the contents.
+4. Make each loading condition with **Loading condition**: the items on board and the tank
+   fills (% or m³).
+5. Give the downflooding points: **Loading data**, field **Downflooding points**.
+6. For the weather criterion, add each deckhouse, mast, sail or deck cargo with **Windage
+   item**. Then set **Weather criterion settings**.
+7. Run **Loading conditions report** to see Δ, LCG, TCG, KG and FSM of each condition.
+8. Run **Tank calibration tables** to see the sounding, volume and FSM of each tank.
+
+## 6. Check intact stability
+
+1. Run **Stability (GZ and criteria)** (`shipshape condition`). Select a loading condition.
+   Or give the displacement, KG, LCG, TCG and FSM.
+2. Select the criteria: IS Code 2.2, or 2.2 and 2.3 (weather). For a user set, use Python with
+   `--criteria my-set.json`.
+3. Keep the last heel at 40° or more (50° or more for 2.3).
+4. Read the result of each check. In Python, the exit code is 1 when a check fails.
+5. Optional: run **KN cross curves** (`shipshape kn`) for a stability booklet.
+6. Do steps 1 to 4 again for each loading condition.
+
+## 7. Estimate resistance and effective power
+
+1. Run **Resistance and effective power** (`shipshape resistance`).
+2. Give a draft at even keel, or a loading condition. With a condition, the solver finds the
+   drafts at AP and FP.
+3. Give the speed range, the stern shape and the appendages.
+4. Read the notes in the result. The method is for displacement hulls. A speed above Fn 0.45
+   gets a note. A heel above 0.5° at a loading condition gets a note.
+5. For a small craft, use RA with care. Holtrop's correlation allowance is for ships. See
+   [resistance.md](resistance.md#the-100-ft-hull-at-the-dwl).
+
+Propulsion (propeller, engine power) is phase 5 step R3. It is not done yet.
+
+## 8. Make drawings and export files
+
+1. Run **Drawing units** first if you want ft, kg, LT, cm or in on the drawings. The reply
+   and the notes stay in SI.
+2. Run the drawing entries: **Lines plan drawing**, **Arrangement drawing**, and the drawing
+   boxes of Hydrostatics, Stability, KN, Loading report, Tank tables, Lightship and Resistance.
+   A new run replaces the drawing of the same name.
+3. For files, approve a folder for the plugin at Install (folder grant `exports`). Then run
+   **Lines plan export** (DXF and offsets CSV) or **CFD export** (STL, sidecar JSON, OpenFOAM
+   stub).
+4. For STEP, or for an STL finer than 16 384 triangles, use File › Export in the app.
+
+## 9. Check the tool itself
+
+Use this workflow after a SolidCraft update, or before you trust a new kind of hull.
+
+1. Run `python -m pytest -q`. The tests need a headless SolidCraft.
+2. Run `shipshape gate1` (box barge and Wigley hull against closed forms).
+3. Run `shipshape gate2` (box barge at trim and heel; the 100 ft hull by offsets and a mesh).
+4. Compare the reports with [gate1-report.md](gate1-report.md) and
+   [gate2-report.md](gate2-report.md).
+
+CI does steps 1 to 3 on each push and each week against the latest SolidCraft.
+
+## Workflow map
+
+| Task | Plugin entry | Python command |
+| --- | --- | --- |
+| Set up a hull form | `hull-setup` | `shipshape setup` |
+| Loft the hull | `hull-loft` | - |
+| Hydrostatic table | `hydro-table` | `shipshape hydro` |
+| Bonjean curves | - | `shipshape bonjean` |
+| Range of waterlines | - | `shipshape waterlines` |
+| Free-floating position | `stab-gz` (equilibrium part) | `shipshape equilibrium` |
+| GZ curve and criteria | `stab-gz` | `shipshape gz`, `shipshape condition` |
+| KN cross curves | `kn-table` | `shipshape kn` |
+| Weight items, tanks, conditions | `weight-item`, `tank`, `condition`, `loading-data` | the loading JSON file |
+| Weather criterion inputs | `windage-item`, `weather-inputs` | `weather` in the loading JSON file |
+| Loading report | `loading-report` | `shipshape condition` (one at a time) |
+| Tank calibration tables | `tank-table` | `shipshape tanks` |
+| Lightship and KG estimate | `lightship-estimate` | `shipshape lightship` |
+| Resistance | `resistance` | `shipshape resistance` |
+| Assembly weights and envelope | - | `shipshape assembly` |
+| Table of offsets | `export-lines`, `lines-drawing` | `shipshape offsets` |
+| Lines plan | `lines-drawing`, `export-lines` | - |
+| Arrangement drawing | `arrangement-drawing` | - |
+| CFD hull (STL) | `export-cfd` | - |
+| Drawing units | `drawing-units` | - |
+| Validation reports | - | `shipshape gate1`, `shipshape gate2` |

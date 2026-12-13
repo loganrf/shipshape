@@ -1,0 +1,560 @@
+# Analyses and inputs
+
+As of 13 Dec 2026 (plugin 0.1.0, Python package 0.4.0, SolidCraft 0.62).
+
+This reference gives, for each analysis: what it calculates, its inputs, its outputs, the
+method and the limits. For the order of the steps, see [workflows.md](workflows.md). The field
+names in **bold** are the names on the plugin forms. The `--options` are the Python command
+options.
+
+Contents:
+
+1. [Common inputs](#1-common-inputs)
+2. [Hull setup and hull loft](#2-hull-setup-and-hull-loft)
+3. [Upright hydrostatics](#3-upright-hydrostatics)
+4. [Bonjean curves](#4-bonjean-curves)
+5. [Range of waterlines](#5-range-of-waterlines)
+6. [Free-floating equilibrium](#6-free-floating-equilibrium)
+7. [GZ curve](#7-gz-curve)
+8. [Stability criteria](#8-stability-criteria)
+9. [Weather criterion](#9-weather-criterion)
+10. [KN cross curves](#10-kn-cross-curves)
+11. [Loading data](#11-loading-data)
+12. [Tank calibration tables](#12-tank-calibration-tables)
+13. [Loading conditions report](#13-loading-conditions-report)
+14. [Lightship and KG estimate](#14-lightship-and-kg-estimate)
+15. [Resistance and effective power](#15-resistance-and-effective-power)
+16. [Assembly analysis](#16-assembly-analysis)
+17. [Table of offsets and lines plan](#17-table-of-offsets-and-lines-plan)
+18. [CFD export](#18-cfd-export)
+19. [Drawings and drawing units](#19-drawings-and-drawing-units)
+20. [Validation](#20-validation)
+
+## 1. Common inputs
+
+Most analyses use these inputs.
+
+| Input | Plugin field | Python option | Unit | Default |
+| --- | --- | --- | --- | --- |
+| Hull bodies | **Hull bodies** (1 to 8 bodies) | `--hull` | - | Necessary |
+| Openings to the sea | - | `--openings` | - | None |
+| Forward axis | **Forward is** | `--forward` | - | Plugin: auto. Python: `+X` |
+| Up axis | **Up is** | `--up` | - | `+Z` |
+| AP, centreplane and baseline point | **AP, baseline origin x, y, z** | `--origin X,Y,Z` | mm | 0, 0, 0 |
+| Water density | **Water density** | `--density` | t/m³ | 1.025 (seawater). Python also takes `freshwater` |
+| Length for MCT | **Lpp for MCT** | `--lpp` | Plugin: mm. Python: m | LWL |
+| Note | **Show the results in a note** | - | - | On |
+
+### Hull bodies
+
+Each hull body must be a closed solid. Appendages are more hull bodies. Hull bodies must not
+overlap: an overlap counts twice. In Python, an opening body is cut out of the hull for the
+analysis, then the cut is undone.
+
+### Conventions
+
+- Ship frame: x forward from AP, y to port, z up from the baseline.
+- Heel is + to starboard. Trim is T_AP − T_FP, + by the stern.
+- TCG and TCB are + to port.
+- GZ is + when it turns the ship back to upright.
+- KG for stability is KG + ΣFSM / Δ (the free-surface correction).
+- Cb, Cp, Cm and Cwp use LWL and BWL at each draft.
+- Results are in m, m², m³, m⁴, t, t/cm and t·m/cm. The plugin forms take drafts in mm.
+
+### How the analyses measure the hull
+
+Each analysis cuts the hull with a plane (`solid.split_body`) and measures the piece below the
+plane. The waterplane values come from a thin prism on the cut face. This method is exact for
+the B-rep (see [phase1.md](phase1.md)). A checkpoint undoes all the temporary geometry. The
+design does not change.
+
+The plugin cuts the hull in two at the middle of its length first (or at **Reference station
+from AP**). This prevents cuts that SolidCraft 0.62 refuses on the full hull. The plugin cannot
+try a refused cut again. If a run stops with "solid.split_body failed", change the draft by a
+few mm.
+
+### Long jobs and limits
+
+An entry that is "a long job" runs in the background. A plugin run is one undo step. A note
+holds 4000 characters: a longer result shows the lines that fit. The reply of the entry has all
+the rows. The reply also has `frame` (the ship frame that the run used) and `budget` (host
+calls, time, fuel).
+
+## 2. Hull setup and hull loft
+
+**Plugin:** `hull-setup`, `hull-loft`. **Python:** `shipshape setup` (setup only).
+**Spec:** HF-01 to HF-07, HF-09 to HF-12.
+
+### Hull setup inputs
+
+| Field | Unit | Default | Note |
+| --- | --- | --- | --- |
+| **LOA**, **LWL**, **LBP** | m | Necessary | LBP and LWL must not be more than LOA |
+| **Maximum beam**, **BWL** | m | Necessary | BWL must not be more than the beam |
+| **Depth to the sheer amidships** | m | Necessary | |
+| **Design draft** | m | Necessary | Must be less than the depth |
+| **Sheer height at AP**, **at FP** | m | The depth | Must be above the design draft |
+| **Station spaces from AP to FP** | - | 10 | |
+| **Half stations at the ends** | - | Off | |
+| **Custom stations** | m from AP | Equal spaces | Spaces between values |
+| **Waterline plane spacing**, **More waterline heights** | m | 0 (none) | |
+| **Buttock plane spacing**, **More buttock distances** | m | 0 (none) | |
+| **Starting section on each station** | - | none | none, round bilge, single chine, double chine |
+| **Bilge radius**, **Chine height** | m | 0 (from the section size) | |
+| **Deadrise amidships** | ° | 0 | 0 to 60 |
+| **Transom width**, **Transom height** | m | 0 | Width must not be more than the beam |
+| **Keel rise forward** | m | 0 | |
+| **Stem rake** | ° | 0 | 0 to 80. Does not change the starting sections |
+| **Target Cb**, **Cp**, **Cm**, **LCB** | -, m | None | Shown in the loft note. They drive no geometry |
+
+Python: `--dims` is a JSON file with the keys `loa`, `lwl`, `lbp`, `beam`, `bwl`, `depth`,
+`draft`, `sheer_ap`, `sheer_fp`, `transom_width`, `transom_height`, `keel_rise`, `stem_rake`,
+`deadrise` and `targets` (`cb`, `cp`, `cm`, `lcb`). Other options: `--n`, `--half-ends`,
+`--waterlines`, `--buttocks`, `--save`.
+
+### Hull setup outputs
+
+- Model parameters `ss_LOA` to `ss_deadrise`. A change of a parameter moves the planes and the
+  boxes.
+- Planes `SS_AP`, `SS_FP`, `SS_BL`, `SS_CL`, `SS_DWL`, stations `St00` to `StNN`, waterlines
+  `WL<mm>`, buttocks `BL<mm>`.
+- A construction box sketch `Box_<station>` on each station.
+- Optional: a half section sketch `Sec_<station>` on each station.
+- All in the timeline folder `Shipshape`.
+
+### Hull loft inputs and outputs
+
+| Field | Default | Note |
+| --- | --- | --- |
+| **Section sketches: their names start with** | `Sec_` | One closed section in each sketch |
+| **Name of the hull body** | `Hull` | |
+| **Mirror about the centreplane** | auto | auto, yes, no |
+| **Sectional area curve and design waterline in the note** | On | |
+| **Design draft** | From Hull setup | mm |
+
+The output is the body, the features `SS_Loft` and `SS_Mirror` in the folder `Shipshape hull`,
+and a note. The note gives the volume, the sectional area and half-breadth at each section,
+∇, LCB, Cb, Cp and Cm (trapezoid rule, L = LBP) beside the targets.
+
+**Limits:** No loft rails (HF-08). A loft can go some mm below the baseline where the keel line
+bends. The note gives a warning (R-06). See [plugin/README.md](../plugin/README.md#hull-setup-and-hull-loft).
+
+## 3. Upright hydrostatics
+
+**Plugin:** `hydro-table`. **Python:** `shipshape hydro`, `hydrostatics.upright`.
+**Spec:** HS-01 to HS-03, HS-07.
+
+### Inputs
+
+| Input | Plugin field | Python option | Unit | Default |
+| --- | --- | --- | --- | --- |
+| Drafts | **First draft**, **Last draft**, **Drafts** (count) | `--drafts a:b:step` or `a,b,c` | Plugin: mm. Python: m | 500 to 2500 mm, 5 drafts |
+| Midship station (for Am, Cm, Cp) | **Midship from AP** | `--midship` | Plugin: mm. Python: m | Plugin: middle of the hull. Python: middle of the waterline at each draft |
+| Side view drawing | **Drawing: side view with waterlines**, **Side view from**, **Design displacement for the DWL** | - | t | Off, starboard, 0 (no DWL) |
+| Curves drawing | **Drawing: hydrostatic curves** | - | - | Off |
+| Table drawing | **Drawing: table** | - | - | Off |
+
+Plus the [common inputs](#1-common-inputs).
+
+**Important:** The plugin and Python use different midship stations by default. Give
+**Midship from AP** to compare the two.
+
+### Outputs
+
+One row for each draft: draft, ∇, Δ, LCB, TCB, KB, Awp, LCF, TCF, IT, IL, BMt, BMl, KMt, KMl,
+TPC, MCT, WSA, LWL, BWL, Am, Cb, Cp, Cm, Cwp, and notes. Python writes CSV or JSON (`--out`).
+
+### Method
+
+- ∇, LCB, TCB and KB: the submerged piece below the waterplane.
+- Awp, LCF, IT and IL: the cut face, through a thin prism extruded from it.
+- MCT = Δ·BMl / (100·L). BMl takes the place of GMl. L is `--lpp`, else LWL.
+- WSA: the wetted faces, without the waterplane.
+
+## 4. Bonjean curves
+
+**Python only:** `shipshape bonjean`, `hydrostatics.bonjean`. **Spec:** HS-04.
+
+| Input | Option | Unit |
+| --- | --- | --- |
+| Stations | `--stations a:b:step` or `a,b,c` | m from AP |
+| Drafts | `--drafts` | m |
+
+**Outputs:** the section area at each station and draft, and the sectional area curve.
+
+## 5. Range of waterlines
+
+**Python only:** `shipshape waterlines`, `waterlines.waterline_range`. **Spec:** HS-08.
+
+| Input | Option | Unit | Default |
+| --- | --- | --- | --- |
+| Displacement range | `--displacement MIN MAX STEP` | t | Necessary |
+| Centre of gravity | `--g LCG,TCG,KG` | m | None: even keel. With `--g`: free trim (TCG is not used) |
+| Midship | `--midship` | m from AP | Half of LPP |
+| Sketches | `--save file.sc`, `--no-labels` | - | No sketches |
+
+**Outputs:** for each displacement: drafts at AP, midship and FP, trim, LWL, BWL, the ends of
+the waterline and LCB. With `--save`: a profile sketch `SS_WL_<Δ>t` for each displacement and a
+body plan sketch `SS_WL_body_plan`, in the folder `Shipshape waterlines`.
+
+**Time:** 100 ft hull, 5 waterlines: about 50 s at even keel, 110 s with free trim.
+
+## 6. Free-floating equilibrium
+
+**Plugin:** part of `stab-gz`. **Python:** `shipshape equilibrium`, `stability.equilibrium`.
+**Spec:** HS-05.
+
+| Input | Plugin field | Python option | Unit | Default |
+| --- | --- | --- | --- | --- |
+| Displacement | **Displacement** or **Loading condition** | `--displacement` | t | Necessary |
+| LCG | **LCG from AP** | first value of `--g` | m | Plugin: upright LCB (even keel) |
+| TCG | **TCG** | second value of `--g` | m | 0 |
+| KG | **KG above the baseline** | third value of `--g` | m | Necessary |
+| Free surface moment | **Free surface moment** | from the loading data | t·m | 0 |
+| Reference station | **Reference station from AP** | - | mm | Middle of the hull |
+
+**Outputs:** Δ, ∇, draft at the reference station, drafts at AP and FP, trim (m and °), heel,
+LCB, TCB, VCB, GMt at that attitude, and the number of evaluations.
+
+**Method:** a Newton solver on three unknowns: waterplane level, trim and heel. The limits are
+1e-8 of the target volume and 1e-3 mm for the levers between B and G. The start is the upright
+draft from an Illinois (bracketed secant) search.
+
+## 7. GZ curve
+
+**Plugin:** `stab-gz`. **Python:** `shipshape gz`, `stability.gz_curve`. **Spec:** ST-01, ST-03.
+
+| Input | Plugin field | Python option | Unit | Default |
+| --- | --- | --- | --- | --- |
+| Displacement and centre of gravity | as in [section 6](#6-free-floating-equilibrium) | `--displacement`, `--g` | t, m | Necessary |
+| Heels | **Last heel**, **Heel step** | `--heels a:b:step` | ° | 0 to 80 in 5° steps |
+| Free trim | **Free trim** | - | - | On |
+| Downflooding points | **Downflooding points** (text: `name x y z; ...`) | `--point name=x,y,z` (one for each point) | m | None |
+
+**Outputs:** for each heel: GZ, waterplane level, draft, trim, trim angle, LCB, TCB, VCB, and
+the height of each named point above the water. Also the heel at which each point goes under
+(φf is the smallest).
+
+**Method:** at each heel the solver finds the level and the trim that give the displacement and
+put B in line with G along the ship (free trim). GZ is the lever between B and G across the
+ship. KG includes the free-surface correction.
+
+## 8. Stability criteria
+
+**Plugin:** `stab-gz`, field **Criteria**. **Python:** `shipshape condition --criteria`,
+`criteria.assess`. **Spec:** ST-04 to ST-06.
+
+| Set | Plugin | Python | Checks |
+| --- | --- | --- | --- |
+| IMO 2008 IS Code, Part A, 2.2 | `is2008-2.2` (default) | `is2008-2.2` (default) | 2.2.1.1 to 2.2.1.3 areas, 2.2.2 GZ at 30° or more, 2.2.3 angle of the largest GZ, 2.2.4 GM0 |
+| Part A, 2.2 and 2.3 | `is2008-general` | `is2008-general` | The 2.2 checks and the [weather criterion](#9-weather-criterion) |
+| None | `none` | - | No checks |
+| A user set | - | `--criteria my-set.json` | Your checks |
+
+A user set is a JSON file: `name`, `note` and a list of `checks`. Each check has `id`, `text`,
+`kind` and a limit (`min` or `max`). The kinds are:
+
+| Kind | Value | Other keys |
+| --- | --- | --- |
+| `area` | Area under GZ (m·rad) | `from`, `to` (°), `to_flooding` |
+| `gz_max_from` | Largest GZ (m) at `from` or more | `from`, `to_flooding` |
+| `angle_of_max_gz` | Heel of the largest GZ (°) | - |
+| `gm0` | Initial GM with the free-surface correction (m) | - |
+| `gz_at` | GZ at a heel (m) | `at` |
+| `weather_heel` | θ0 of Part A, 2.3 (°) | `max` |
+| `weather_area` | Area b of Part A, 2.3 (m·rad); the limit is area a | - |
+
+Example:
+
+```json
+{"id": "2.2.1.3", "kind": "area", "from": 30, "to": 40, "to_flooding": true, "min": 0.030}
+```
+
+**Outputs:** for each check: value, limit and pass or fail. The Python exit code is 1 when a
+check fails. Between the calculated heels, GZ is a natural cubic spline.
+
+## 9. Weather criterion
+
+**Plugin:** `windage-item`, `weather-inputs`, then `stab-gz` with `is2008-general`.
+**Python:** `weather` in the loading file, `shipshape condition --criteria is2008-general`.
+**Spec:** ST-04 (2.3).
+
+| Input | Plugin field | Loading JSON key | Unit | Default |
+| --- | --- | --- | --- | --- |
+| Windage items (deckhouses, masts, sails, deck cargo) | **Windage item**: **Name**, **Lateral area above the water**, **Centre of the area above the baseline** | `weather.windage`: `name`, `area`, `z` | m², m | None |
+| Hull profile from the design | **Add the hull's profile from the design** | - | - | On |
+| Deck edge immersion angle (θ0 limit) | **Find the deck edge from the design** | - | - | On |
+| Bilge keel and bar keel area | **Bilge keel and bar keel area** | `weather.bilge_keel_area` | m² | 0 |
+| Sharp bilges (k = 0.7) | **Sharp bilges** | - | - | Off |
+| Roll period | **Roll period** (0: the 2.3.4 formula) | - | s | 0 |
+
+The solver finds B, d, Lwl and Cb at the equilibrium draft, KG and GM from the loading, and φf
+from the downflooding points. The GZ curve must go to 50° or more.
+
+**Outputs:** lw1, lw2, θ0, θ1, θ2 and areas a and b, for wind to each side. The worse side
+counts. With TCG = 0 the port side is the mirror of the starboard side. Else the plugin also
+calculates GZ to port: the run takes about twice as long.
+
+**Limits:** A warning comes when B/d, KG/d or the roll period is out of the range of the 2.3
+tables (2.3.5). The 2.3.4 tables were typed from memory. Check them against the IS Code before
+you use the results.
+
+## 10. KN cross curves
+
+**Plugin:** `kn-table`. **Python:** `shipshape kn`, `stability.kn_table`. **Spec:** ST-02.
+
+| Input | Plugin field | Python option | Unit | Default |
+| --- | --- | --- | --- | --- |
+| Displacements | **First displacement**, **Last displacement**, **Displacements** | `--displacements a:b:step` | t | Plugin: 5 |
+| Heels | **Last heel**, **Heel step** | `--heels` | ° | 0 to 80 in 5° steps |
+| Drawings | **Drawing: KN chart**, **Drawing: table** | - | - | Off |
+
+**Outputs:** KN at each displacement and heel, and the LCG used. G is on the baseline at the
+upright LCB, with free trim. GZ for a KG is KN − KG·sin φ.
+
+## 11. Loading data
+
+**Plugin:** `weight-item`, `tank`, `condition`, `loading-data`, `windage-item`,
+`weather-inputs`. **Python:** a loading JSON file (`--loading`), `shipshape.loading`.
+**Spec:** WT-01 to WT-06.
+
+The plugin keeps one set in the design file. The format is the same JSON in both front ends.
+Units: t, m, m³, t/m³. Positions are in the ship frame.
+
+```json
+{
+  "items": [
+    {"name": "Lightship", "group": "lightship", "mass": 80.0, "lcg": 13.2, "tcg": 0.0, "vcg": 1.9},
+    {"name": "Generator", "group": "lightship", "body": "GenSet"},
+    {"name": "ROV", "group": "deadweight", "body": "ROV", "mass": 3.2}
+  ],
+  "tanks": [
+    {"name": "FO 1P", "body": "FO1P", "density": 0.85},
+    {"name": "FW", "box": {"x": [4.0, 6.0], "y": [-1.0, 1.0], "z": [0.0, 1.2]}, "density": 1.0}
+  ],
+  "conditions": [
+    {"name": "Full load departure", "items": ["Lightship", "Generator", "ROV"],
+     "fills": {"FO 1P": 98, "FW": {"volume": 0.25}}}
+  ],
+  "weather": {"windage": [{"name": "Wheelhouse", "area": 18.0, "z": 4.6}], "bilge_keel_area": 1.2}
+}
+```
+
+| Part | Rules |
+| --- | --- |
+| Weight item | `group` is `lightship` or `deadweight`. Give `mass`, `lcg`, `tcg` and `vcg`, or a `body`. A body gives its mass and centre from its material. A typed `mass` replaces the material mass and keeps the body's centre |
+| Tank | A closed `body`, or a `box` that cuts the inside of the hull. Leave out an axis of the box for no cut on that axis. Tanks are moulded: no plate thickness or structure is taken off |
+| Fill | A % of the tank volume, or `{"volume": m³}`. The fill plane is level, with the ship upright |
+| Free-surface moment | Density × the second moment of the fill plane about its own longitudinal axis (the largest value, as the IS Code takes for a tank that is not full). A full or empty tank has none |
+
+Plugin text fields:
+
+- **Items on board**: names with `,` between. Default: all.
+- **Tank fills**: a tank name and a fill, with `;` between. For example: `FO 1P 98; FW 0.25 m3`.
+- **Downflooding points**: `name x y z`, with `;` between. For example: `Vent 20 -2 3; Hatch 12 1.5 2.8`.
+- **Remove it**: removes the entry of that name. The data must stay correct: remove a condition
+  before the items that it names.
+- **Loading data**, **Mode**: `merge` adds and changes entries. `replace` replaces all of the data.
+
+An example is in [examples/hull-100ft/loading.json](../examples/hull-100ft/loading.json). Its
+weights and tanks are assumed values, not data of a real vessel.
+
+## 12. Tank calibration tables
+
+**Plugin:** `tank-table`. **Python:** `shipshape tanks`, `loading.calibration`. **Spec:** WT-05.
+
+| Input | Plugin field | Python option | Default |
+| --- | --- | --- | --- |
+| Tank | **Tank name** | `--tank` | All tanks |
+| Steps from empty to full | **Steps from empty to full** (1 to 50) | `--steps` | 10 |
+| Loading data | in the design | `--loading` | Necessary |
+
+**Outputs:** for each step: sounding, ullage, volume, mass, LCG, TCG, VCG and FSM. The sounding
+is the height above the lowest point of the tank, with the ship upright.
+
+## 13. Loading conditions report
+
+**Plugin:** `loading-report`. **Python:** `shipshape condition` (one condition for each run).
+
+| Input | Plugin field | Default |
+| --- | --- | --- |
+| Condition | **Loading condition** | All |
+| Drawing | **Drawing: table** | Off |
+
+**Outputs:** Δ, LCG, TCG, KG and FSM of each condition. A tank level comes from an Illinois
+search on the tank volume.
+
+## 14. Lightship and KG estimate
+
+**Plugin:** `lightship-estimate`. **Python:** `shipshape lightship`, `lightship.estimate`.
+See [lightship.md](lightship.md).
+
+| Input | Plugin field | Python option | Unit | Default |
+| --- | --- | --- | --- | --- |
+| Plating density | **Plating density** | `--material-density` | t/m³ | 7.85 (steel). Aluminium: 2.66 |
+| Shell plating | **Shell plating thickness** | `--shell-mm` | mm | 7 |
+| Deck plating | **Deck plating thickness** | `--deck-mm` | mm | 6 |
+| Transom | **Transom thickness** | `--transom-mm` | mm | The shell thickness |
+| Bulkheads | **Bulkhead thickness**, **Bulkheads** | `--bulkhead-mm`, `--bulkheads` | mm, m from AP | 5 mm, none |
+| Inner decks | **Inner deck thickness**, **Inner decks** | `--inner-deck-mm`, `--inner-decks` | mm, m above the baseline | The deck thickness, none |
+| Deckhouse | **Deckhouse bodies**, **Deckhouse plating thickness** | `--house`, `--house-mm` | mm | None, 4 mm |
+| Framing | **Framing** | `--framing` | Plugin: %. Python: fraction | 40 % |
+| Margin | **Margin** | `--margin` | Plugin: %. Python: fraction | 5 % |
+| KG margin | **KG margin** | `--kg-margin` | Plugin: mm. Python: m | 0 |
+| DWL draft for the deadweight | **DWL draft for the deadweight** | `--dwl` | Plugin: mm. Python: m | Not calculated |
+| Other lightship items | the loading data | `--loading` | - | None |
+| Write the estimate as items | **Put the estimate in the loading data as weight items** | `--write-loading` | - | Plugin: on |
+
+**Method:** mass = face area × thickness × density, for each part of the structure. Framing is
+a fraction of the plating mass. Margin is a fraction of the structure mass. The lightship is
+the structure and the `lightship` items of the loading data.
+
+**Outputs:** mass and centre of each part, the lightship mass, LCG, TCG, VCG and KG, the
+floating position of the lightship, and the deadweight to the DWL. With the write option, the
+loading data gets items named `Estimate: ...` and the condition `Lightship (estimate)`.
+
+**Important:** The default thicknesses and percentages have no reference. Set them from your
+scantlings.
+
+## 15. Resistance and effective power
+
+**Plugin:** `resistance`. **Python:** `shipshape resistance`, `resistance.holtrop_mennen`.
+**Spec:** RP-01 to RP-03. See [resistance.md](resistance.md).
+
+| Input | Plugin field | Python option | Unit | Default |
+| --- | --- | --- | --- | --- |
+| Draft at even keel | **Draft, even keel** | `--draft` | Plugin: mm. Python: m | Plugin: 1000 mm |
+| Loading condition (in place of the draft) | **Loading condition** | `--loading`, `--condition` | - | None |
+| Speeds | **First speed**, **Last speed**, **Speeds** | `--speeds a:b:step` | kn | 2 to 12 kn, 11 speeds |
+| Stern shape (Cstern) | **Stern shape** | `--stern` | - | normal. Also u, v, pram |
+| Appendages | **Appendage bodies** or **Appendage wetted area** | `--appendages` or `--sapp` | m² | None |
+| Appendage form factor 1+k2 | **Appendage form factor 1+k2** | `--k2` | - | 1.5 |
+| iE from the formula | **Entrance angle iE from Holtrop's formula** | `--ie-formula` | - | Off (measured) |
+| S from the formula | **Wetted area S from Holtrop's formula** | `--s-formula` | - | Off (measured) |
+| Drawings | **Drawing: resistance and power charts**, **Drawing: table** | - | - | Off |
+
+**Measured inputs:** L (LWL), B (BWL), ∇, LCB, Cm, Cwp, S, the transom area AT, the bulb area
+ABT and its height hB, the half angle of entrance iE, and the appendage wetted area SAPP. At a
+loading condition, the hull is measured upright at the mean draft. TF and TA come from the
+equilibrium.
+
+**Outputs:** for each speed: Fn, Rn, CF, RF, RAPP, RW, RB, RTR, RA, RT and PE. Python writes
+CSV (the table) or JSON (the measured inputs, the inputs used and the table).
+
+**Limits:**
+
+- The method is for displacement hulls. A row above Fn 0.45 gets a note.
+- The hull is measured upright. A trim changes only TF and TA.
+- One 1+k2 for all appendages.
+- Holtrop's correlation allowance is for ships. It is large for a small craft.
+- A Cp of 0.95 or more (a box barge) stops the run.
+- Propulsion (step R3) is not done.
+
+## 16. Assembly analysis
+
+**Python only:** `shipshape assembly`, `assembly.read`, `assembly.make_envelope`.
+**Spec:** AS-01 to AS-06, AS-11. See [assembly.md](assembly.md).
+
+| Input | Option | Default |
+| --- | --- | --- |
+| Roles | the component property `shipshape.role`, or `--role component=role` | The role of the parent |
+| Envelope from plates | `--envelope-from` | None |
+| Open deck cap | `--cap` (m above the baseline) | None |
+| Mass of a `mass-item` | the property `shipshape.mass_kg` | Necessary for that role |
+| Centre of a `mass-item` | the property `shipshape.cg_mm` (x,y,z in mm, component axes) | The centre of its bodies |
+| Write the weight groups | `--loading`, `--write-loading` | No |
+| Floating position | `--no-afloat` to skip it | Calculated |
+
+Roles: `envelope`, `weight`, `mass-item`, `appendage`, `tank`, `opening`, `windage`, `ignore`.
+
+**Outputs:** the hull bodies, a weight line for each body with mass, the weight groups (one for
+each top-level sub-assembly), the compartments of the envelope, and warnings.
+
+**Limits:** A gap between two plates lets the outside air into a compartment. That compartment
+is then not in the envelope. A body with no material gets 1.29 g/cm³ from SolidCraft: a warning
+comes. The plugin entries for assemblies (step A2) are not done.
+
+## 17. Table of offsets and lines plan
+
+**Plugin:** `export-lines`, `lines-drawing`. **Python:** `shipshape offsets`. **Spec:** EX-01
+to EX-04.
+
+| Input | Plugin field | Python option | Unit | Default |
+| --- | --- | --- | --- | --- |
+| Stations | **Stations from AP to FP** | `--stations` (spaces) | - | Plugin: 11. Python: 20 spaces |
+| Length between perpendiculars | **Length between perpendiculars** | - | mm | The bow end of the hull |
+| Waterline spacing | **Waterline spacing** | `--dz` | Plugin: mm. Python: m | Plugin: automatic. Python: 0.1 m |
+| Highest waterline | - | `--top` | m | Necessary |
+| Buttock spacing | **Buttock spacing** | - | mm | Automatic |
+| DWL | **DWL draft** | - | mm | 0 (none) |
+| Chord tolerance | **Chord tolerance** | - | mm | 0.25 |
+| Sheet | **Sheet** (lines drawing) | - | - | A2 |
+
+**Outputs:** `export-lines` writes `<name>.dxf` (layers `STATIONS`, `WATERLINES`, `BUTTOCKS`,
+`DWL`, `GRID`, `PROFILE`, `TEXT`), one DXF for each station, and `<name>-offsets.csv` (mm).
+`lines-drawing` makes the drawing "Shipshape lines", and the table of offsets on a second
+sheet. Python writes the half-breadths as CSV.
+
+**Limits:** No deck edge in the half-breadth plan. No diagonals.
+
+## 18. CFD export
+
+**Plugin:** `export-cfd`. **Spec:** EX-07 to EX-09.
+
+| Field | Unit | Default |
+| --- | --- | --- |
+| **File name** | - | `hull` |
+| **STL units** | - | m. Also mm |
+| **Half hull** | - | Off. On: the port half, closed on the centreplane |
+| **Chord tolerance** | mm | 1 |
+| **Ship coordinates** | - | On |
+| **Draft for the sidecar data**, **LCG from AP for the sidecar** | mm, m | None, LCB |
+| **Also write an OpenFOAM case stub** | - | Off |
+| **Write the files** | - | On. Off: only make and check the mesh |
+
+**Outputs:** `<name>.stl` (binary, closed, normals out), `<name>.json` (sidecar
+`shipshape-cfd/1`: triangle count, box, volume, area; at the draft: LWL, BWL, ∇, Δ, wetted
+surface, LCB, KB), and optional `<name>-openfoam/`.
+
+**Limits:** The plugin writes only in the approved `exports` folder. SolidCraft gives a plugin
+at most 16 384 triangles for one body: the plugin then uses a larger tolerance and says so. The
+OpenFOAM stub is not a complete case. For STEP, use File › Export in the app.
+
+## 19. Drawings and drawing units
+
+Each analysis entry has drawing boxes. A new run replaces the drawing of the same name.
+
+| Drawing | Entry | Content |
+| --- | --- | --- |
+| Shipshape hydrostatics | `hydro-table` | Side view with waterlines, hydrostatic curves, table |
+| Shipshape stability | `stab-gz` | GZ curve, GZ table, criteria table |
+| Shipshape KN | `kn-table` | KN chart, table |
+| Shipshape loading | `loading-report` | Table of conditions |
+| Shipshape tanks | `tank-table` | Calibration tables |
+| Shipshape lightship | `lightship-estimate` | Lightship table |
+| Shipshape resistance | `resistance` | RT, RF, RW and PE charts, table |
+| Shipshape lines | `lines-drawing` | Lines plan, table of offsets |
+| Shipshape arrangement | `arrangement-drawing` | Profile, plan, up to 4 sections, names of tanks and items |
+
+`drawing-units` sets the units on the drawings:
+
+| Field | Values |
+| --- | --- |
+| **Lengths, heights and centres** | m (default), ft |
+| **Masses and displacement** | t (default), kg, LT |
+| **Offsets and plate thickness** | mm (default), cm, m, in, ft |
+
+With ft, the drawings show TPI and MCT per inch. The calculations, the reply and the notes stay
+in SI. See [phase4.md](phase4.md) and [plugin/README.md](../plugin/README.md#drawings).
+
+## 20. Validation
+
+| Gate | Command | What it checks | Report |
+| --- | --- | --- | --- |
+| Gate 1 (V-01, V-02) | `shipshape gate1` | Box barge and exact Wigley hull against closed forms | [gate1-report.md](gate1-report.md) |
+| Gate 2 (V-03, V-04) | `shipshape gate2` | Box barge at trim and heel; the 100 ft hull by offsets and by a clipped mesh | [gate2-report.md](gate2-report.md) |
+| Gate 3 | `pytest tests/test_plugin_hull.py` | Hull setup and hull loft in the plugin | [phase3.md](phase3.md) |
+| V-06 | `pytest tests/test_resistance.py` | Holtrop-Mennen against the 1982 worked example | [resistance.md](resistance.md) |
+| V-10 | `pytest tests/test_assembly.py` | Assembly of a box barge | [assembly.md](assembly.md) |
+
+The plugin tests compare each plugin entry with the Python result.
