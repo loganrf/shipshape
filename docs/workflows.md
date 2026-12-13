@@ -1,6 +1,6 @@
 # Workflows
 
-As of 13 Dec 2026 (plugin 0.1.0, Python package 0.4.0, SolidCraft 0.62).
+As of 13 Dec 2026 (plugin 0.2.0, Python package 0.4.0, SolidCraft 0.62).
 
 This guide tells you which steps to do, in which order, for each usual task. For the inputs,
 the outputs and the method of each analysis, see [analyses.md](analyses.md). For the install
