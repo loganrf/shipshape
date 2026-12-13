@@ -156,7 +156,7 @@ def test_gz_box_and_criteria(cad, bodies):
     pts = {"deck_s": (10.0, -3.0, 3.0), "vent": (15.0, -2.0, 2.2)}
     res = run(cad, "stab-gz", bodies["box"], displacement_t=180.0 * RHO, lcg_m=10.0, kg_m=2.0, forward="+X",
               heel_max_deg=40, heel_step_deg=5,
-              flooding=[{"name": k, "x_m": x, "y_m": y, "z_m": z} for k, (x, y, z) in pts.items()])
+              flooding="; ".join(f"{k} {x} {y} {z}" for k, (x, y, z) in pts.items()))
     hull = Hull(bodies=[bodies["box"]])
     heels = list(range(0, 45, 5))
     c = gz_curve(cad, hull, 180.0 * RHO, 10.0, 0.0, 2.0, heels, points=pts)
@@ -225,3 +225,32 @@ def test_100ft_hull_gz():
         assert [ch["passed"] for ch in res["assessment"]["checks"]] == [ch.passed for ch in a.checks]
         notes = cad.call("note.list")["notes"]
         assert [n["text"].splitlines()[0][:20] for n in notes] == ["Shipshape: stability"]
+
+
+# -- results drawings ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("entry, params", [
+    ("hydro-table", dict(first_mm=500, last_mm=2500, count=5, draw_side=True, side="port", dwl_t=150.0,
+                         draw_curves=True, draw_table=True)),
+    ("stab-gz", dict(displacement_t=180.0 * RHO, lcg_m=10.0, kg_m=2.0, heel_max_deg=40, flooding="Vent 15 -2 2.2",
+                     draw_gz=True, draw_gz_table=True, draw_criteria=True)),
+    ("kn-table", dict(first_t=120.0 * RHO, last_t=180.0 * RHO, count=2, heel_max_deg=20, heel_step_deg=10,
+                      draw_kn=True, draw_table=True)),
+])
+def test_results_drawing(cad, bodies, entry, params):
+    """Each entry makes its drawing when a drawing box is on, and a new run replaces it."""
+    for _ in range(2):
+        res = run(cad, entry, bodies["box"], forward="+X", **params)
+    d = res["drawing"]
+    names = [x["name"] for x in cad.call("drawing.list")["drawings"]]
+    assert names.count(d["name"]) == 1
+    svg = cad.call("drawing.export", sheet=d["sheet"], format="svg")["svg"]
+    assert "<svg" in svg
+    off = run(cad, entry, bodies["box"], forward="+X", **{k: v for k, v in params.items() if not k.startswith("draw_")})
+    assert off["drawing"] is None
+
+
+def test_flooding_text_is_checked(cad, bodies):
+    with pytest.raises(Exception, match="name x y z"):
+        run(cad, "stab-gz", bodies["box"], displacement_t=180.0 * RHO, kg_m=2.0, forward="+X",
+            heel_max_deg=10, heel_step_deg=10, criteria="none", flooding="Vent 15 -2")

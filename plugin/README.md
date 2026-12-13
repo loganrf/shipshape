@@ -32,6 +32,12 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
   to compare the two.
 - **Lpp for MCT**: blank: LWL.
 - **Show the results in a note**: a table in a note above the hull. A new run replaces it.
+- **Drawing: side view with waterlines**, **Side view from**, **Design displacement for the
+  DWL**: a side view of the hull, from starboard (bow on the right) or port, with a line at each
+  draft (at most 8) and the DWL for the design displacement (0: no DWL).
+- **Drawing: hydrostatic curves**: Δ, KB, BMt, BMl, LCB, LCF, TPC and MCT against draft. Each
+  curve is a part of its largest value, so that all fit on one scale; the label gives that value.
+- **Drawing: table**: the table in the drawing.
 
 ### Stability fields
 
@@ -43,8 +49,12 @@ The hull and frame fields are the same as for Hydrostatics.
 - **Last heel**, **Heel step** (°): default 0° to 80° in 5° steps. The criteria need 40° or more.
 - **Free trim**: on by default, as in the Python code.
 - **Criteria**: IS Code 2.2, or none.
-- **Downflooding points**: name, x from AP, y to port, z above the baseline (m). The smallest
-  heel at which one goes under is φf for the criteria.
+- **Downflooding points**: one line of text, `name x y z` for each point, with `;` between
+  points. x is from AP, y to port, z above the baseline, all in m. For example:
+  `Vent 20 -2 3; Hatch 12 1.5 2.8`. The smallest heel at which one goes under is φf for the
+  criteria. (The app's form cannot show a list of objects, so this field is text.)
+- **Drawing: GZ curve**: GZ against heel, with the GM line (its slope at 0°, to 1 rad), φf and
+  the angle of the largest GZ. **Drawing: GZ table**, **Drawing: criteria table**.
 - **Reference station from AP** (mm): where the levels and the draft are measured, and where
   the plugin cuts the hull in two. Blank: the middle of the hull's length (as Python).
 
@@ -54,7 +64,16 @@ The reply has `equilibrium` (keys of `stability.Floating`), `curve` (the points 
 
 `kn-table` takes **First displacement**, **Last displacement** and **Displacements** (t), and
 the heel fields. The reply has `displacements`, `heels`, `kn` (one row for each displacement)
-and `lcg`.
+and `lcg`. **Drawing: KN chart** draws KN against displacement, one curve for each heel (KN
+against heel for one displacement). **Drawing: table** puts the table in the drawing.
+
+### Drawings
+
+Each entry has its own drawing: "Shipshape hydrostatics", "Shipshape stability" and
+"Shipshape KN", on one A3 sheet. A drawing box on the form adds that chart or table. A new run
+replaces the drawing of the same name. The charts and tables are one drawing symbol in paper
+mm, because a sheet sketch needs the app's Drawing workspace (docs/plugin-spike.md). A drawing
+symbol takes at most 64 texts, so long tables show every n-th row; the reply has all rows.
 
 The reply also has `frame` (the ship frame used) and `budget` (host calls, guest time, fuel).
 

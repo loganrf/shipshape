@@ -147,8 +147,8 @@
     "displacement": {
       "type": "number",
       "title": "Displacement",
-      "exclusiveMinimum": 0,
-      "unit": "t"
+      "unit": "t",
+      "minimum": 0
     },
     "lcg": {
       "type": "number",
@@ -185,9 +185,9 @@
       "type": "number",
       "title": "Heel step",
       "default": 5,
-      "exclusiveMinimum": 0,
       "maximum": 90,
-      "unit": "°"
+      "unit": "°",
+      "minimum": 0
     },
     "free_trim": {
       "type": "boolean",
@@ -210,39 +210,10 @@
       ]
     },
     "flooding": {
-      "type": "array",
+      "type": "string",
       "title": "Downflooding points",
-      "description": "Openings in the ship frame: x from AP, y to port, z above the baseline",
-      "maxItems": 20,
-      "items": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "x_m": {
-            "type": "number",
-            "title": "x",
-            "unit": "m"
-          },
-          "y_m": {
-            "type": "number",
-            "title": "y",
-            "unit": "m"
-          },
-          "z_m": {
-            "type": "number",
-            "title": "z",
-            "unit": "m"
-          }
-        },
-        "required": [
-          "x_m",
-          "y_m",
-          "z_m"
-        ]
-      }
+      "default": "",
+      "description": "Openings as name x y z in m (x from AP, y to port, z above the baseline), separated by ';'. For example: Vent 20 -2 3; Hatch 12 1.5 2.8"
     },
     "x_ref": {
       "type": "number",
@@ -252,14 +223,14 @@
     "first_t": {
       "type": "number",
       "title": "First displacement",
-      "exclusiveMinimum": 0,
-      "unit": "t"
+      "unit": "t",
+      "minimum": 0
     },
     "last_t": {
       "type": "number",
       "title": "Last displacement",
-      "exclusiveMinimum": 0,
-      "unit": "t"
+      "unit": "t",
+      "minimum": 0
     },
     "count_t": {
       "type": "integer",
@@ -267,6 +238,70 @@
       "default": 5,
       "minimum": 1,
       "maximum": 50
+    },
+    "draw_curves": {
+      "type": "boolean",
+      "title": "Drawing: hydrostatic curves",
+      "default": false,
+      "description": "A chart of Δ, KB, BMt, BMl, LCB, LCF, TPC and MCT against draft, in the drawing \"Shipshape hydrostatics\". A new run replaces it."
+    },
+    "draw_table": {
+      "type": "boolean",
+      "title": "Drawing: table",
+      "default": false,
+      "description": "The results table in the drawing of this entry. A new run replaces it."
+    },
+    "draw_gz": {
+      "type": "boolean",
+      "title": "Drawing: GZ curve",
+      "default": false,
+      "description": "The GZ curve with GM, φf and the angle of the largest GZ, in the drawing \"Shipshape stability\". A new run replaces it."
+    },
+    "draw_gz_table": {
+      "type": "boolean",
+      "title": "Drawing: GZ table",
+      "default": false,
+      "description": "GZ, draft, trim and B at each heel, in the drawing \"Shipshape stability\"."
+    },
+    "draw_criteria": {
+      "type": "boolean",
+      "title": "Drawing: criteria table",
+      "default": false,
+      "description": "Each criterion with its value, limit and result, in the drawing \"Shipshape stability\"."
+    },
+    "draw_kn": {
+      "type": "boolean",
+      "title": "Drawing: KN chart",
+      "default": false,
+      "description": "KN against displacement, one curve for each heel, in the drawing \"Shipshape KN\". A new run replaces it."
+    },
+    "draw_side": {
+      "type": "boolean",
+      "title": "Drawing: side view with waterlines",
+      "default": false,
+      "description": "A side view of the hull with a line at each draft (at most 8) and the DWL, in the drawing \"Shipshape hydrostatics\". A new run replaces it."
+    },
+    "side": {
+      "type": "string",
+      "title": "Side view from",
+      "default": "starboard",
+      "oneOf": [
+        {
+          "const": "starboard",
+          "title": "Starboard (bow on the right)"
+        },
+        {
+          "const": "port",
+          "title": "Port (bow on the left)"
+        }
+      ]
+    },
+    "dwl_t": {
+      "type": "number",
+      "title": "Design displacement for the DWL (0: no DWL)",
+      "default": 0,
+      "minimum": 0,
+      "unit": "t"
     }
   },
   "runtime": {
@@ -281,7 +316,13 @@
       "component.properties",
       "note.list",
       "note.add",
-      "note.update"
+      "note.update",
+      "drawing.list",
+      "drawing.delete",
+      "drawing.create",
+      "drawing.symbol.define",
+      "drawing.symbol.place",
+      "drawing.view.base"
     ],
     "entries": [
       {
@@ -335,6 +376,21 @@
             },
             "note": {
               "$ref": "#/$defs/note"
+            },
+            "draw_side": {
+              "$ref": "#/$defs/draw_side"
+            },
+            "side": {
+              "$ref": "#/$defs/side"
+            },
+            "dwl_t": {
+              "$ref": "#/$defs/dwl_t"
+            },
+            "draw_curves": {
+              "$ref": "#/$defs/draw_curves"
+            },
+            "draw_table": {
+              "$ref": "#/$defs/draw_table"
             }
           }
         }
@@ -413,6 +469,15 @@
             },
             "note": {
               "$ref": "#/$defs/note"
+            },
+            "draw_gz": {
+              "$ref": "#/$defs/draw_gz"
+            },
+            "draw_gz_table": {
+              "$ref": "#/$defs/draw_gz_table"
+            },
+            "draw_criteria": {
+              "$ref": "#/$defs/draw_criteria"
             }
           }
         }
@@ -475,6 +540,12 @@
             },
             "note": {
               "$ref": "#/$defs/note"
+            },
+            "draw_kn": {
+              "$ref": "#/$defs/draw_kn"
+            },
+            "draw_table": {
+              "$ref": "#/$defs/draw_table"
             }
           }
         }

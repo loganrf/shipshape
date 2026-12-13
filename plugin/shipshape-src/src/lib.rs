@@ -13,10 +13,12 @@
 wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
 
 pub mod criteria;
+pub mod draw;
 pub mod frame;
 pub mod host;
 pub mod hydro;
 pub mod note;
+pub mod plots;
 pub mod stab;
 
 use craft::host::limits;
@@ -59,7 +61,9 @@ fn hydro_table(p: &Value) -> Result<Value, PluginError> {
     if p["note"].as_bool().unwrap_or(true) {
         show_note(note::HYDRO, &note::hydro_text(&rows, hull.density), &whole)?;
     }
-    Ok(json!({"rows": rows, "frame": hull.frame.to_json(), "density": hull.density}))
+    let mut out = json!({"rows": rows, "frame": hull.frame.to_json(), "density": hull.density});
+    out["drawing"] = json!(plots::hydro(p, &out, &hull, &whole)?);
+    Ok(out)
 }
 
 /// `stab-gz`: the equilibrium, the GZ curve, the downflooding angles and the criteria for one
@@ -100,7 +104,7 @@ fn stab_gz(p: &Value) -> Result<Value, PluginError> {
         criteria::assess(&heels, &gz, gm0, flood_angle, disp, kg_fluid).map_err(|e| invalid("heel_max_deg", e))?
     };
     let flooding: serde_json::Map<String, Value> = curve.flooding.iter().map(|(k, a)| (k.clone(), json!(a))).collect();
-    let out = json!({
+    let mut out = json!({
         "equilibrium": fl,
         "curve": {"displacement": disp, "lcg": lcg, "tcg": tcg, "kg": kg_fluid,
                   "points": curve.points.iter().map(|q| q.json.clone()).collect::<Vec<_>>(),
@@ -112,6 +116,7 @@ fn stab_gz(p: &Value) -> Result<Value, PluginError> {
     if p["note"].as_bool().unwrap_or(true) {
         show_note(note::STAB, &note::stab_text(&out), &whole)?;
     }
+    out["drawing"] = json!(plots::stab(p, &out, &hull.bodies.join(", "))?);
     Ok(out)
 }
 
@@ -133,11 +138,12 @@ fn kn_table(p: &Value) -> Result<Value, PluginError> {
         kn.push(c.points.iter().map(|q| q.gz).collect::<Vec<_>>());
         lcgs.push(lcb);
     }
-    let out = json!({"displacements": disps, "heels": heels, "kn": kn, "lcg": lcgs,
+    let mut out = json!({"displacements": disps, "heels": heels, "kn": kn, "lcg": lcgs,
                      "frame": hull.frame.to_json(), "density": hull.density});
     if p["note"].as_bool().unwrap_or(true) {
         show_note(note::KN, &note::kn_text(&out), &whole)?;
     }
+    out["drawing"] = json!(plots::kn(p, &out, &hull.bodies.join(", "))?);
     Ok(out)
 }
 
@@ -184,13 +190,27 @@ fn heels(p: &Value) -> Result<Vec<f64>, PluginError> {
     Ok(out)
 }
 
-/// Downflooding points: `[{"name": "Vent", "x_m": .., "y_m": .., "z_m": ..}, ...]` in the ship frame.
+/// Downflooding points in the ship frame (m), as text: `name x y z`, separated by `;`. A point
+/// without a name gets one ("point 1"). An array of `{"name", "x_m", "y_m", "z_m"}` also works.
 fn flooding_points(p: &Value) -> Result<Vec<(String, V3)>, PluginError> {
     let mut out = Vec::new();
-    for (i, q) in p["flooding"].as_array().into_iter().flatten().enumerate() {
-        let c = |k: &str| q[k].as_f64().ok_or_else(|| invalid("flooding", format!("point {} needs {k}", i + 1)));
-        let name = q["name"].as_str().filter(|s| !s.is_empty()).map(str::to_string).unwrap_or(format!("point {}", i + 1));
-        out.push((name, [c("x_m")?, c("y_m")?, c("z_m")?]));
+    if let Some(list) = p["flooding"].as_array() {
+        for (i, q) in list.iter().enumerate() {
+            let c = |k: &str| q[k].as_f64().ok_or_else(|| invalid("flooding", format!("point {} needs {k}", i + 1)));
+            let name = q["name"].as_str().filter(|s| !s.is_empty()).map(str::to_string).unwrap_or(format!("point {}", i + 1));
+            out.push((name, [c("x_m")?, c("y_m")?, c("z_m")?]));
+        }
+        return Ok(out);
+    }
+    for (i, item) in p["flooding"].as_str().unwrap_or("").split(';').map(str::trim).filter(|s| !s.is_empty()).enumerate() {
+        let words: Vec<&str> = item.split_whitespace().collect();
+        let nums: Vec<f64> = words.iter().rev().take(3).rev().filter_map(|w| w.replace(',', ".").parse().ok()).collect();
+        if words.len() < 3 || nums.len() != 3 {
+            return Err(invalid("flooding", format!("give each point as: name x y z (m); `{item}` is not like that")));
+        }
+        let name = words[..words.len() - 3].join(" ");
+        let name = if name.is_empty() { format!("point {}", i + 1) } else { name };
+        out.push((name, [nums[0], nums[1], nums[2]]));
     }
     Ok(out)
 }

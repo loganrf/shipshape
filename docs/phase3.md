@@ -9,7 +9,7 @@ with the Python code on the validation bodies.
 | 1 | `hydro-table`: upright hydrostatics (HS-01 to HS-03, HS-07) | Done 13 Dec 2026 |
 | 2 | `stab-gz`, `kn-table`: equilibrium (HS-05), GZ (ST-01), KN (ST-02), downflooding (ST-03), IS Code 2.2 (ST-04) | Done 13 Dec 2026 |
 | 3 | `weights.edit`: items, tanks and loading conditions, kept in the design | Next |
-| 4 | `export.lines`, `export.cfd`, and the results drawing | |
+| 4 | `export.lines`, `export.cfd` (the results drawing is done) | |
 | 5 | `hull.setup`, `hull.loft`; Gate 3 | |
 
 Gate 3: CI is green, and a design file opens without the plugin.
@@ -38,6 +38,14 @@ Not in step 2:
   points. It can come with step 3, where the loading conditions are kept.
 - Loading conditions from weight items and tanks. For now, give Δ, LCG, TCG, KG and the free
   surface moment. Step 3 adds them.
+
+## Results drawings (before step 3)
+
+Logan asked for the GZ curve as a chart, and for a check box for each chart (13 Dec 2026). So
+the results drawing moved before step 3. Each entry has drawing check boxes: Hydrostatics (side
+view with waterlines and DWL, hydrostatic curves, table), Stability (GZ curve, GZ table,
+criteria table) and KN (KN chart, table). The Stability form's downflooding points are now one
+text field, because the app's form cannot show a list of objects.
 
 Rules from the spike (docs/plugin-spike.md) that the plugin follows:
 
