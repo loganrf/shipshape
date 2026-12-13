@@ -12,15 +12,20 @@
 //! - `kn-table`: KN cross curves (ST-02).
 //! - `weight-item`, `tank`, `condition`, `loading-data`, `weather-inputs`, `windage-item`: the loading data kept in the design
 //!   (WT-01 to WT-06); `loading-report`: the weight and centre of each condition.
+//! - `export-cfd`: the hull as STL with a sidecar JSON and an OpenFOAM case stub (EX-07 to EX-09).
+//! - `export-lines`: the lines plan and station sections as DXF, and the table of offsets (EX-01 to EX-04).
 
 wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
 
 pub mod criteria;
 pub mod draw;
+pub mod export;
 pub mod frame;
 pub mod host;
 pub mod hydro;
+pub mod lines;
 pub mod loading;
+pub mod mesh;
 pub mod note;
 pub mod plots;
 pub mod stab;
@@ -52,6 +57,8 @@ impl Guest for Plugin {
             "weather-inputs" => weather_inputs(&p)?,
             "windage-item" => windage_item(&p)?,
             "loading-report" => loading_report(&p)?,
+            "export-cfd" => export_cfd(&p)?,
+            "export-lines" => export_lines(&p)?,
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
         };
         let end = limits::get();
@@ -505,6 +512,28 @@ fn loading_report(p: &Value) -> Result<Value, PluginError> {
     }
     res["drawing"] = json!(plots::loading(p, &res, &hull.bodies.join(", "))?);
     Ok(res)
+}
+
+/// `export-cfd`: the hull as STL, a sidecar JSON and an OpenFOAM case stub, in the plugin's
+/// export folder.
+fn export_cfd(p: &Value) -> Result<Value, PluginError> {
+    let (hull, whole) = hull_input(p)?;
+    let out = export::cfd(p, &hull)?;
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::CFD, &export::cfd_text(note::CFD, &out), &whole)?;
+    }
+    Ok(out)
+}
+
+/// `export-lines`: the lines plan DXF, the station DXF files and the offsets CSV, in the
+/// plugin's export folder.
+fn export_lines(p: &Value) -> Result<Value, PluginError> {
+    let (hull, whole) = hull_input(p)?;
+    let out = export::lines_plan(p, &hull)?;
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::LINES, &export::lines_text(note::LINES, &out), &whole)?;
+    }
+    Ok(out)
 }
 
 /// All the bodies of the design, for the place of a note.
