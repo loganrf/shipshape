@@ -32,6 +32,7 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `lines-drawing` (Lines plan drawing) | Makes the drawing "Shipshape lines": the lines plan on a sheet at a standard scale, and the table of offsets on a second sheet. A long job. |
 | `arrangement-drawing` (Arrangement drawing (profile, plan, sections)) | Makes the drawing "Shipshape arrangement": profile, plan and transverse sections of all the bodies, with the names of the tanks and the weight items. A long job. |
 | `tank-table` (Tank calibration tables) | The calibration table of one tank or of all tanks: sounding, ullage, volume, mass, LCG, TCG, VCG and FSM, in a note and a drawing. A long job. |
+| `resistance` (Resistance and effective power) | Calm-water resistance and effective power at speeds in equal steps, by Holtrop-Mennen (1982) with the inputs measured on the hull: at a draft or a loading condition. A note, and a drawing with the charts and the table. See [docs/resistance.md](../docs/resistance.md). A long job. |
 | `kn-table` (KN cross curves) | KN at displacements in equal steps and at each heel. G is on the baseline at the upright LCB. A long job. |
 
 ### Hull setup and hull loft

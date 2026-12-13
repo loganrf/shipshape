@@ -1,0 +1,6 @@
+{
+  "entry": "resistance",
+  "design": "barge-design.json",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "draft_mm": 1000, "forward": "+X", "note": false},
+  "expect": {"error": "invalid_input", "message": "Holtrop-Mennen is for ship forms"}
+}

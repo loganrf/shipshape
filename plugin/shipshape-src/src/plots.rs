@@ -14,6 +14,7 @@ use crate::hydro::Hull;
 pub const HYDRO: &str = "Shipshape hydrostatics";
 pub const STAB: &str = "Shipshape stability";
 pub const KN: &str = "Shipshape KN";
+pub const RESISTANCE: &str = "Shipshape resistance";
 
 /// True when the check box `key` is on.
 pub fn on(p: &Value, key: &str) -> bool {
@@ -288,4 +289,44 @@ pub fn loading(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, Plug
     }
     let title = format!("Loading conditions: {hull}. Masses in t, centres in m in the ship frame. KG fluid = KG + FSM / Δ.");
     draw::publish(LOADING, &title, art).map(Some)
+}
+
+/// `resistance`: the speed-power chart (RT and PE against speed) and the table.
+pub fn resistance(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginError> {
+    let (curves, tab) = (on(p, "draw_chart"), on(p, "draw_table"));
+    if !curves && !tab {
+        return Ok(None);
+    }
+    let rows = arr(&out["rows"]);
+    let mut art = Art::default();
+    let mut slots = draw::panels(3).into_iter();
+    let pts = |k: &str| rows.iter().map(|r| [f(&r["speed"]), f(&r[k])]).collect::<Vec<_>>();
+    // A chart needs two speeds or more.
+    if curves && rows.len() >= 2 {
+        let r = slots.next().unwrap();
+        let rt = vec![Series { label: "RT".into(), points: pts("rt"), kind: "visible", label_at: None },
+                      Series { label: "RF (1+k1)".into(), points: rows.iter().map(|r| [f(&r["speed"]), f(&r["rf"]) * f(&r["k1"])]).collect(),
+                               kind: "thin", label_at: None },
+                      Series { label: "RW".into(), points: pts("rw"), kind: "hidden", label_at: None }];
+        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Resistance", "Speed (kn)", "R (kN)", &rt, None, None);
+        let r = slots.next().unwrap();
+        let pe = vec![Series { label: "PE".into(), points: pts("pe"), kind: "visible", label_at: None }];
+        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Effective power", "Speed (kn)", "PE (kW)", &pe, None, None);
+    }
+    if tab {
+        let r = slots.next().unwrap();
+        let c = |h: &str, k: &str, dp: usize| (h.to_string(), col(&rows, k, dp));
+        table(&mut art, Rect { w: 200.0, ..r }, "Resistance", &[
+            c("V (kn)", "speed", 2), c("Fn", "fn", 3), c("RF (kN)", "rf", 2), c("RW (kN)", "rw", 2),
+            c("RTR (kN)", "rtr", 2), c("RA (kN)", "ra", 2), c("RT (kN)", "rt", 2), c("PE (kW)", "pe", 1),
+        ]);
+    }
+    let u = &out["used"];
+    let mut title = format!("Resistance: {hull}. Holtrop-Mennen (1982), ITTC-1957. L {:.2} m, T {:.3} m, ∇ {:.1} m³, S {:.1} m², iE {:.1}°, AT {:.2} m².",
+                            f(&u["L"]), f(&u["T"]), f(&u["volume"]), u["S"].as_f64().unwrap_or(f(&u["s_formula"])),
+                            u["ie"].as_f64().unwrap_or(f(&u["ie_formula"])), f(&u["at"]));
+    if let Some(c) = out["condition"]["condition"].as_str() {
+        title.push_str(&format!(" Condition {c}."));
+    }
+    draw::publish(RESISTANCE, &title, art).map(Some)
 }

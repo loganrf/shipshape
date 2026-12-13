@@ -19,6 +19,8 @@ pub const LOFT: &str = "Shipshape: hull loft";
 pub const TANKS: &str = "Shipshape: tank calibration tables";
 /// The first words of the lightship estimate note.
 pub const LIGHTSHIP: &str = "Shipshape: lightship estimate";
+/// The first words of the resistance note.
+pub const RESISTANCE: &str = "Shipshape: resistance";
 /// The first words of the CFD export note.
 pub const CFD: &str = "Shipshape: CFD export";
 
@@ -83,6 +85,7 @@ pub fn show(title: &str, text: &str, lo: V3, hi: V3) -> Result<(), PluginError> 
                 TANKS => 0.55,
                 LIGHTSHIP => 0.75,
                 LOFT => 0.45,
+                RESISTANCE => 0.3,
                 _ => 0.5,
             };
             let at = [lo[0] + t * (hi[0] - lo[0]), lo[1] + t * (hi[1] - lo[1]), hi[2]];

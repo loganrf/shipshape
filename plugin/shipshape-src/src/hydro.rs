@@ -47,6 +47,8 @@ pub struct Sums {
     pub lwl: f64,
     pub bwl: f64,
     pub am: f64,
+    /// mm, the aft and forward ends of the waterline (ship x).
+    pub wx: (f64, f64),
 }
 
 /// One part of the hull after the midship cut, with its ranges in the ship frame.
@@ -188,7 +190,7 @@ pub fn upright(hull: &Hull, drafts: &[f64], mut progress: impl FnMut(f64)) -> Re
         }
         out.push(Sums {
             draft: t, vol, cob, awp, cf, it, il, wsa: area - awp - seam,
-            lwl: wx.1 - wx.0, bwl: wy.1 - wy.0, am,
+            lwl: wx.1 - wx.0, bwl: wy.1 - wy.0, am, wx,
         });
         progress((i + 1) as f64 / drafts.len() as f64);
     }

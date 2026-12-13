@@ -4,7 +4,8 @@ shipshape does naval architecture on the exact B-rep of a SolidCraft design. It 
 prototype (phases 1 and 2) of the SolidCraft marine architecture plugin. The specification is the
 "SolidCraft marine architecture plugin: specification and feasibility" document.
 
-Phase 5 status: step R1 (resistance in Python) is done; V-06 passes for resistance. See
+Phase 5 status: steps R1 (resistance in Python) and R2 (the plugin entry `resistance`) are done;
+V-06 passes for resistance. See
 [docs/resistance.md](docs/resistance.md).
 
 Phase 4 status: the plugin makes the lines plan sheet, the arrangement drawing and the tank
@@ -40,7 +41,7 @@ Q-01 to Q-08. The 100 ft hull ([docs/hull-100ft.md](docs/hull-100ft.md)) answers
 | EX-04 | `offsets.offsets`: table of offsets; `station_hydrostatics`: Simpson integration | Done |
 | V-03, V-04 | `shipshape gate2`: box barge at trim and heel; the 100 ft hull by offsets and a mesh | Pass |
 | HS-08 | `waterlines.waterline_range`, `draw`: a displacement range, its range of waterlines, and sketches of them | Done |
-| RP-01 to RP-03 | `resistance.measure`, `holtrop_mennen`, `shipshape resistance`: calm-water resistance and effective power (Holtrop-Mennen 1982, ITTC-1957), with iE, AT, ABT and hB measured on the B-rep. See [docs/resistance.md](docs/resistance.md) | Done (phase 5, step R1) |
+| RP-01 to RP-03 | `resistance.measure`, `holtrop_mennen`, `shipshape resistance`: calm-water resistance and effective power (Holtrop-Mennen 1982, ITTC-1957), with iE, AT, ABT and hB measured on the B-rep. See [docs/resistance.md](docs/resistance.md) | Done (phase 5, steps R1 and R2: also at a loading condition, and in the plugin) |
 | Phase 2, next step 4 | `lightship.estimate`, `shipshape lightship`: an early lightship weight and KG estimate from the plating areas of the hull | Done |
 
 The analysis cuts the hull at the waterplane with `solid.split_body` and measures the submerged
