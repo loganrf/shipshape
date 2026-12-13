@@ -341,20 +341,41 @@ fn fill(hull: &Hull, tank: &Value, how: &Value) -> Result<Value, PluginError> {
             "tank {name}: fill {how} is outside 0 to {:.3} m³", tb.capacity * 1e-9)));
     }
     let z = if v <= FULL * tb.capacity { tb.z0 } else if v >= (1.0 - FULL) * tb.capacity { tb.z1 } else { tb.height_for(hull, v)? };
-    let (vol, c, it) = tb.at_height(hull, z, true)?;
-    let frac = vol / tb.capacity;
-    let it = if frac <= FULL || frac >= 1.0 - FULL { 0.0 } else { it };
     let rho = tank["density"].as_f64().unwrap_or(1.0);
+    let out = state(&tb, hull, z, rho)?;
     // Drop the tank's checkpoint, then go back to the design as it was.
     call("edit.restore_checkpoint", json!({"checkpoint": tb.cp, "forget": true}))?;
     host::restore(&cp0, false)?;
+    Ok(out)
+}
+
+/// The tank's content below the level z (mm): the keys of `loading.TankState`.
+fn state(tb: &TankBody, hull: &Hull, z: f64, rho: f64) -> Result<Value, PluginError> {
+    let (vol, c, it) = tb.at_height(hull, z, true)?;
+    let frac = vol / tb.capacity;
+    let it = if frac <= FULL || frac >= 1.0 - FULL { 0.0 } else { it };
     let g = |k: usize| if vol > 0.0 { json!(c[k] * 1e-3) } else { Value::Null };
     Ok(json!({
-        "name": name, "sounding": (z - tb.z0) * 1e-3, "ullage": (tb.z1 - z) * 1e-3, "fill_height": z * 1e-3,
+        "name": tb.name, "sounding": (z - tb.z0) * 1e-3, "ullage": (tb.z1 - z) * 1e-3, "fill_height": z * 1e-3,
         "volume": vol * 1e-9, "percent": 100.0 * frac, "mass": rho * vol * 1e-9,
         "lcg": g(0), "tcg": g(1), "vcg": g(2), "fsm": rho * it * 1e-12, "it": it * 1e-12,
         "capacity": tb.capacity * 1e-9,
     }))
+}
+
+/// A tank calibration table (WT-05): the tank at `n` equal steps of the sounding from empty to
+/// full, as `loading.calibration`. Leaves the design as it found it.
+pub fn calibration(hull: &Hull, tank: &Value, n: usize) -> Result<Vec<Value>, PluginError> {
+    let cp0 = host::checkpoint()?;
+    let tb = TankBody::new(hull, tank)?;
+    let rho = tank["density"].as_f64().unwrap_or(1.0);
+    let mut rows = Vec::with_capacity(n + 1);
+    for i in 0..=n {
+        rows.push(state(&tb, hull, tb.z0 + (tb.z1 - tb.z0) * i as f64 / n as f64, rho)?);
+    }
+    call("edit.restore_checkpoint", json!({"checkpoint": tb.cp, "forget": true}))?;
+    host::restore(&cp0, false)?;
+    Ok(rows)
 }
 
 // -- conditions -----------------------------------------------------------------------------------

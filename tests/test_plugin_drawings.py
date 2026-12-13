@@ -1,0 +1,141 @@
+"""Phase 4: the plugin's drawings. `tank-table` against `shipshape.loading.calibration` and the
+closed form of a box tank, and the sheets of `lines-drawing` and `arrangement-drawing`."""
+
+from __future__ import annotations
+
+import json
+import math
+
+import pytest
+
+from shipshape.hydrostatics import Hull
+from shipshape.loading import Tank, calibration
+from test_plugin import PKG  # noqa: F401 (skips the module when the plugin is not built)
+
+pytestmark = pytest.mark.cad
+
+HULL = [{"type": "body", "name": "Barge"}]
+BODY_TANK = dict(L=4000.0, B=2000.0, H=1500.0, corner=[2000.0, -1000.0, 200.0])
+DATA = {
+    "items": [{"name": "Lightship", "group": "lightship", "mass": 150.0, "lcg": 10.0, "tcg": 0.0, "vcg": 1.8},
+              {"name": "Genset", "group": "lightship", "mass": 3.0, "lcg": 6.0, "tcg": 1.5, "vcg": 1.2}],
+    "tanks": [{"name": "A", "density": 0.85, "body": "TankA"},
+              {"name": "Hold", "density": 1.025, "box": {"x": [12.0, 14.0], "z": [0.0, 1.0]}},
+              {"name": "Wing", "density": 1.0, "box": {"x": [8.0, 10.0], "y": [1.0, 3.0], "z": [0.5, 1.5]}},
+              {"name": "Peak", "density": 1.025, "box": {"x": [17.0, 20.0], "z": [0.0, 2.0]}}],
+    "conditions": [],
+}
+
+
+def entry(cad, which, **params):
+    approval = cad.call("plugin.inspect", path=str(PKG))["approval"]
+    r = cad.call("plugin.run", path=str(PKG), approval=approval, entry=which, params=params)
+    return r.get("result", r)
+
+
+@pytest.fixture(scope="module")
+def design(cad, bodies):
+    cad.box("TankA", BODY_TANK["L"], BODY_TANK["B"], BODY_TANK["H"], BODY_TANK["corner"])
+    entry(cad, "loading-data", data=json.dumps(DATA), mode="replace", note=False)
+    return Hull(bodies=[bodies["box"]])
+
+
+def sheets_of(cad, drawing: str) -> list[dict]:
+    return cad.call("drawing.inspect", drawing=drawing)["sheets"]
+
+
+def test_tank_table_agrees_with_python(cad, design):
+    before = sorted(cad.measure())
+    res = entry(cad, "tank-table", hull=HULL, forward="+X", steps=4, note=False, draw_table=False)
+    assert [t["name"] for t in res["tanks"]] == ["A", "Hold", "Wing", "Peak"] and res["drawing"] is None
+    for spec, got in zip(DATA["tanks"], res["tanks"]):
+        tank = Tank(spec["name"], density=spec["density"], body=spec.get("body"), box=spec.get("box"))
+        want = calibration(cad, design, tank, n=4)
+        assert len(got["rows"]) == len(want) == 5
+        assert got["capacity"] == pytest.approx(want[-1].volume, rel=1e-9)
+        for g, w in zip(got["rows"], want):
+            for k, v in w.as_dict().items():
+                if k == "name":
+                    continue
+                if math.isnan(v):
+                    # An empty tank has no centre: JSON has no NaN, so the plugin gives null.
+                    assert g[k] is None, (spec["name"], k, w.sounding)
+                else:
+                    assert g[k] == pytest.approx(v, rel=1e-6, abs=1e-6), (spec["name"], k, w.sounding)
+    # The closed form. Hold: 2 m long over the full 6 m beam, 1 m deep, seawater.
+    hold = res["tanks"][1]["rows"]
+    assert [r["volume"] for r in hold] == pytest.approx([0.0, 3.0, 6.0, 9.0, 12.0], abs=1e-6)
+    assert hold[2]["mass"] == pytest.approx(1.025 * 6.0) and hold[2]["vcg"] == pytest.approx(0.25)
+    assert hold[2]["fsm"] == pytest.approx(1.025 * 2 * 6.0 ** 3 / 12)
+    # Wing: 2 m x 2 m x 1 m, off the centreline, from 0.5 m above the baseline.
+    wing = res["tanks"][2]["rows"]
+    assert wing[4]["volume"] == pytest.approx(4.0) and wing[2]["tcg"] == pytest.approx(2.0)
+    assert wing[2]["vcg"] == pytest.approx(0.75) and wing[2]["fsm"] == pytest.approx(2 * 2.0 ** 3 / 12)
+    assert wing[2]["fill_height"] == pytest.approx(1.0) and wing[2]["ullage"] == pytest.approx(0.5)
+    assert sorted(cad.measure()) == before, "the tank table left bodies in the design"
+
+
+def test_tank_table_note_and_drawing(cad, design):
+    res = entry(cad, "tank-table", hull=HULL, forward="+X", steps=10, note=True, draw_table=True)
+    note = next(n for n in cad.call("note.list")["notes"] if n["text"].startswith("Shipshape: tank calibration tables"))
+    for name in ("A", "Hold", "Wing", "Peak"):
+        assert f"Tank {name}" in note["text"]
+    # A note holds 4000 characters: 4 tables of 11 rows do not fit, so the note thins the rows.
+    assert len(note["text"]) <= 4000 and "one row of each 2" in note["text"]
+    assert note["text"].count("\n") == 2 + 4 * (2 + 6) - 1
+    dr = res["drawing"]
+    assert dr["name"] == "Shipshape tanks"
+    sheets = sheets_of(cad, dr["drawing"])
+    # Three tables on a sheet: four tanks need two sheets.
+    assert [s["id"] for s in sheets] == dr["sheets"] and len(sheets) == 2
+    one = entry(cad, "tank-table", hull=HULL, forward="+X", tank="Wing", steps=5, note=False, draw_table=True)
+    assert [t["name"] for t in one["tanks"]] == ["Wing"] and len(one["drawing"]["sheets"]) == 1
+    # A second run replaces the drawing: one drawing with this name.
+    names = [d["name"] for d in cad.call("drawing.list")["drawings"]]
+    assert names.count("Shipshape tanks") == 1
+
+
+def test_tank_table_bad_inputs(cad, design):
+    with pytest.raises(Exception, match="no tank `Nope`"):
+        entry(cad, "tank-table", hull=HULL, forward="+X", tank="Nope")
+    with pytest.raises(Exception, match="1 to 50 steps"):
+        entry(cad, "tank-table", hull=HULL, forward="+X", steps=0)
+
+
+def test_lines_drawing(cad, design):
+    res = entry(cad, "lines-drawing", hull=HULL, forward="+X", stations=11, dwl_mm=1500.0)
+    assert res["name"] == "Shipshape lines" and res["curves"]["stations"] == 11
+    sheets = sheets_of(cad, res["drawing"])
+    assert [s["id"] for s in sheets] == res["sheets"] and len(sheets) == 2
+    # A 20 m barge at 1:50 is 400 mm long: it goes on an A2 sheet.
+    assert res["paper"] == "a2" and res["scale"] == "1:50" and sheets[0]["size_mm"] == [594.0, 420.0]
+    small = entry(cad, "lines-drawing", hull=HULL, forward="+X", stations=5, dwl_mm=1500.0, paper="a3", offsets_table=False)
+    assert small["paper"] == "a3" and small["scale"] == "1:100" and len(small["sheets"]) == 1
+    names = [d["name"] for d in cad.call("drawing.list")["drawings"]]
+    assert names.count("Shipshape lines") == 1
+    assert sorted(cad.measure()) == ["Barge", "TankA", "Wigley"]
+
+
+def test_arrangement_drawing(cad, design):
+    res = entry(cad, "arrangement-drawing", hull=HULL, forward="+X", sections="5 13", draft_mm=1500.0)
+    assert res["name"] == "Shipshape arrangement" and res["sections"] == [5.0, 13.0]
+    # Profile, plan and one view for each section.
+    assert len(res["views"]) == 4
+    # The names of 4 tanks and 2 weight items.
+    assert res["names"] == 6
+    (sheet,) = sheets_of(cad, res["drawing"])
+    assert sheet["id"] == res["sheet"]
+    plain = entry(cad, "arrangement-drawing", hull=HULL, forward="+X", sections="none", labels=False, draft_mm=1500.0)
+    assert len(plain["views"]) == 2 and plain["names"] == 0
+    with pytest.raises(Exception, match="section"):
+        entry(cad, "arrangement-drawing", hull=HULL, forward="+X", sections="99", draft_mm=1500.0)
+    assert sorted(cad.measure()) == ["Barge", "TankA", "Wigley"]
+
+
+def test_long_note_does_not_fail_the_run(cad, design):
+    """A note holds 4000 characters. A longer result is cut at a line, and the note says so."""
+    res = entry(cad, "hydro-table", hull=HULL, forward="+X", first_mm=100.0, last_mm=2900.0, count=57, note=True)
+    assert len(res["rows"]) == 57
+    note = next(n for n in cad.call("note.list")["notes"] if n["text"].startswith("Shipshape: upright hydrostatics"))
+    assert len(note["text"]) <= 4000
+    assert "more lines are not shown" in note["text"].splitlines()[-1]

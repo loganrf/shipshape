@@ -868,6 +868,74 @@
       "title": "Design draft (blank: from Hull setup)",
       "unit": "mm",
       "minimum": 0
+    },
+    "paper": {
+      "type": "string",
+      "title": "Sheet",
+      "default": "a2",
+      "oneOf": [
+        {
+          "const": "a3",
+          "title": "A3"
+        },
+        {
+          "const": "a2",
+          "title": "A2"
+        },
+        {
+          "const": "a1",
+          "title": "A1"
+        }
+      ]
+    },
+    "offsets_table": {
+      "type": "boolean",
+      "title": "Table of offsets on a second sheet",
+      "default": true
+    },
+    "ga_sections": {
+      "type": "string",
+      "title": "Sections: m from AP, with spaces between (blank: one at the middle; none: no sections)",
+      "default": ""
+    },
+    "ga_draft": {
+      "type": "number",
+      "title": "DWL draft (blank: no DWL line)",
+      "minimum": 0,
+      "unit": "mm"
+    },
+    "ga_lpp": {
+      "type": "number",
+      "title": "Lpp for the FP mark (blank: no FP mark)",
+      "minimum": 0,
+      "unit": "mm"
+    },
+    "ga_hidden": {
+      "type": "boolean",
+      "title": "Show hidden lines (the bodies inside the hull)",
+      "default": true
+    },
+    "ga_labels": {
+      "type": "boolean",
+      "title": "Names of the tanks and the weight items",
+      "default": true
+    },
+    "tank_name": {
+      "type": "string",
+      "title": "Tank name (blank: all tanks)",
+      "default": ""
+    },
+    "tank_steps": {
+      "type": "integer",
+      "title": "Steps from empty to full",
+      "default": 10,
+      "minimum": 1,
+      "maximum": 50
+    },
+    "draw_tank_table": {
+      "type": "boolean",
+      "title": "Drawing: tank tables",
+      "default": true
     }
   },
   "runtime": {
@@ -880,9 +948,11 @@
       "drawing.delete",
       "drawing.list",
       "drawing.open",
+      "drawing.sheet.add",
       "drawing.symbol.define",
       "drawing.symbol.place",
       "drawing.view.base",
+      "drawing.view.section",
       "edit.checkpoint",
       "edit.restore_checkpoint",
       "inspect.classify_points",
@@ -1676,6 +1746,159 @@
             },
             "note": {
               "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "lines-drawing",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Lines plan drawing",
+          "x-solidcraft-icon": "icons/lines-drawing.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "hull"
+          ],
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "paper": {
+              "$ref": "#/$defs/paper"
+            },
+            "stations": {
+              "$ref": "#/$defs/n_stations"
+            },
+            "lpp_mm": {
+              "$ref": "#/$defs/lbp"
+            },
+            "waterline_spacing_mm": {
+              "$ref": "#/$defs/wl_spacing"
+            },
+            "buttock_spacing_mm": {
+              "$ref": "#/$defs/bt_spacing"
+            },
+            "dwl_mm": {
+              "$ref": "#/$defs/dwl_draft"
+            },
+            "offsets_table": {
+              "$ref": "#/$defs/offsets_table"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            }
+          }
+        }
+      },
+      {
+        "name": "arrangement-drawing",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Arrangement drawing (profile, plan, sections)",
+          "x-solidcraft-icon": "icons/arrangement-drawing.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "hull"
+          ],
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "paper": {
+              "$ref": "#/$defs/paper"
+            },
+            "sections": {
+              "$ref": "#/$defs/ga_sections"
+            },
+            "draft_mm": {
+              "$ref": "#/$defs/ga_draft"
+            },
+            "lpp_mm": {
+              "$ref": "#/$defs/ga_lpp"
+            },
+            "hidden_lines": {
+              "$ref": "#/$defs/ga_hidden"
+            },
+            "labels": {
+              "$ref": "#/$defs/ga_labels"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            }
+          }
+        }
+      },
+      {
+        "name": "tank-table",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Tank calibration tables",
+          "x-solidcraft-icon": "icons/tank-table.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "hull"
+          ],
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "tank": {
+              "$ref": "#/$defs/tank_name"
+            },
+            "steps": {
+              "$ref": "#/$defs/tank_steps"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            },
+            "draw_table": {
+              "$ref": "#/$defs/draw_tank_table"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
             }
           }
         }

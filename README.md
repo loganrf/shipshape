@@ -4,6 +4,9 @@ shipshape does naval architecture on the exact B-rep of a SolidCraft design. It 
 prototype (phases 1 and 2) of the SolidCraft marine architecture plugin. The specification is the
 "SolidCraft marine architecture plugin: specification and feasibility" document.
 
+Phase 4 status: the plugin makes the lines plan sheet, the arrangement drawing and the tank
+calibration tables. See [docs/phase4.md](docs/phase4.md).
+
 Phase 3 status: Gate 3 passes. The Rust plugin is in `plugin/`. See [docs/phase3.md](docs/phase3.md) and
 [plugin/README.md](plugin/README.md).
 

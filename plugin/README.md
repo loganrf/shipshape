@@ -1,4 +1,4 @@
-# The Shipshape plugin (phase 3)
+# The Shipshape plugin (phases 3 and 4)
 
 The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Python prototype in
 `src/shipshape`, and they call the same SolidCraft commands. The tests in
@@ -28,6 +28,9 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `loading-report` (Loading conditions report) | Δ, LCG, TCG, KG and FSM of each loading condition, in a note and a drawing. A long job. |
 | `export-cfd` (CFD export (STL)) | Writes the hull as a closed binary STL, with a sidecar JSON and, if you select it, an OpenFOAM case stub. A long job. |
 | `export-lines` (Lines plan export (DXF, offsets)) | Writes the lines plan as DXF with layers, one DXF for each station at 1:1, and the table of offsets as CSV. A long job. |
+| `lines-drawing` (Lines plan drawing) | Makes the drawing "Shipshape lines": the lines plan on a sheet at a standard scale, and the table of offsets on a second sheet. A long job. |
+| `arrangement-drawing` (Arrangement drawing (profile, plan, sections)) | Makes the drawing "Shipshape arrangement": profile, plan and transverse sections of all the bodies, with the names of the tanks and the weight items. A long job. |
+| `tank-table` (Tank calibration tables) | The calibration table of one tank or of all tanks: sounding, ullage, volume, mass, LCG, TCG, VCG and FSM, in a note and a drawing. A long job. |
 | `kn-table` (KN cross curves) | KN at displacements in equal steps and at each heel. G is on the baseline at the upright LCB. A long job. |
 
 ### Hull setup and hull loft
@@ -242,6 +245,30 @@ symbol takes at most 64 texts, so long tables show every n-th row; the reply has
 
 The reply also has `frame` (the ship frame used) and `budget` (host calls, guest time, fuel).
 
+### Drawing sheets (phase 4)
+
+See [docs/phase4.md](../docs/phase4.md) for the method and the limits.
+
+`lines-drawing` fields: **Hull bodies**, **Sheet** (A3, A2 or A1; default A2), **Stations
+from AP to FP**, **Length between perpendiculars**, **Waterline spacing**, **Buttock
+spacing**, **DWL draft** and **Table of offsets on a second sheet**. The fields for the
+curves are the same as in `export-lines`. The scale is the largest standard scale that fits
+the sheet.
+
+`arrangement-drawing` fields: **Hull bodies**, **Sheet**, **Sections** (m from AP, with spaces
+between; blank gives one section at the middle; `none` gives no sections; 4 at most), **DWL
+draft**, **Lpp for the FP mark**, **Show hidden lines** and **Names of the tanks and the
+weight items**. The drawing shows all the bodies of the design, not only the hull bodies. A
+tank that is a box in the hull shows as a dashed rectangle in the profile and the plan, but
+not in the sections.
+
+`tank-table` fields: **Hull bodies**, **Tank name** (blank: all tanks), **Steps from empty to
+full** (1 to 50; default 10), **Show the results in a note** and **Drawing: tank tables**.
+The sounding is the height above the lowest point of the tank, with the ship upright.
+
+A note holds 4000 characters. A longer result does not fail the run: the note shows the lines
+that fit and says how many lines are not shown.
+
 ### Differences from the Python code
 
 - No R-03 retries: in SolidCraft 0.62 a failed command fails the whole run
@@ -262,7 +289,7 @@ plugin/package.sh                      # makes plugin/dist/shipshape.zip
 source .venv/bin/activate
 solidcraft plugin check plugin/shipshape
 solidcraft plugin test plugin/shipshape
-python -m pytest -q tests/test_plugin.py tests/test_plugin_loading.py tests/test_plugin_export.py tests/test_plugin_hull.py
+python -m pytest -q tests/test_plugin.py tests/test_plugin_loading.py tests/test_plugin_export.py tests/test_plugin_hull.py tests/test_plugin_drawings.py
 ```
 
 Install `plugin/dist/shipshape.zip` as the README describes for the spike (step 4), with the

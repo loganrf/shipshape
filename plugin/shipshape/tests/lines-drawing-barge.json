@@ -1,0 +1,30 @@
+{
+  "entry": "lines-drawing",
+  "design": "barge-design.json",
+  "params": {
+    "hull": [
+      {
+        "type": "body",
+        "name": "Hull"
+      }
+    ],
+    "forward": "+X",
+    "stations": 5,
+    "dwl_mm": 1500.0,
+    "paper": "a3"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "name": "Shipshape lines",
+        "paper": "a3",
+        "curves": {
+          "stations": 5
+        }
+      }
+    },
+    "model": {
+      "body_count": 1
+    }
+  }
+}

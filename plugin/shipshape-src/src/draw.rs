@@ -211,12 +211,31 @@ pub fn panels(n: usize) -> Vec<Rect> {
 
 /// Makes a new drawing `name`, in place of an earlier one. Returns the drawing and its sheet.
 pub fn start(name: &str) -> Result<(Value, Value), PluginError> {
+    start_on(name, "a3")
+}
+
+/// The width and height (mm) of a landscape sheet: a3, a2 or a1.
+pub fn paper_size(paper: &str) -> Option<[f64; 2]> {
+    match paper {
+        "a3" => Some(SHEET),
+        "a2" => Some([594.0, 420.0]),
+        "a1" => Some([841.0, 594.0]),
+        _ => None,
+    }
+}
+
+/// The title block is in the lower right corner of the sheet: its width and height with a
+/// margin (mm), as seen on the built-in sheets of 0.62.
+pub const TITLE_BLOCK: [f64; 2] = [194.0, 74.0];
+
+/// As `start`, on a landscape sheet of the size `paper` (a3, a2 or a1).
+pub fn start_on(name: &str, paper: &str) -> Result<(Value, Value), PluginError> {
     for d in call("drawing.list", json!({}))?["drawings"].as_array().cloned().unwrap_or_default() {
         if d["name"] == name {
             call("drawing.delete", json!({"drawing": d["id"]}))?;
         }
     }
-    let dr = call("drawing.create", json!({"name": name}))?;
+    let dr = call("drawing.create", json!({"name": name, "first_sheet_paper": {"size": {"standard": paper}, "orientation": "landscape"}}))?;
     let sheet = dr["sheets"][0]["id"].clone();
     // Symbols are defined in the open drawing. In the app, a drawing that is open from an
     // earlier run stays open after drawing.create, so open the new one.
@@ -233,6 +252,47 @@ pub fn finish(name: &str, drawing: Value, sheet: Value, title: &str, mut art: Ar
     let sym = call("drawing.symbol.define", json!({"name": name, "pieces": art.pieces}))?;
     call("drawing.symbol.place", json!({"symbol": sym["symbol"], "anchor": {"sheet": sheet}, "at": [0.0, 0.0]}))?;
     Ok(json!({"drawing": drawing, "sheet": sheet, "name": name}))
+}
+
+/// Puts the art on a sheet as drawing symbols `name`, `name 2`, ...: a symbol takes 64 texts
+/// and 1000 pieces at most, so a large art goes into more than one. Returns the number of symbols.
+pub fn place(name: &str, sheet: &Value, art: Art) -> Result<usize, PluginError> {
+    let mut chunks: Vec<Vec<Value>> = vec![Vec::new()];
+    let mut texts = 0;
+    for piece in art.pieces {
+        let is_text = piece.get("text").is_some();
+        if chunks.last().unwrap().len() >= 900 || (is_text && texts >= 60) {
+            chunks.push(Vec::new());
+            texts = 0;
+        }
+        texts += is_text as usize;
+        chunks.last_mut().unwrap().push(piece);
+    }
+    let mut n = 0;
+    for chunk in chunks.into_iter().filter(|c| !c.is_empty()) {
+        n += 1;
+        let sym_name = if n == 1 { name.to_string() } else { format!("{name} {n}") };
+        let sym = call("drawing.symbol.define", json!({"name": sym_name, "pieces": chunk}))?;
+        call("drawing.symbol.place", json!({"symbol": sym["symbol"], "anchor": {"sheet": sheet}, "at": [0.0, 0.0]}))?;
+    }
+    Ok(n)
+}
+
+/// A new sheet at the end of the open drawing, with the paper of the sheet before it.
+pub fn add_sheet(name: &str) -> Result<Value, PluginError> {
+    Ok(call("drawing.sheet.add", json!({"name": name}))?["sheet"].clone())
+}
+
+/// A polyline on paper without the points that are nearer than `gap` mm to the point before.
+pub fn thin(pts: &[[f64; 2]], gap: f64) -> Vec<[f64; 2]> {
+    let mut out: Vec<[f64; 2]> = Vec::with_capacity(pts.len());
+    for (i, p) in pts.iter().enumerate() {
+        match out.last() {
+            Some(q) if i + 1 < pts.len() && (p[0] - q[0]).hypot(p[1] - q[1]) < gap => {}
+            _ => out.push(*p),
+        }
+    }
+    out
 }
 
 /// Makes the drawing `name` (in place of an earlier one) with the title and the art.

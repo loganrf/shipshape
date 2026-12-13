@@ -244,6 +244,71 @@ pub fn crossings(polys: &[Poly], axis: usize, value: f64, other: usize) -> Vec<f
     out
 }
 
+// -- plan ---------------------------------------------------------------------------------------
+
+/// One piece of a plan, with its layer.
+pub enum Prim {
+    Line(String, [f64; 2], [f64; 2]),
+    Poly(String, Vec<[f64; 2]>),
+    /// At the lower left corner of the text, with the text height.
+    Text(String, [f64; 2], f64, String),
+}
+
+/// A plan in mm at 1:1: the pieces of the lines plan, for a DXF file or for a drawing sheet.
+#[derive(Default)]
+pub struct Plan {
+    pub prims: Vec<Prim>,
+}
+
+impl Plan {
+    pub fn line(&mut self, layer: &str, a: [f64; 2], b: [f64; 2]) {
+        self.prims.push(Prim::Line(layer.into(), a, b));
+    }
+
+    pub fn poly(&mut self, layer: &str, pts: &[[f64; 2]]) {
+        if pts.len() >= 2 {
+            self.prims.push(Prim::Poly(layer.into(), pts.to_vec()));
+        }
+    }
+
+    pub fn text(&mut self, layer: &str, at: [f64; 2], height: f64, text: &str) {
+        self.prims.push(Prim::Text(layer.into(), at, height, text.into()));
+    }
+
+    /// The DXF text and the number of entities.
+    pub fn dxf(&self, layers: &[(&str, u8)]) -> (String, usize) {
+        let mut d = Dxf::new(layers);
+        for p in &self.prims {
+            match p {
+                Prim::Line(l, a, b) => d.line(l, *a, *b),
+                Prim::Poly(l, pts) => d.poly(l, pts),
+                Prim::Text(l, at, h, t) => d.text(l, *at, *h, t),
+            }
+        }
+        let n = d.entities;
+        (d.finish(), n)
+    }
+
+    /// The corners of the box of all pieces. A text is 0.7 of its height wide for each character.
+    pub fn bounds(&self) -> ([f64; 2], [f64; 2]) {
+        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        let mut add = |q: [f64; 2]| {
+            for k in 0..2 {
+                lo[k] = lo[k].min(q[k]);
+                hi[k] = hi[k].max(q[k]);
+            }
+        };
+        for p in &self.prims {
+            match p {
+                Prim::Line(_, a, b) => { add(*a); add(*b); }
+                Prim::Poly(_, pts) => pts.iter().for_each(|q| add(*q)),
+                Prim::Text(_, at, h, t) => { add(*at); add([at[0] + 0.7 * h * t.chars().count() as f64, at[1] + h]); }
+            }
+        }
+        (lo, hi)
+    }
+}
+
 // -- DXF ---------------------------------------------------------------------------------------
 
 /// A DXF file (R12, ASCII) in mm, with named layers.
