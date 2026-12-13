@@ -131,12 +131,16 @@ with a rudder body and a U stern, and on the Wigley hull at a loading condition 
 `plugin/shipshape/tests/resistance-100ft.json` and `resistance-barge.json` are the `solidcraft
 plugin test` cases. The 100 ft hull at the DWL uses 50 host calls and about 8 s.
 
-**Finding: the plugin's equilibrium fails on the 100 ft hull at the example conditions.** With
-the conditions of `examples/hull-100ft/loading.json`, `stab-gz` and `resistance` both stop with
-"solid.split_body failed" (SolidCraft 0.62 kernel). The equilibrium solver cuts the hull at a
-trimmed waterplane, and the plugin cannot retry a failed cut (R-03). Python gets these
-conditions with its retries. The plugin works at an even-keel draft. This is an issue of the
-plugin's equilibrium (phase 3), not of the resistance.
+**Fixed: the plugin's tank cut on the 100 ft hull.** With the conditions of
+`examples/hull-100ft/loading.json`, `stab-gz`, `loading-report`, `tank-table` and `resistance`
+stopped with "solid.split_body failed" (SolidCraft 0.62 kernel). The cause was not the
+equilibrium. The tank volumes are cut from the hull with the planes of each tank box. A box
+that goes down to z = 0 gives a plane that almost touches the keel, and the kernel cannot do
+that cut on the full hull. The plugin cannot retry a failed cut (R-03). Now the plugin first
+cuts each hull body on the centreplane (when the body crosses it), then cuts the tank box on
+each half. All the tanks of the example get their volumes. At "Full load departure", 9 kn:
+RT 7.44 kN. At "10 % arrival": 7.12 kN. At "Lightship": 6.93 kN.
+`test_100ft_example_conditions` and `test_100ft_example_tanks_and_gz` check this.
 
 ## Limits
 
