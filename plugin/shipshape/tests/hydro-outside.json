@@ -1,0 +1,6 @@
+{
+  "entry": "hydro-table",
+  "design": "barge-design.json",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "first_mm": 3500, "count": 1},
+  "expect": {"error": "invalid_input", "message": "outside the hull"}
+}

@@ -1,0 +1,98 @@
+//! Results on the design: a note above the hull. The app does not show the reply of an entry
+//! (docs/plugin-spike.md rule 10). A new run replaces the note of the same kind.
+
+use serde_json::{Value, json};
+
+use crate::PluginError;
+use crate::frame::V3;
+use crate::host::{call, num};
+
+/// The first words of the hydrostatics note.
+pub const HYDRO: &str = "Shipshape: upright hydrostatics";
+
+/// The table as text: one line for each draft.
+pub fn hydro_text(rows: &[Value], density: f64) -> String {
+    let mut out = format!("{HYDRO} (density {density} t/m³)\n");
+    out.push_str("T (m)    Δ (t)     KB (m)  BMt (m)  BMl (m)   LCB (m)  LCF (m)  TPC (t/cm)  MCT (t·m/cm)\n");
+    for r in rows {
+        out.push_str(&format!(
+            "{:6.3}  {:8.2}  {:6.3}  {:7.3}  {:8.2}  {:7.3}  {:7.3}  {:9.3}  {:11.3}\n",
+            num(&r["draft"]), num(&r["displacement"]), num(&r["kb"]), num(&r["bmt"]), num(&r["bml"]),
+            num(&r["lcb"]), num(&r["lcf"]), num(&r["tpc"]), num(&r["mct"])));
+    }
+    out.trim_end().to_string()
+}
+
+/// Puts the text in a note at the top of the box `lo`..`hi`, in place of an earlier note that
+/// starts with `title`.
+pub fn show(title: &str, text: &str, lo: V3, hi: V3) -> Result<(), PluginError> {
+    let notes = call("note.list", json!({}))?;
+    let old = notes["notes"].as_array().into_iter().flatten()
+        .find(|n| n["text"].as_str().is_some_and(|t| t.starts_with(title)))
+        .map(|n| n["id"].clone());
+    match old {
+        Some(id) => call("note.update", json!({"note": id, "text": text, "hidden": false}))?,
+        None => call("note.add", json!({"anchor": [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, hi[2]], "text": text}))?,
+    };
+    Ok(())
+}
+
+/// The first words of the stability note.
+pub const STAB: &str = "Shipshape: stability";
+/// The first words of the KN note.
+pub const KN: &str = "Shipshape: KN cross curves";
+
+/// No "-0.000" in the tables.
+fn clean(x: f64) -> f64 {
+    if x.abs() < 5e-4 { 0.0 } else { x }
+}
+
+fn opt(v: &Value, digits: usize) -> String {
+    v.as_f64().map(|x| format!("{x:.digits$}")).unwrap_or_else(|| "-".into())
+}
+
+/// The `stab-gz` result as text: the equilibrium, the GZ curve and the criteria.
+pub fn stab_text(out: &Value) -> String {
+    let (fl, c, a) = (&out["equilibrium"], &out["curve"], &out["assessment"]);
+    let mut s = format!("{STAB} (Δ {:.2} t, KG {:.3} m, LCG {:.3} m, TCG {:.3} m)\n",
+                        num(&c["displacement"]), num(&c["kg"]), num(&c["lcg"]), num(&c["tcg"]));
+    s.push_str(&format!("Equilibrium: T {:.3} m, T AP {:.3} m, T FP {:.3} m, heel {:.2}°, GMt {} m\n",
+                        num(&fl["draft"]), num(&fl["draft_ap"]), num(&fl["draft_fp"]), num(&fl["heel"]), opt(&fl["gmt"], 3)));
+    s.push_str("Heel (°)  GZ (m)  Trim (m)\n");
+    for q in c["points"].as_array().into_iter().flatten() {
+        s.push_str(&format!("{:7.1}  {:6.3}  {:7.3}\n", num(&q["heel"]), clean(num(&q["gz"])), clean(num(&q["trim"]))));
+    }
+    for (k, v) in c["flooding"].as_object().into_iter().flatten() {
+        s.push_str(&format!("{k} goes under at {}°\n", opt(v, 1)));
+    }
+    if a.is_object() {
+        let verdict = if a["passed"].as_bool() == Some(true) { "PASS" } else { "FAIL" };
+        s.push_str(&format!("{}: {verdict}\n", a["set_name"].as_str().unwrap_or_default()));
+        for k in a["checks"].as_array().into_iter().flatten() {
+            s.push_str(&format!("{} {}: {} (min {:.3}) {}  {}\n", k["id"].as_str().unwrap_or_default(),
+                                k["text"].as_str().unwrap_or_default(), opt(&k["value"], 3), num(&k["limit"]),
+                                k["unit"].as_str().unwrap_or_default(),
+                                if k["passed"].as_bool() == Some(true) { "pass" } else { "FAIL" }));
+        }
+        s.push_str(a["note"].as_str().unwrap_or_default());
+    }
+    s.trim_end().to_string()
+}
+
+/// The `kn-table` result as text: one line for each displacement.
+pub fn kn_text(out: &Value) -> String {
+    let heels: Vec<f64> = out["heels"].as_array().into_iter().flatten().map(num).collect();
+    let mut s = format!("{KN} (KN in m)\nΔ (t)     ");
+    for h in &heels {
+        s.push_str(&format!("{h:6.0}°"));
+    }
+    s.push('\n');
+    for (d, row) in out["displacements"].as_array().into_iter().flatten().zip(out["kn"].as_array().into_iter().flatten()) {
+        s.push_str(&format!("{:8.2}  ", num(d)));
+        for v in row.as_array().into_iter().flatten() {
+            s.push_str(&format!("{:7.3}", num(v)));
+        }
+        s.push('\n');
+    }
+    s.trim_end().to_string()
+}

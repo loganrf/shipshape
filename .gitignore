@@ -11,3 +11,7 @@ out/
 # The spike plugin build
 spike/shipshape-spike-src/target/
 spike/shipshape-spike/*.wasm
+
+# The phase 3 plugin build
+plugin/shipshape-src/target/
+plugin/shipshape/*.wasm

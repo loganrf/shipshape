@@ -58,6 +58,30 @@ jobs:
       - run: pip install -e '.[test]'
       - run: python -m pytest -q tests/test_plugin_spike.py
 
+  plugin:
+    name: plugin (Rust component, pinned SolidCraft)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/solidcraft
+          key: solidcraft-cli-${{ runner.os }}-${{ hashFiles('pyproject.toml') }}
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-tools
+      - run: plugin/package.sh
+      - run: pip install -e '.[test]'
+      - run: python -m pytest -q tests/test_plugin.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shipshape-plugin
+          path: plugin/dist/shipshape.zip
+
   latest:
     name: tests (latest SolidCraft)
     runs-on: ubuntu-latest
