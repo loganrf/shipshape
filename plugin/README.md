@@ -25,6 +25,7 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `loading-data` (Loading data) | Shows all the loading data in a note. It can also add or replace the data from JSON, and set the downflooding points. |
 | `windage-item` (Windage item) | Adds, changes or removes one windage item of the weather criterion: a deckhouse, mast, sail or deck cargo. |
 | `weather-inputs` (Weather criterion settings) | Sets the other inputs of the IS Code 2.3 weather criterion in the loading data. |
+| `lightship-estimate` (Lightship and KG estimate) | An early estimate of the structure weight from the plating areas of the hull, and the lightship with the lightship weight items: mass, LCG, KG, the floating position and the deadweight to the DWL. It can put the estimate in the loading data. A long job. |
 | `loading-report` (Loading conditions report) | Δ, LCG, TCG, KG and FSM of each loading condition, in a note and a drawing. A long job. |
 | `export-cfd` (CFD export (STL)) | Writes the hull as a closed binary STL, with a sidecar JSON and, if you select it, an OpenFOAM case stub. A long job. |
 | `export-lines` (Lines plan export (DXF, offsets)) | Writes the lines plan as DXF with layers, one DXF for each station at 1:1, and the table of offsets as CSV. A long job. |
@@ -176,6 +177,26 @@ of its free surface at that level.
 In **Stability**, a **Loading condition** name gives Δ, LCG, TCG, KG and FSM from the data. The
 typed numbers are then not used.
 
+### Lightship and KG estimate
+
+See [docs/lightship.md](../docs/lightship.md) for the method, the limits and an example.
+
+`lightship-estimate` fields: **Hull bodies**, **Plating density** (steel 7.85, aluminium
+2.66 t/m³), the thickness of the **shell**, **deck**, **transom**, **bulkheads**, **inner
+decks** and **deckhouse** plating (mm), **Bulkheads** (m from AP, with spaces between),
+**Inner decks** (m above the baseline), **Deckhouse bodies**, **Framing** (% of the plating
+mass), **Margin** (% of the structure mass), **KG margin**, **DWL draft for the deadweight**,
+**Find the floating position of the lightship**, and **Put the estimate in the loading data
+as weight items**.
+
+With the last box, the loading data gets one weight item for each part of the estimate. Their
+names start with `Estimate: `. A new run replaces them. The loading data also gets the
+condition `Lightship (estimate)` with all the lightship items. Use it in **Stability (GZ and
+criteria)**.
+
+The defaults (7 mm shell, 6 mm deck, 5 mm bulkheads, 40 % framing, 5 % margin) are usual values
+for a small steel vessel. They are not data of your vessel: set them from your scantlings.
+
 ### CFD export
 
 The plugin writes files only in one folder: the folder that you approve for it at Install (the
@@ -289,7 +310,7 @@ plugin/package.sh                      # makes plugin/dist/shipshape.zip
 source .venv/bin/activate
 solidcraft plugin check plugin/shipshape
 solidcraft plugin test plugin/shipshape
-python -m pytest -q tests/test_plugin.py tests/test_plugin_loading.py tests/test_plugin_export.py tests/test_plugin_hull.py tests/test_plugin_drawings.py
+python -m pytest -q tests/test_plugin.py tests/test_plugin_loading.py tests/test_plugin_export.py tests/test_plugin_hull.py tests/test_plugin_drawings.py tests/test_plugin_lightship.py
 ```
 
 Install `plugin/dist/shipshape.zip` as the README describes for the spike (step 4), with the

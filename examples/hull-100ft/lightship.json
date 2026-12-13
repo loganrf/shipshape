@@ -1,0 +1,295 @@
+{
+ "scantlings": {
+  "density": 7.85,
+  "shell_mm": 7.0,
+  "deck_mm": 6.0,
+  "transom_mm": null,
+  "bulkhead_mm": 5.0,
+  "bulkheads": [
+   3.0,
+   8.0,
+   13.0,
+   19.0,
+   25.0
+  ],
+  "inner_deck_mm": null,
+  "inner_decks": [
+   1.0
+  ],
+  "house_bodies": [],
+  "house_mm": 4.0,
+  "framing": 0.4,
+  "margin": 0.05
+ },
+ "structure": {
+  "groups": [
+   {
+    "name": "shell plating",
+    "mass": 15.73558394066532,
+    "lcg": 14.31351577361956,
+    "tcg": 6.970299044265207e-05,
+    "vcg": 1.2196402554903956,
+    "area": 286.3618551531451,
+    "thickness": 7.0
+   },
+   {
+    "name": "deck plating",
+    "mass": 8.604771364848574,
+    "lcg": 14.012825036169202,
+    "tcg": 2.612245937050111e-18,
+    "vcg": 3.048000000000001,
+    "area": 182.69153640867458,
+    "thickness": 6.0
+   },
+   {
+    "name": "transom plating",
+    "mass": 0.5054806020844472,
+    "lcg": 0.0,
+    "tcg": 2.5809955965348577e-16,
+    "vcg": 2.1322840510108385,
+    "area": 9.198919055221971,
+    "thickness": 7.0
+   },
+   {
+    "name": "bulkheads",
+    "mass": 2.7596702849360892,
+    "lcg": 13.080304248800916,
+    "tcg": 4.424807434119349e-09,
+    "vcg": 1.758736969581733,
+    "area": 70.31007095378571,
+    "thickness": 5.0
+   },
+   {
+    "name": "inner decks",
+    "mass": 6.095424623097316,
+    "lcg": 13.070784181094433,
+    "tcg": -0.0002758944503874602,
+    "vcg": 0.9999999999999999,
+    "area": 129.41453552223604,
+    "thickness": 6.0
+   },
+   {
+    "name": "framing (40 % of the plating)",
+    "mass": 13.4803723262527,
+    "lcg": 13.696297997607996,
+    "tcg": -1.7354546123125296e-05,
+    "vcg": 1.7045784893895906,
+    "area": null,
+    "thickness": null
+   },
+   {
+    "name": "margin (5 % of the structure)",
+    "mass": 2.3590651570942227,
+    "lcg": 13.696297997607996,
+    "tcg": -1.7354546123125296e-05,
+    "vcg": 1.7045784893895908,
+    "area": null,
+    "thickness": null
+   }
+  ],
+  "plating": 33.70093081563175,
+  "mass": 49.54036829897867,
+  "lcg": 13.696297997607996,
+  "tcg": -1.7354546123125296e-05,
+  "vcg": 1.7045784893895908,
+  "notes": []
+ },
+ "lightship": {
+  "lines": [
+   {
+    "name": "shell plating",
+    "mass": 15.73558394066532,
+    "lcg": 14.31351577361956,
+    "tcg": 6.970299044265207e-05,
+    "vcg": 1.2196402554903956,
+    "area": 286.3618551531451,
+    "thickness": 7.0
+   },
+   {
+    "name": "deck plating",
+    "mass": 8.604771364848574,
+    "lcg": 14.012825036169202,
+    "tcg": 2.612245937050111e-18,
+    "vcg": 3.048000000000001,
+    "area": 182.69153640867458,
+    "thickness": 6.0
+   },
+   {
+    "name": "transom plating",
+    "mass": 0.5054806020844472,
+    "lcg": 0.0,
+    "tcg": 2.5809955965348577e-16,
+    "vcg": 2.1322840510108385,
+    "area": 9.198919055221971,
+    "thickness": 7.0
+   },
+   {
+    "name": "bulkheads",
+    "mass": 2.7596702849360892,
+    "lcg": 13.080304248800916,
+    "tcg": 4.424807434119349e-09,
+    "vcg": 1.758736969581733,
+    "area": 70.31007095378571,
+    "thickness": 5.0
+   },
+   {
+    "name": "inner decks",
+    "mass": 6.095424623097316,
+    "lcg": 13.070784181094433,
+    "tcg": -0.0002758944503874602,
+    "vcg": 0.9999999999999999,
+    "area": 129.41453552223604,
+    "thickness": 6.0
+   },
+   {
+    "name": "framing (40 % of the plating)",
+    "mass": 13.4803723262527,
+    "lcg": 13.696297997607996,
+    "tcg": -1.7354546123125296e-05,
+    "vcg": 1.7045784893895906,
+    "area": null,
+    "thickness": null
+   },
+   {
+    "name": "margin (5 % of the structure)",
+    "mass": 2.3590651570942227,
+    "lcg": 13.696297997607996,
+    "tcg": -1.7354546123125296e-05,
+    "vcg": 1.7045784893895908,
+    "area": null,
+    "thickness": null
+   },
+   {
+    "name": "Propulsion motors and gearboxes",
+    "mass": 3.0,
+    "lcg": 6.5,
+    "tcg": 0.0,
+    "vcg": 0.8,
+    "area": null,
+    "thickness": null
+   },
+   {
+    "name": "Shafts, propellers, rudders, steering",
+    "mass": 2.0,
+    "lcg": 2.5,
+    "tcg": 0.0,
+    "vcg": 0.6,
+    "area": null,
+    "thickness": null
+   },
+   {
+    "name": "Generator sets",
+    "mass": 5.0,
+    "lcg": 10.5,
+    "tcg": 0.0,
+    "vcg": 1.3,
+    "area": null,
+    "thickness": null
+   },
+   {
+    "name": "Battery bank",
+    "mass": 6.0,
+    "lcg": 15.5,
+    "tcg": 0.0,
+    "vcg": 0.7,
+    "area": null,
+    "thickness": null
+   },
+   {
+    "name": "Switchboards and cables",
+    "mass": 3.0,
+    "lcg": 12.0,
+    "tcg": 0.0,
+    "vcg": 1.8,
+    "area": null,
+    "thickness": null
+   },
+   {
+    "name": "Piping, pumps and auxiliary systems",
+    "mass": 4.0,
+    "lcg": 12.5,
+    "tcg": 0.0,
+    "vcg": 1.0,
+    "area": null,
+    "thickness": null
+   },
+   {
+    "name": "Deckhouse and wheelhouse",
+    "mass": 6.0,
+    "lcg": 19.0,
+    "tcg": 0.0,
+    "vcg": 4.3,
+    "area": null,
+    "thickness": null
+   },
+   {
+    "name": "Accommodation, linings and insulation",
+    "mass": 7.0,
+    "lcg": 18.5,
+    "tcg": 0.0,
+    "vcg": 2.2,
+    "area": null,
+    "thickness": null
+   },
+   {
+    "name": "Anchors, windlass and mooring",
+    "mass": 2.0,
+    "lcg": 27.0,
+    "tcg": 0.0,
+    "vcg": 3.4,
+    "area": null,
+    "thickness": null
+   },
+   {
+    "name": "Crane",
+    "mass": 3.0,
+    "lcg": 5.0,
+    "tcg": 0.0,
+    "vcg": 4.6,
+    "area": null,
+    "thickness": null
+   },
+   {
+    "name": "Winch",
+    "mass": 1.5,
+    "lcg": 7.0,
+    "tcg": 0.0,
+    "vcg": 3.5,
+    "area": null,
+    "thickness": null
+   },
+   {
+    "name": "Paint and anodes",
+    "mass": 1.0,
+    "lcg": 14.0,
+    "tcg": 0.0,
+    "vcg": 1.5,
+    "area": null,
+    "thickness": null
+   }
+  ],
+  "structure": 49.54036829897867,
+  "other": 43.5,
+  "mass": 93.04036829897866,
+  "lcg": 13.666322160807935,
+  "tcg": -9.240619123932224e-06,
+  "vcg": 1.8991266843557488,
+  "kg": 1.999126684355749,
+  "floating": {
+   "draft": 1.0357161510655972,
+   "draft_ap": 1.1332167001943176,
+   "draft_fp": 0.9476841592013457,
+   "trim": 0.1855325409929718,
+   "heel": 0.00026969080261494234,
+   "gmt": 1.9632087207354791
+  },
+  "dwl": {
+   "draft": 1.2,
+   "displacement": 113.4239953334974,
+   "kmt": 3.5163596587332084,
+   "lcb": 13.897798242243512,
+   "deadweight": 20.38362703451874
+  }
+ },
+ "limit": "An estimate for early design. The thicknesses and the allowances are inputs: check them."
+}

@@ -936,6 +936,119 @@
       "type": "boolean",
       "title": "Drawing: tank tables",
       "default": true
+    },
+    "ls_density": {
+      "type": "number",
+      "title": "Plating density (steel 7.85, aluminium 2.66)",
+      "default": 7.85,
+      "exclusiveMinimum": 0,
+      "unit": "t/m³"
+    },
+    "ls_shell": {
+      "type": "number",
+      "title": "Shell plating thickness",
+      "minimum": 0,
+      "unit": "mm",
+      "default": 7.0
+    },
+    "ls_deck": {
+      "type": "number",
+      "title": "Deck plating thickness",
+      "minimum": 0,
+      "unit": "mm",
+      "default": 6.0
+    },
+    "ls_transom": {
+      "type": "number",
+      "title": "Transom thickness (0: as the shell)",
+      "minimum": 0,
+      "unit": "mm",
+      "default": 0
+    },
+    "ls_bulkhead": {
+      "type": "number",
+      "title": "Bulkhead thickness",
+      "minimum": 0,
+      "unit": "mm",
+      "default": 5.0
+    },
+    "ls_bulkheads": {
+      "type": "string",
+      "title": "Bulkheads: m from AP, with spaces between (blank: none)",
+      "default": ""
+    },
+    "ls_inner_deck": {
+      "type": "number",
+      "title": "Inner deck thickness (0: as the deck)",
+      "minimum": 0,
+      "unit": "mm",
+      "default": 0
+    },
+    "ls_inner_decks": {
+      "type": "string",
+      "title": "Inner decks: m above the baseline, with spaces between (blank: none)",
+      "default": ""
+    },
+    "ls_house": {
+      "type": "array",
+      "title": "Deckhouse bodies (optional)",
+      "description": "Bodies of the deckhouse: all their faces are plating, but not the bottom.",
+      "minItems": 0,
+      "maxItems": 8,
+      "x-solidcraft-selection": {
+        "version": 1,
+        "accept": [
+          "body"
+        ]
+      }
+    },
+    "ls_house_mm": {
+      "type": "number",
+      "title": "Deckhouse plating thickness",
+      "minimum": 0,
+      "unit": "mm",
+      "default": 4.0
+    },
+    "ls_framing": {
+      "type": "number",
+      "title": "Framing: % of the plating mass (stiffeners, frames, girders)",
+      "default": 40,
+      "minimum": 0,
+      "maximum": 300
+    },
+    "ls_margin": {
+      "type": "number",
+      "title": "Margin: % of the structure mass",
+      "default": 5,
+      "minimum": 0,
+      "maximum": 100
+    },
+    "ls_kg_margin": {
+      "type": "number",
+      "title": "KG margin (added to the lightship KG)",
+      "default": 0,
+      "unit": "mm"
+    },
+    "ls_dwl": {
+      "type": "number",
+      "title": "DWL draft for the deadweight (blank: not calculated)",
+      "minimum": 0,
+      "unit": "mm"
+    },
+    "ls_afloat": {
+      "type": "boolean",
+      "title": "Find the floating position of the lightship",
+      "default": true
+    },
+    "ls_save": {
+      "type": "boolean",
+      "title": "Put the estimate in the loading data as weight items",
+      "default": true
+    },
+    "draw_lightship_table": {
+      "type": "boolean",
+      "title": "Drawing: lightship table",
+      "default": true
     }
   },
   "runtime": {
@@ -1569,6 +1682,94 @@
             },
             "note": {
               "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "lightship-estimate",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Lightship and KG estimate",
+          "x-solidcraft-icon": "icons/lightship-estimate.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "hull"
+          ],
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "material_density_t_m3": {
+              "$ref": "#/$defs/ls_density"
+            },
+            "shell_mm": {
+              "$ref": "#/$defs/ls_shell"
+            },
+            "deck_mm": {
+              "$ref": "#/$defs/ls_deck"
+            },
+            "transom_mm": {
+              "$ref": "#/$defs/ls_transom"
+            },
+            "bulkhead_mm": {
+              "$ref": "#/$defs/ls_bulkhead"
+            },
+            "bulkheads": {
+              "$ref": "#/$defs/ls_bulkheads"
+            },
+            "inner_deck_mm": {
+              "$ref": "#/$defs/ls_inner_deck"
+            },
+            "inner_decks": {
+              "$ref": "#/$defs/ls_inner_decks"
+            },
+            "house": {
+              "$ref": "#/$defs/ls_house"
+            },
+            "house_mm": {
+              "$ref": "#/$defs/ls_house_mm"
+            },
+            "framing_percent": {
+              "$ref": "#/$defs/ls_framing"
+            },
+            "margin_percent": {
+              "$ref": "#/$defs/ls_margin"
+            },
+            "kg_margin_mm": {
+              "$ref": "#/$defs/ls_kg_margin"
+            },
+            "dwl_mm": {
+              "$ref": "#/$defs/ls_dwl"
+            },
+            "afloat": {
+              "$ref": "#/$defs/ls_afloat"
+            },
+            "save_items": {
+              "$ref": "#/$defs/ls_save"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            },
+            "draw_table": {
+              "$ref": "#/$defs/draw_lightship_table"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
             }
           }
         }

@@ -189,7 +189,9 @@ pub fn table(art: &mut Art, r: Rect, title: &str, cols: &[(String, Vec<String>)]
     for (head, vals) in cols {
         let chars = vals.iter().map(|v| v.chars().count()).chain([head.chars().count()]).max().unwrap_or(4);
         let w = chars as f64 * CAP_SMALL * 0.7;
-        let shown: Vec<&str> = vals.iter().step_by(step).map(String::as_str).collect();
+        // SolidCraft drops an empty line of a text, and the rows below it then move up: an
+        // empty cell shows "-".
+        let shown: Vec<&str> = vals.iter().step_by(step).map(|v| if v.trim().is_empty() { "-" } else { v.as_str() }).collect();
         art.text([x + w, mid], &format!("{head}\n{}", shown.join("\n")), CAP_SMALL, "right");
         x += w + gap;
     }

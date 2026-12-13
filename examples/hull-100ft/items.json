@@ -1,0 +1,38 @@
+{
+  "items": [
+    {"name": "Propulsion motors and gearboxes", "group": "lightship", "mass": 3.0, "lcg": 6.5, "tcg": 0.0, "vcg": 0.8},
+    {"name": "Shafts, propellers, rudders, steering", "group": "lightship", "mass": 2.0, "lcg": 2.5, "tcg": 0.0, "vcg": 0.6},
+    {"name": "Generator sets", "group": "lightship", "mass": 5.0, "lcg": 10.5, "tcg": 0.0, "vcg": 1.3},
+    {"name": "Battery bank", "group": "lightship", "mass": 6.0, "lcg": 15.5, "tcg": 0.0, "vcg": 0.7},
+    {"name": "Switchboards and cables", "group": "lightship", "mass": 3.0, "lcg": 12.0, "tcg": 0.0, "vcg": 1.8},
+    {"name": "Piping, pumps and auxiliary systems", "group": "lightship", "mass": 4.0, "lcg": 12.5, "tcg": 0.0, "vcg": 1.0},
+    {"name": "Deckhouse and wheelhouse", "group": "lightship", "mass": 6.0, "lcg": 19.0, "tcg": 0.0, "vcg": 4.3},
+    {"name": "Accommodation, linings and insulation", "group": "lightship", "mass": 7.0, "lcg": 18.5, "tcg": 0.0, "vcg": 2.2},
+    {"name": "Anchors, windlass and mooring", "group": "lightship", "mass": 2.0, "lcg": 27.0, "tcg": 0.0, "vcg": 3.4},
+    {"name": "Crane", "group": "lightship", "mass": 3.0, "lcg": 5.0, "tcg": 0.0, "vcg": 4.6},
+    {"name": "Winch", "group": "lightship", "mass": 1.5, "lcg": 7.0, "tcg": 0.0, "vcg": 3.5},
+    {"name": "Paint and anodes", "group": "lightship", "mass": 1.0, "lcg": 14.0, "tcg": 0.0, "vcg": 1.5},
+    {"name": "ROV system", "group": "deadweight", "mass": 3.0, "lcg": 8.0, "tcg": 0.0, "vcg": 3.6},
+    {"name": "Crew, stores and spares", "group": "deadweight", "mass": 2.0, "lcg": 18.0, "tcg": 0.0, "vcg": 2.6}
+  ],
+  "tanks": [
+    {"name": "FO P", "density": 0.85, "box": {"x": [10.0, 13.0], "y": [0.8, 3.5], "z": [0.0, 1.0]}},
+    {"name": "FO S", "density": 0.85, "box": {"x": [10.0, 13.0], "y": [-3.5, -0.8], "z": [0.0, 1.0]}},
+    {"name": "FW", "density": 1.0, "box": {"x": [19.0, 21.0], "y": [-1.2, 1.2], "z": [0.0, 1.0]}},
+    {"name": "Ballast fwd", "density": 1.025, "box": {"x": [25.0, 27.5], "z": [0.0, 1.5]}}
+  ],
+  "conditions": [
+    {"name": "Full load departure",
+     "items": ["Propulsion motors and gearboxes", "Shafts, propellers, rudders, steering", "Generator sets", "Battery bank",
+               "Switchboards and cables", "Piping, pumps and auxiliary systems", "Deckhouse and wheelhouse",
+               "Accommodation, linings and insulation", "Anchors, windlass and mooring", "Crane", "Winch", "Paint and anodes",
+               "ROV system", "Crew, stores and spares"],
+     "fills": {"FO P": 98, "FO S": 98, "FW": 100}},
+    {"name": "10 % arrival",
+     "items": ["Propulsion motors and gearboxes", "Shafts, propellers, rudders, steering", "Generator sets", "Battery bank",
+               "Switchboards and cables", "Piping, pumps and auxiliary systems", "Deckhouse and wheelhouse",
+               "Accommodation, linings and insulation", "Anchors, windlass and mooring", "Crane", "Winch", "Paint and anodes",
+               "ROV system", "Crew, stores and spares"],
+     "fills": {"FO P": 10, "FO S": 10, "FW": 10}}
+  ]
+}

@@ -37,6 +37,7 @@ Q-01 to Q-08. The 100 ft hull ([docs/hull-100ft.md](docs/hull-100ft.md)) answers
 | EX-04 | `offsets.offsets`: table of offsets; `station_hydrostatics`: Simpson integration | Done |
 | V-03, V-04 | `shipshape gate2`: box barge at trim and heel; the 100 ft hull by offsets and a mesh | Pass |
 | HS-08 | `waterlines.waterline_range`, `draw`: a displacement range, its range of waterlines, and sketches of them | Done |
+| Phase 2, next step 4 | `lightship.estimate`, `shipshape lightship`: an early lightship weight and KG estimate from the plating areas of the hull | Done |
 
 The analysis cuts the hull at the waterplane with `solid.split_body` and measures the submerged
 piece. The waterplane centroid and second moments come from a prism that is extruded from the
