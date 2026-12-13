@@ -21,7 +21,8 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `tank` (Tank) | Adds, changes or removes one tank: a closed body, or the hull's inside cut by a box. |
 | `condition` (Loading condition) | Adds, changes or removes one loading condition: the items on board and the tank fills. |
 | `loading-data` (Loading data) | Shows all the loading data in a note. It can also add or replace the data from JSON, and set the downflooding points. |
-| `weather-inputs` (Weather criterion inputs) | Sets the inputs of the IS Code 2.3 weather criterion in the loading data. |
+| `windage-item` (Windage item) | Adds, changes or removes one windage item of the weather criterion: a deckhouse, mast, sail or deck cargo. |
+| `weather-inputs` (Weather criterion settings) | Sets the other inputs of the IS Code 2.3 weather criterion in the loading data. |
 | `loading-report` (Loading conditions report) | Δ, LCG, TCG, KG and FSM of each loading condition, in a note and a drawing. A long job. |
 | `kn-table` (KN cross curves) | KN at displacements in equal steps and at each heel. G is on the baseline at the upright LCB. A long job. |
 
@@ -55,7 +56,7 @@ The hull and frame fields are the same as for Hydrostatics.
 - **Last heel**, **Heel step** (°): default 0° to 80° in 5° steps. The criteria need 40° or more.
 - **Free trim**: on by default, as in the Python code.
 - **Criteria**: IS Code 2.2, IS Code 2.2 and 2.3 (weather), or none. 2.3 needs the GZ curve to
-  50°. It takes its inputs from the loading data (see **Weather criterion inputs**). With TCG = 0
+  50°. It takes its inputs from the loading data (see **Windage item** and **Weather criterion settings**). With TCG = 0
   the wind to port is the mirror of the wind to starboard; else the plugin also finds the GZ
   curve to port, so the run takes about twice as long. The worse side counts.
 - **Downflooding points**: one line of text, `name x y z` for each point, with `;` between
@@ -98,13 +99,18 @@ the data before it saves it, and writes the data in the note "Shipshape: loading
 level comes from the Illinois search on the tank volume, as in Python. The FSM of a tank is ρ·i
 of its free surface at that level.
 
-- **Weather criterion inputs**: **Windage items**: a name, the area in m² and its centre height
-  in m above the baseline, with `;` between (for example `Wheelhouse 14 5.2; Mast 2 8`). Add
-  deckhouses, masts and deck cargo here. **Add the hull's profile from the design**: on by
-  default; off: give all the windage as items, and Z is then measured to half the mean draught.
+- **Windage item**: **Name** (for example Wheelhouse, Mast, Sail), **Lateral area above the
+  water** (m², the side area seen from abeam), **Centre of the area above the baseline** (m).
+  Run it once for each deckhouse, mast, sail or deck cargo. A name that is there changes that
+  item; **Remove it** takes it out.
+- **Weather criterion settings**: **Add the hull's profile from the design**: on by default;
+  off: give all the windage as items, and Z is then measured to half the mean draught.
   **Find the deck edge from the design**: on by default; it gives the deck edge immersion
   angle for the θ0 limit (80 % of it, or 16°). **Bilge keel and bar keel area** (m²),
-  **Sharp bilges** (k = 0.7), **Roll period** (s; 0: the formula of 2.3.4).
+  **Sharp bilges** (k = 0.7), **Roll period** (s; 0: the formula of 2.3.4). This entry keeps
+  the windage items.
+- The plugin finds the other 2.3 inputs itself: B, d, Lwl and Cb from the hull at the
+  equilibrium draft, KG and GM from the loading, and φf from the downflooding points.
 
 In **Stability**, a **Loading condition** name gives Δ, LCG, TCG, KG and FSM from the data. The
 typed numbers are then not used.

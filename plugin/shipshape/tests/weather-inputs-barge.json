@@ -2,7 +2,7 @@
   "entry": "weather-inputs",
   "design": "barge-loading.sc",
   "params": {
-    "windage": "House 10 4.5",
+    "bilge_keel_area_m2": 2.0,
     "note": false
   },
   "expect": {

@@ -10,7 +10,7 @@
 //!   2.2 criteria, and the 2.3 weather criterion with `is2008-general`, for one loading (HS-05,
 //!   ST-01, ST-03, ST-04).
 //! - `kn-table`: KN cross curves (ST-02).
-//! - `weight-item`, `tank`, `condition`, `loading-data`, `weather-inputs`: the loading data kept in the design
+//! - `weight-item`, `tank`, `condition`, `loading-data`, `weather-inputs`, `windage-item`: the loading data kept in the design
 //!   (WT-01 to WT-06); `loading-report`: the weight and centre of each condition.
 
 wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
@@ -50,6 +50,7 @@ impl Guest for Plugin {
             "condition" => condition(&p)?,
             "loading-data" => loading_data(&p)?,
             "weather-inputs" => weather_inputs(&p)?,
+            "windage-item" => windage_item(&p)?,
             "loading-report" => loading_report(&p)?,
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
         };
@@ -409,17 +410,8 @@ fn condition(p: &Value) -> Result<Value, PluginError> {
 /// the `weather` entry of a Python loading file.
 fn weather_inputs(p: &Value) -> Result<Value, PluginError> {
     let mut doc = loading::load()?;
-    let mut windage = Vec::new();
-    for part in p["windage"].as_str().unwrap_or("").split(';').map(str::trim).filter(|s| !s.is_empty()) {
-        let mut words: Vec<&str> = part.split_whitespace().collect();
-        let num = |w: Option<&str>| w.and_then(|w| w.replace(',', ".").parse::<f64>().ok());
-        let z = num(words.pop());
-        let area = num(words.pop());
-        match (area, z, words.is_empty()) {
-            (Some(a), Some(z), false) if a >= 0.0 => windage.push(json!({"name": words.join(" "), "area": a, "z": z})),
-            _ => return Err(invalid("windage", format!("`{part}`: give a name, the area in m² and its centre height in m"))),
-        }
-    }
+    // The windage items stay as they are: the entry `windage-item` edits them.
+    let windage = doc["weather"]["windage"].as_array().cloned().unwrap_or_default();
     let mut w = json!({
         "windage": windage,
         "hull_windage": p["hull_windage"].as_bool().unwrap_or(true),
@@ -432,6 +424,33 @@ fn weather_inputs(p: &Value) -> Result<Value, PluginError> {
     }
     doc["weather"] = w;
     save_loading(p, doc, "weather criterion inputs".into())
+}
+
+/// `windage-item`: adds, changes or removes one windage item of the weather criterion: a
+/// lateral area above the water that is not the hull (a deckhouse, a mast, a sail, deck cargo).
+fn windage_item(p: &Value) -> Result<Value, PluginError> {
+    let name = name_field(p)?;
+    let mut doc = loading::load()?;
+    if !doc["weather"].is_object() {
+        doc["weather"] = json!({});
+    }
+    let mut list = doc["weather"]["windage"].as_array().cloned().unwrap_or_default();
+    let before = list.len();
+    list.retain(|e| e["name"] != name.as_str());
+    let what = if p["remove"].as_bool().unwrap_or(false) {
+        if list.len() == before {
+            return Err(invalid("name", format!("there is no windage item {name:?}")));
+        }
+        format!("removed windage item {name}")
+    } else {
+        let area = p["area_m2"].as_f64().filter(|a| *a > 0.0)
+            .ok_or_else(|| invalid("area_m2", "give the lateral area in m² (more than 0)"))?;
+        let z = p["z_m"].as_f64().ok_or_else(|| invalid("z_m", "give the height of the centre of the area above the baseline, in m"))?;
+        list.push(json!({"name": name, "area": area, "z": z}));
+        format!("windage item {name}")
+    };
+    doc["weather"]["windage"] = json!(list);
+    save_loading(p, doc, what)
 }
 
 /// `loading-data`: shows the loading data, or merges in (or replaces it with) a loading file's

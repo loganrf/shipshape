@@ -1,0 +1,15 @@
+{
+  "entry": "windage-item",
+  "design": "barge-loading.sc",
+  "params": {
+    "name": "Wheelhouse",
+    "area_m2": 14.0,
+    "z_m": 5.2,
+    "note": false
+  },
+  "expect": {
+    "model": {
+      "body_count": 1
+    }
+  }
+}

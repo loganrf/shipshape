@@ -213,7 +213,7 @@
           "title": "None"
         }
       ],
-      "description": "2.3 (the weather criterion) takes its inputs from the loading data (Weather criterion inputs), and needs the GZ curve to 50°."
+      "description": "2.3 (the weather criterion) takes its inputs from the loading data (Windage item, Weather criterion settings), and needs the GZ curve to 50°."
     },
     "flooding": {
       "type": "string",
@@ -464,12 +464,6 @@
       "title": "Box z to",
       "unit": "m"
     },
-    "windage_text": {
-      "type": "string",
-      "title": "Windage items",
-      "default": "",
-      "description": "Lateral areas above the water that are not the hull: a name, the area in m² and its centre height in m above the baseline, with ';' between. For example: Wheelhouse 14 5.2; Mast 2 8"
-    },
     "hull_windage": {
       "type": "boolean",
       "title": "Add the hull's profile from the design",
@@ -498,6 +492,23 @@
       "default": 0,
       "minimum": 0,
       "unit": "s"
+    },
+    "windage_area": {
+      "type": "number",
+      "title": "Lateral area above the water",
+      "minimum": 0,
+      "unit": "m²",
+      "description": "The side area of the item, as seen from abeam."
+    },
+    "windage_z": {
+      "type": "number",
+      "title": "Centre of the area above the baseline",
+      "unit": "m"
+    },
+    "windage_name": {
+      "type": "string",
+      "title": "Name (for example Wheelhouse, Mast, Sail)",
+      "description": "A new name adds an item; the name of one that is there changes it."
     }
   },
   "runtime": {
@@ -897,18 +908,45 @@
         }
       },
       {
+        "name": "windage-item",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Windage item",
+          "x-solidcraft-icon": "icons/windage-item.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/windage_name"
+            },
+            "area_m2": {
+              "$ref": "#/$defs/windage_area"
+            },
+            "z_m": {
+              "$ref": "#/$defs/windage_z"
+            },
+            "remove": {
+              "$ref": "#/$defs/remove"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
         "name": "weather-inputs",
         "effect": "edit",
         "input_schema": {
           "type": "object",
-          "title": "Weather criterion inputs",
+          "title": "Weather criterion settings",
           "x-solidcraft-icon": "icons/weather-inputs.svg",
           "x-solidcraft-field-order": "declared",
           "required": [],
           "properties": {
-            "windage": {
-              "$ref": "#/$defs/windage_text"
-            },
             "hull_windage": {
               "$ref": "#/$defs/hull_windage"
             },
