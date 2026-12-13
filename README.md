@@ -56,8 +56,9 @@ first use. If SolidCraft 0.62 or newer is installed, the package uses that insta
 
 ## Install the plugin in SolidCraft
 
-The plugin today is the spike in `spike/` (id `shipshape-spike`). The phase 3 plugin will use the
-same steps with its own id. You need SolidCraft 0.62.0 or newer (the manifest's
+There are two plugins: the spike in `spike/` (id `shipshape-spike`), and the phase 3 plugin in
+`plugin/` (id `shipshape`, see [plugin/README.md](plugin/README.md)). Both install with the same
+steps; use `plugin/package.sh` and `plugin/dist/shipshape.zip` for the phase 3 plugin. You need SolidCraft 0.62.0 or newer (the manifest's
 `min_host_version`). These steps were tested on 12 Dec 2026 with the headless `solidcraft-cli`
 0.62.0 on Linux. The app screens are from SolidCraft's plugin guide; they were not tested here.
 

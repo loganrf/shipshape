@@ -1,0 +1,12 @@
+{
+  "entry": "hydro-table",
+  "design": "barge-design.json",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "first_mm": 1000, "count": 1, "forward": "+X",
+             "midship_mm": 10000, "note": false},
+  "expect": {
+    "reply": {"result": {"rows": [{"draft": 1.0, "volume": 120.0, "displacement": 123.0, "kb": 0.5,
+                                   "bmt": 3.0, "bml": 33.333333, "am": 6.0, "lwl": 20.0, "bwl": 6.0,
+                                   "cb": 1.0, "wsa": 172.0}]}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 3.6e11}}
+  }
+}

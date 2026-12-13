@@ -1,0 +1,53 @@
+{
+  "id": "shipshape",
+  "name": "Shipshape",
+  "version": "0.1.0",
+  "description": "Marine architecture: upright hydrostatics of a hull body. Phase 3 of the Shipshape plugin.",
+  "min_host_version": "0.62.0",
+  "capabilities": ["commands@0.2", "host@0.1"],
+  "$defs": {
+    "hull": {"type": "array", "title": "Hull bodies", "description": "The closed hull body (or bodies)",
+             "minItems": 1, "maxItems": 8, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
+    "forward": {"type": "string", "title": "Forward is", "default": "auto", "oneOf": [
+      {"const": "auto", "title": "Auto: the longer side, + end"},
+      {"const": "+X", "title": "+X"}, {"const": "-X", "title": "-X"},
+      {"const": "+Y", "title": "+Y"}, {"const": "-Y", "title": "-Y"}
+    ]},
+    "up": {"type": "string", "title": "Up is", "default": "+Z", "oneOf": [
+      {"const": "+Z", "title": "+Z"}, {"const": "-Z", "title": "-Z"},
+      {"const": "+Y", "title": "+Y"}, {"const": "-Y", "title": "-Y"},
+      {"const": "+X", "title": "+X"}, {"const": "-X", "title": "-X"}
+    ]},
+    "origin_x": {"type": "number", "title": "AP, baseline origin x", "default": 0, "unit": "mm"},
+    "origin_y": {"type": "number", "title": "AP, baseline origin y", "default": 0, "unit": "mm"},
+    "origin_z": {"type": "number", "title": "AP, baseline origin z", "default": 0, "unit": "mm"},
+    "first": {"type": "number", "title": "First draft", "default": 500, "minimum": 0, "unit": "mm"},
+    "last": {"type": "number", "title": "Last draft", "default": 2500, "minimum": 0, "unit": "mm"},
+    "count": {"type": "integer", "title": "Drafts", "default": 5, "minimum": 1, "maximum": 200},
+    "density": {"type": "number", "title": "Water density", "default": 1.025, "minimum": 0.5, "maximum": 2, "unit": "t/m³"},
+    "midship": {"type": "number", "title": "Midship from AP (blank: middle of the hull)", "unit": "mm"},
+    "lpp": {"type": "number", "title": "Lpp for MCT (blank: LWL)", "minimum": 0, "unit": "mm"},
+    "note": {"type": "boolean", "title": "Show the results in a note", "default": true,
+             "description": "Put the table in a note above the hull. A new run replaces the note."}
+  },
+  "runtime": {
+    "module": "shipshape.wasm",
+    "commands": ["edit.checkpoint", "edit.restore_checkpoint", "solid.split_body", "solid.extrude",
+                 "inspect.measure", "model.faces", "component.properties",
+                 "note.list", "note.add", "note.update"],
+    "entries": [
+      {"name": "hydro-table", "effect": "edit", "job": true,
+       "input_schema": {"type": "object", "title": "Hydrostatics", "x-solidcraft-icon": "icons/hydro-table.svg",
+         "x-solidcraft-field-order": "declared", "required": ["hull"],
+         "properties": {"hull": {"$ref": "#/$defs/hull"},
+                        "first_mm": {"$ref": "#/$defs/first"}, "last_mm": {"$ref": "#/$defs/last"},
+                        "count": {"$ref": "#/$defs/count"}, "density": {"$ref": "#/$defs/density"},
+                        "forward": {"$ref": "#/$defs/forward"}, "up": {"$ref": "#/$defs/up"},
+                        "origin_x_mm": {"$ref": "#/$defs/origin_x"}, "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+                        "origin_z_mm": {"$ref": "#/$defs/origin_z"},
+                        "midship_mm": {"$ref": "#/$defs/midship"}, "lpp_mm": {"$ref": "#/$defs/lpp"},
+                        "note": {"$ref": "#/$defs/note"}}}}
+    ],
+    "limits": {"fuel": 1000000000, "memory_mib": 64, "deadline_ms": 30000}
+  }
+}
