@@ -15,9 +15,9 @@ The results are in [docs/plugin-spike.md](../docs/plugin-spike.md).
 
 | Entry | What it does |
 | --- | --- |
-| `waterplane` | At each draft: cut the hull, measure the submerged piece, extrude the waterplane into a prism and read its inertia. Go back to the checkpoint at the end. Returns volume, centre of buoyancy, Awp, LCF, IT, IL, BMt and BMl in mm. |
+| `waterplane` | At each draft: cut the hull, measure the submerged piece, extrude the waterplane into a prism and read its inertia. Go back to the checkpoint at the end. Returns volume, centre of buoyancy, KB, Awp, LCF, IT, IL, BMt and BMl in mm. The hull's length can be along x or y. |
 | `waterplane-job` | The same, as a long job (`"job": true`) |
-| `splits` | N splits, each measured and undone |
+| `splits` | N splits, each measured and undone. A long job. |
 
 Each run first cuts the hull in two at midship, across its length, and then cuts both halves at
 each draft. SolidCraft 0.62 refuses some whole-hull cuts near the keel of a lofted hull, and a
@@ -40,6 +40,28 @@ The note is the only change to the design, and it is one undo step. Set `note` t
 "Show the results in a note" in the dialog) to get no note. Then the run changes nothing.
 A preview shows the note too, and the app removes it with the rest of the preview.
 The note and the log line use 2 host calls (3 for a new note).
+
+### Results drawing
+
+Select "Make a results drawing" (`drawing: true`) to get the drawing "Shipshape results". A new
+run deletes the old drawing and makes a new one. A preview makes no drawing. The A3 sheet has:
+
+- A side view of the hull, from starboard (bow on the right) or from port (bow on the left).
+  Set "Side view from" (`side`). The length of the hull is along its longer horizontal axis, and
+  the bow is at the + end of that axis.
+- A line on the view at each waterline, with its displacement and draft. With more than 10
+  drafts (for example 60 splits), the lines are at round displacements (50 t, 100 t, ...).
+  With 10 drafts or fewer, the lines are at the drafts of the run.
+- The design waterline (DWL) for "Design displacement" (`displacement_t`, t), if it is more than
+  0. The draft comes from the curve, with linear interpolation between the drafts of the run.
+  Use many drafts for an accurate DWL.
+- A table: displacement and draft for each line. For the Waterplanes entries, also volume, KB,
+  BMt and BMl.
+- A plot of draft against displacement, with a tick at each line and the DWL.
+
+Displacement is volume x "Water density" (`density`, t/m³, default 1.025). Drafts and KB are
+from z = 0 of the model (the baseline), as in the Python tables. The drawing uses about 30 to 45 host calls, so "Many splits" is now a long
+job (`"job": true`). The case `waterplane-30-over-host-calls` shows the 256-call limit.
 
 ## Build
 

@@ -1,6 +1,0 @@
-{
-  "entry": "splits",
-  "design": "barge-design.json",
-  "params": {"hull": [{"type": "body", "name": "Hull"}], "count": 100},
-  "expect": {"error": "exhausted", "message": "256 host calls"}
-}

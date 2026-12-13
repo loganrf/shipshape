@@ -14,7 +14,7 @@ hull body at waterplanes, measure the submerged piece and the waterplane (the sa
 | --- | --- | --- |
 | Q-01 | **Yes.** An `edit` entry calls `edit.checkpoint` at the start and `edit.restore_checkpoint` at the end. After the run, the bodies and the `document.revision` token are the same as before, and the run adds no undo step: Undo then undoes the step before the run. A run that ends with an error also leaves the design unchanged. | `tests/test_plugin_spike.py`, cases in `spike/shipshape-spike/tests` |
 | Q-02 | **No host-recorded plugin features in 0.62.** A plugin run makes ordinary geometry; SolidCraft does not keep it as a feature that runs again when the design changes. `evaluate@0.2` is for importers only. The 0.62 tools for plugin-owned operations are: `storage@0.1` (the plugin's own records in the design), `forms@0.1` with `plugin.edit` (the app opens the entry's form with stored values; headless gets `interactive_required`), `design@0.1` (a revision token and `design.changed` listeners) and `expected_design` (refuse an edit on a changed design). | `test_form_is_app_only`; `docs/plugins.md` of 0.62.0 |
-| Q-03 | **Yes.** Native CAD time is outside the guest deadline. 60 splits used 6 ms of the 5000 ms guest deadline in 7.7 s of wall time. The limit that applies is the number of host calls: 256 per run by default, and 256 is also the default ceiling. 100 splits stop with `exhausted`. A `job: true` entry has at least 1,048,576 host calls and a 10-minute guest deadline. | Timing below; `splits-100-over-host-calls.json` |
+| Q-03 | **Yes.** Native CAD time is outside the guest deadline. 60 splits used 6 ms of the 5000 ms guest deadline in 7.7 s of wall time. The limit that applies is the number of host calls: 256 per run by default, and 256 is also the default ceiling. 100 splits stopped with `exhausted` (now `splits` is a job, so 30 waterplanes show this). A `job: true` entry has at least 1,048,576 host calls and a 10-minute guest deadline. | Timing below; `waterplane-30-over-host-calls.json` |
 | Q-06 | **Tables yes, charts no** (from the 0.62 source and guide, not seen in the app). Panels draw groups, tabs, splits, forms, buttons, toolbars, lists, tables, text, progress and empty states. The WIT has a `chart` widget (line, bar, scatter) and series colour roles, but the 0.62 host draws a placeholder for charts and trees. The preview v2 controls have no chart. | `crates/craft-plugin/wit/plugin.wit`, `docs/plugins.md` (Docked panels) |
 
 ## Timing (Q-03)
@@ -67,6 +67,16 @@ entry requests 256 host calls and a 5000 ms deadline. `spike/timing.py` makes th
    error and showed nothing). Show results in the design: the spike writes a note (`note.add`,
    or `note.update` on its own earlier note) and one log line. The log takes 1024 bytes at most.
    Phase 3 can use a panel for tables (rule 6).
+11. A plugin can make a drawing (checked 12 Dec 2026): `drawing.create`, `drawing.view.base` with
+   `{direction, up}`, a sketch on the view (`drawing.sketch.create` with the view as owner; its
+   x and y are model mm across the paper and up), `sketch.line` (one call for a polyline), and
+   `drawing.note.add`. A sheet sketch takes no `sketch.text`: use notes. There are no free tables
+   (`drawing.table.add` makes parts lists and revision tables only): use a note for each column.
+   Model commands still work while the drawing is open.
+12. Find the length axis from the hull. Up to 12 Dec 2026 the spike took x as the length, so on
+   the 100 ft hull (length along y) BMt and BMl changed places. Now the longer side of the
+   bounding box is the length, and the case `waterplane-barge-y` checks a barge along y
+   (BMt = B²/12T, BMl = L²/12T). The Python code uses `AxisMap` and did not have this error.
 
 ## Not tested
 

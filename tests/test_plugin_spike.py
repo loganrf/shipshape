@@ -135,3 +135,37 @@ def test_results_note_on_the_100ft_hull():
         assert lines[0] == "Shipshape spike: Waterplanes"
         cad.call("edit.undo")
         assert cad.call("note.list")["notes"][0]["text"].startswith("Shipshape spike: Many splits (5 cuts)")
+
+
+def test_results_drawing_on_the_100ft_hull():
+    """With `drawing`, a run makes the drawing "Shipshape results": a side view with the
+    waterlines and the DWL, a table and a plot. A second run replaces it. The bodies do not change."""
+    from shipshape.cad import Cad
+
+    design = Path(__file__).parent / "data" / "hull-100ft.sc"
+    with Cad.headless(design=design, allow_paths=[design.parent, PKG]) as cad:
+        approval = cad.call("plugin.inspect", path=str(PKG))["approval"]
+        bodies = state(cad)[0]
+        hull = [{"type": "body", "name": "Hull"}]
+        r = cad.call("plugin.run", path=str(PKG), approval=approval, entry="splits",
+                     params={"hull": hull, "count": 30, "drawing": True, "displacement_t": 250})
+        d = r["result"]["drawing"]
+        assert d["lines"] == 7  # 50 t to 350 t
+        assert d["dwl_mm"] == pytest.approx(2158, abs=15)  # 60 splits give 2.158 m
+        r = cad.call("plugin.run", path=str(PKG), approval=approval, entry="waterplane",
+                     params={"hull": hull, "first_mm": 500, "last_mm": 2500, "count": 5,
+                             "drawing": True, "side": "port", "displacement_t": 150})
+        d = r["result"]["drawing"]
+        assert d["lines"] == 5
+        # The hull's length is along y. At 1.5 m the values agree with docs/hull-100ft.md.
+        row = r["result"]["rows"][2]
+        assert row["bmt_mm"] == pytest.approx(2096, abs=2)
+        assert row["bml_mm"] == pytest.approx(47168, abs=20)
+        assert row["kb_mm"] == pytest.approx(896, abs=3)
+        drawings = cad.call("drawing.list")["drawings"]
+        assert [x["name"] for x in drawings] == ["Shipshape results"]
+        scene = cad.call("drawing.scene", sheet=d["sheet"])
+        assert all(v["status"] == "drawn" for v in scene["views"])
+        assert all(s["status"] == "drawn" for s in scene["sketches"])
+        assert all(n["drawn"] for n in scene.get("notes", []))
+        assert state(cad)[0] == bodies
