@@ -29,6 +29,8 @@ Contents:
 18. [CFD export](#18-cfd-export)
 19. [Drawings and drawing units](#19-drawings-and-drawing-units)
 20. [Validation](#20-validation)
+21. [Tables as CSV and JSON](#21-tables-as-csv-and-json)
+22. [Damaged stability](#22-damaged-stability)
 
 ## 1. Common inputs
 
@@ -756,6 +758,7 @@ in SI. See [phase4.md](phase4.md) and [plugin/README.md](../plugin/README.md#dra
 | V-06 | `pytest tests/test_resistance.py` | Holtrop-Mennen against the 1982 worked example | [resistance.md](resistance.md) |
 | V-10 | `pytest tests/test_assembly.py` | Assembly of a box barge | [assembly.md](assembly.md) |
 | V-11 | `pytest tests/test_compare.py` | A compare of the V-10 assembly with an equal baseline gives zero change | [assembly.md](assembly.md) |
+| V-20 | `pytest tests/test_damage.py` | Box barge with flooded compartments: closed form and a direct calculation | [damage.md](damage.md) |
 
 The plugin tests compare each plugin entry with the Python result.
 
@@ -775,3 +778,30 @@ export folder. The values are the values of the reply of the analysis, in SI uni
 
 **Limits:** a new run of an analysis replaces its kept tables. Run the analysis again after a
 change to the hull or the loading data, then export.
+
+## 22. Damaged stability
+
+**Plugin:** none yet (step D3). **Python:** `shipshape damage`. **Spec:** DS-01 to DS-05
+(v0.5.0 plan, [stability-plan.md](stability-plan.md)).
+
+| Input | Python | Default |
+| --- | --- | --- |
+| Loading condition | `--condition` | - |
+| Compartments and damage cases | `compartments`, `damage_cases` in `--damage` or `--loading` | - |
+| Damage case | `--case` (names or `all`) | - |
+| Permeability μ | `permeability` of a compartment | 0.95 |
+| Openings | `downflooding` in the loading file and in the damage file | None |
+| Criteria | `--criteria` | `cfr42-damage` (46 CFR 42.20-12) |
+| Heels | `--heels`, to the side of the list | 0° to 60°, 5° steps |
+
+**Outputs:** the damaged floating position (drafts, trim, heel, GM), the GM of the damaged ship
+held upright, the GZ curve to the side of the list, φe, φv, φf, the height of each opening
+above the final waterline, and the result of each check.
+
+**Method:** lost buoyancy (constant displacement). The hull is cut at the planes of each box
+compartment. Each piece has a weight in the buoyancy sums: 1 − μ in a flooded box, −μ for a
+compartment body. Then the intact solver finds the equilibrium and the GZ curve.
+
+**Limits:** the contents of a tank in a flooded compartment stay on board. No intermediate
+stages of flooding, cross-flooding or progressive flooding. See [damage.md](damage.md).
+
