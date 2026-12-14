@@ -54,9 +54,9 @@ fn settings() -> (Units, bool) {
 }
 
 /// The entries that remember their inputs, for the defaults of the next run.
-const REMEMBER: [&str; 20] = [
+const REMEMBER: [&str; 23] = [
     "hull-setup", "hull-loft", "hydro-table", "stab-gz", "kn-table", "resistance", "propulsion", "planing",
-    "cfd-case", "cfd-import", "lightship-estimate", "loading-report", "export-cfd", "export-lines", "bonjean",
+    "cfd", "cfd-case", "cfd-import", "damage-stability", "iso-12217", "lightship-estimate", "loading-report", "export-cfd", "export-lines", "bonjean",
     "lines-drawing", "arrangement-drawing", "tank-table", "assembly-weights", "baseline-compare",
 ];
 /// Inputs that are never remembered: actions, and the unit choices (they follow Drawing units).
