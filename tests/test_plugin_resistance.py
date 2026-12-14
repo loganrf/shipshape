@@ -57,6 +57,21 @@ def test_100ft_at_the_dwl(hull100):
     assert res["budget"]["host_calls"] < 200
 
 
+def test_100ft_hull_speed(hull100):
+    """hull_speed: the speeds stop at 1.34 √LWL (ft), as `shipshape resistance --hull-speed`."""
+    from shipshape.resistance import hull_speed, up_to_hull_speed
+
+    hull = Hull(bodies=["Hull"], frame=AxisMap(forward="+Y", up="+Z"))
+    res = entry(hull100, "resistance", hull=[{"type": "body", "name": "Hull"}], forward="+Y", draft_mm=1200.0,
+                speed_first_kn=10.0, speed_last_kn=16.0, speed_count=4, hull_speed=True)
+    m = measure(hull100, hull, 1.2)
+    speeds, vh, notes = up_to_hull_speed([10, 12, 14, 16], m.particulars.L)
+    assert res["hull_speed_kn"] == pytest.approx(round(hull_speed(m.particulars.L), 2))
+    assert [r["speed"] for r in res["rows"]] == pytest.approx(speeds)
+    assert notes[0] in res["measured"]["notes"]
+    same(res, m.particulars, res["rows"], holtrop_mennen(m.particulars, speeds))
+
+
 @pytest.fixture(scope="module")
 def wigley(cad, workdir):
     (name,) = cad.insert_step(WIGLEY.write_step(workdir / "wigley-r.step"))
