@@ -97,7 +97,8 @@ more than one sheet? If not, the plugin writes one PDF from the sheet images.
 
 ## Steps
 
-Status: D1, D2 and D3 are done ([damage.md](damage.md), V-20 and V-21 pass). I1 is next.
+Status: D1, D2 and D3 are done ([damage.md](damage.md), V-20 and V-21 pass). I1 in Python is
+done ([iso12217.md](iso12217.md)); the plugin entry `iso-12217` is next.
 
 SolidCraft allows 32 entries in a plugin. After D3 the plugin has 31. So steps I1, I2 and B1
 must share one new entry, or be fields of entries that are there. The plan: one entry

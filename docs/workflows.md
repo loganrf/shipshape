@@ -241,6 +241,20 @@ and [section 8](analyses.md#8-stability-criteria).
 
 See [analyses.md, section 22](analyses.md#22-damaged-stability) and [damage.md](damage.md).
 
+### 6b. Assess a small craft to ISO 12217-1 (v0.5.0)
+
+For a non-sailing boat of 6 m to 24 m hull length.
+
+1. Make the four loading conditions: maximum load, maximum load with no crew (tanks at 50 %
+   when a tank is wider than 0.35 BH), loaded arrival and minimum operating.
+2. Add an `iso12217` entry to the loading file: the option of Table 2, the crew limit, the
+   condition names, the crew area, the openings with their areas, the windage items and the
+   recesses.
+3. Run `shipshape iso12217`. Read the checks of each category and the category given.
+4. Do the tests that are not calculations (the result lists them) in the usual way.
+
+See [analyses.md, section 24](analyses.md#24-iso-12217-1) and [iso12217.md](iso12217.md).
+
 ## 7. Estimate resistance and effective power
 
 1. Run **Resistance and effective power** (`shipshape resistance`).
@@ -310,6 +324,7 @@ CI does steps 1 to 3 on each push and each week against the latest SolidCraft.
 | Compartments and damage cases | `compartment` | `compartments`, `damage_cases` in the loading JSON file |
 | Damaged stability | `damage-stability` (Damage case) | `shipshape damage` |
 | Floodable length | `damage-stability` (Floodable length curve) | `shipshape floodable` |
+| ISO 12217-1 (small craft) | - | `shipshape iso12217` |
 | Weight items, tanks, conditions | `weight-item`, `tank`, `condition`, `loading-data` | the loading JSON file |
 | Weather criterion inputs | `windage-item`, `weather-inputs` | `weather` in the loading JSON file |
 | Loading report | `loading-report` | `shipshape condition` (one at a time) |
