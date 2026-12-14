@@ -674,3 +674,79 @@ pub fn text(title: &str, asm: &Value, floating: Option<&Value>, envelope: Option
     }
     t
 }
+
+/// The drawing of `assembly-weights` (step A5).
+pub const DRAWING: &str = "Shipshape assembly";
+
+/// A text cut to `n` characters, with "..." at the end if it was longer.
+pub fn cut(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        return s.to_string();
+    }
+    let mut out: String = s.chars().take(n.saturating_sub(3)).collect();
+    out.push_str("...");
+    out
+}
+
+/// The weight table by group (A5): one row for each top-level sub-assembly and the lightship,
+/// then the floating position, the radii of gyration, the envelope and the warnings. The
+/// drawing units apply. Returns the drawing and the rows of the table.
+pub fn drawing(asm: &Value, floating: Option<&Value>, envelope: Option<&Value>, hull: &str) -> Result<Value, PluginError> {
+    use crate::draw::{self, Art, CAP_SMALL, Rect, table};
+    use crate::units::Q;
+    let u = crate::units::load()?;
+    let mut rows: Vec<Value> = asm["groups"].as_array().cloned().unwrap_or_default();
+    let mut total = asm["total"].clone();
+    total["name"] = json!("Lightship");
+    rows.push(total);
+    let light = num(&asm["total"]["mass"]);
+    let names: Vec<String> = rows.iter().map(|r| cut(r["name"].as_str().unwrap_or_default(), 40)).collect();
+    let lines: Vec<String> = rows.iter().map(|r| r["lines"].as_u64().map(|n| n.to_string()).unwrap_or_else(|| "-".into())).collect();
+    let share: Vec<String> = rows.iter().map(|r| if light > 0.0 { format!("{:.1}", 100.0 * num(&r["mass"]) / light) } else { "-".into() }).collect();
+    let c = |h: &str, key: &str, q: Q, dp: usize| (u.head(h, q), u.col(&rows, key, q, dp));
+    let mut art = Art::default();
+    let used = table(&mut art, Rect { x: 18.0, y: 100.0, w: 390.0, h: 165.0 }, "Weight groups (one for each top-level sub-assembly)", &[
+        ("Group".into(), names), ("Bodies and items".into(), lines), c("Mass", "mass", Q::Mass, 3),
+        ("% of lightship".into(), share), c("LCG", "lcg", Q::Len, 3), c("TCG", "tcg", Q::Len, 3), c("VCG", "vcg", Q::Len, 3),
+    ]);
+    let mut notes: Vec<String> = Vec::new();
+    let l = |v: &Value| u.with(num(v), Q::Len, 3);
+    if let Some(f) = floating {
+        notes.push(format!("Lightship afloat: T {}, T AP {}, T FP {}, trim {}, heel {:.2}°, GMt {}.", l(&f["draft"]),
+                           l(&f["draft_ap"]), l(&f["draft_fp"]), l(&f["trim"]), num(&f["heel"]), l(&f["gmt"])));
+    }
+    let gy = &asm["inertia"];
+    if gy["kxx"].as_f64().is_some_and(|k| k > 0.0) {
+        let roll = gy["roll_period"].as_f64().map(|r| format!(" Roll period {r:.2} s (no added mass of the water).")).unwrap_or_default();
+        notes.push(format!("Radii of gyration about the lightship centre: kxx {}, kyy {}, kzz {}.{roll}", l(&gy["kxx"]), l(&gy["kyy"]), l(&gy["kzz"])));
+    }
+    if let Some(e) = envelope {
+        notes.push(format!("Envelope from plates: {} ({} closed compartments).", u.with(num(&e["volume"]), Q::Volume, 3),
+                           e["compartments"].as_array().map(|a| a.len()).unwrap_or(0)));
+    }
+    let warnings: Vec<String> = asm["warnings"].as_array().into_iter().flatten()
+        .chain(envelope.and_then(|e| e["notes"].as_array()).into_iter().flatten())
+        .filter_map(|w| w.as_str().map(str::to_string)).collect();
+    // A line at the left of the title block is shorter (it must stay clear of the block).
+    let chars = |y: f64, cap: f64| (if y < draw::TITLE_BLOCK[1] + 6.0 { 190.0 } else { 385.0 } / (0.7 * cap)) as usize;
+    let mut y = 265.0 - used - 8.0;
+    for n in &notes {
+        art.text([18.0, y], &cut(n, chars(y, draw::CAP)), draw::CAP, "left");
+        y -= 6.0;
+    }
+    let room = ((y - 16.0) / 5.0).floor().max(0.0) as usize;
+    for (i, w) in warnings.iter().enumerate() {
+        if i + 1 == room && warnings.len() > room {
+            art.text([18.0, y], &format!("{} more warnings: see the note.", warnings.len() - i), CAP_SMALL, "left");
+            break;
+        }
+        art.text([18.0, y], &cut(&format!("Warning: {w}"), chars(y, CAP_SMALL)), CAP_SMALL, "left");
+        y -= 5.0;
+    }
+    let title = format!("Weights from assembly: {}. The masses come from the materials of the bodies and the masses of the mass items.",
+                        if hull.is_empty() { "no hull" } else { hull });
+    let mut out = draw::publish(DRAWING, &title, art)?;
+    out["rows"] = json!(rows.iter().map(|r| r["name"].clone()).collect::<Vec<_>>());
+    out["warnings"] = json!(warnings.len());
+    Ok(out)
+}

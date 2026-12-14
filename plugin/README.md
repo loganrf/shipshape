@@ -31,13 +31,13 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `export-cfd` (CFD export (STL)) | Writes the hull as a closed binary STL, with a sidecar JSON and, if you select it, an OpenFOAM case stub. A long job. |
 | `export-lines` (Lines plan export (DXF, offsets)) | Writes the lines plan as DXF with layers, one DXF for each station at 1:1, and the table of offsets as CSV. A long job. |
 | `lines-drawing` (Lines plan drawing) | Makes the drawing "Shipshape lines": the lines plan on a sheet at a standard scale, and the table of offsets on a second sheet. A long job. |
-| `arrangement-drawing` (Arrangement drawing (profile, plan, sections)) | Makes the drawing "Shipshape arrangement": profile, plan and transverse sections of all the bodies, with the names of the tanks and the weight items. A long job. |
+| `arrangement-drawing` (Arrangement drawing (profile, plan, sections)) | Makes the drawing "Shipshape arrangement": profile, plan and transverse sections of all the bodies, with the names of the tanks and the weight items, and a box for each sub-assembly of an assembly. A long job. |
 | `tank-table` (Tank calibration tables) | The calibration table of one tank or of all tanks: sounding, ullage, volume, mass, LCG, TCG, VCG and FSM, in a note and a drawing. A long job. |
 | `resistance` (Resistance and effective power) | Calm-water resistance and effective power at speeds in equal steps, by Holtrop-Mennen (1982) with the inputs measured on the hull: at a draft or a loading condition. With no hull bodies, the `appendage` bodies of the assembly give the appendage area. A note, and a drawing with the charts and the table. See [docs/resistance.md](../docs/resistance.md). A long job. |
 | `assembly-role` (Assembly role) | Sets the role of one component of an assembly (the property `shipshape.role`), and the mass and centre of a mass item. See [docs/assembly.md](../docs/assembly.md). |
-| `assembly-weights` (Weights from assembly) | The lightship weight groups of an assembly (one for each top-level sub-assembly), the hull from the roles or an envelope made from plates, the floating position of the lightship, the radii of gyration and a roll period, and the compartments. It can put the groups in the loading data. An empty **Hull bodies** selection in any other entry takes the bodies with the role `envelope` or `appendage`. A long job. |
+| `assembly-weights` (Weights from assembly) | The lightship weight groups of an assembly (one for each top-level sub-assembly), the hull from the roles or an envelope made from plates, the floating position of the lightship, the radii of gyration and a roll period, and the compartments. It can put the groups in the loading data, and make the drawing "Shipshape assembly" (the weight table by group). An empty **Hull bodies** selection in any other entry takes the bodies with the role `envelope` or `appendage`. A long job. |
 | `baseline` (Baseline (save, import, export)) | Saves the inputs and results of the design (each loading condition: equilibrium, GZ, criteria) as a named baseline in the design. Also imports a baseline JSON, exports one to the export folder, removes one, or lists them. See [docs/assembly.md](../docs/assembly.md#baseline-and-compare-as-08-as-09). A long job. |
-| `baseline-compare` (Compare with baseline) | Runs the conditions of a baseline again on the assembly, with its weight groups in place of the baseline groups, and shows the changes and the flags. It can write the report (Markdown and JSON) to the export folder. A long job. |
+| `baseline-compare` (Compare with baseline) | Runs the conditions of a baseline again on the assembly, with its weight groups in place of the baseline groups, and shows the changes and the flags. It can write the report (Markdown and JSON) to the export folder, and make the drawing "Shipshape compare". A long job. |
 | `kn-table` (KN cross curves) | KN at displacements in equal steps and at each heel. G is on the baseline at the upright LCB. A long job. |
 
 ### Hull setup and hull loft
@@ -303,8 +303,8 @@ middle of the sheet.
 
 `arrangement-drawing` fields: **Hull bodies**, **Sheet**, **Sections** (m from AP, with spaces
 between; blank gives one section at the middle; `none` gives no sections; 4 at most), **DWL
-draft**, **Lpp for the FP mark**, **Show hidden lines** and **Names of the tanks and the
-weight items**. The drawing shows all the bodies of the design, not only the hull bodies. A
+draft**, **Lpp for the FP mark**, **Show hidden lines**, **Names of the tanks and the
+weight items** and **Sub-assemblies**. The drawing shows all the bodies of the design, not only the hull bodies. A
 tank that is a box in the hull shows as a dashed rectangle in the profile and the plan, but
 not in the sections.
 
