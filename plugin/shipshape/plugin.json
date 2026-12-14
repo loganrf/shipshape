@@ -2382,6 +2382,53 @@
         }
       },
       {
+        "name": "export-tables",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Tables export (CSV, JSON)",
+          "x-solidcraft-icon": "icons/export-tables.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "entries": {
+              "type": "string",
+              "title": "Analyses (blank: all that have run, e.g. hydro-table stab-gz)",
+              "default": ""
+            },
+            "format": {
+              "type": "string",
+              "title": "Format",
+              "default": "both",
+              "oneOf": [
+                {
+                  "const": "both",
+                  "title": "CSV and JSON"
+                },
+                {
+                  "const": "csv",
+                  "title": "CSV (one file for each table)"
+                },
+                {
+                  "const": "json",
+                  "title": "JSON (one file for each analysis)"
+                }
+              ]
+            },
+            "name": {
+              "type": "string",
+              "title": "File name start (no extension)",
+              "default": "shipshape"
+            },
+            "write_files": {
+              "$ref": "#/$defs/write_files"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
         "name": "lines-drawing",
         "effect": "edit",
         "job": true,

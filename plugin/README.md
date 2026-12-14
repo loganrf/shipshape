@@ -30,6 +30,7 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `loading-report` (Loading conditions report) | Δ, LCG, TCG, KG and FSM of each loading condition, in a note and a drawing. A long job. |
 | `export-cfd` (CFD export (STL)) | Writes the hull as a closed binary STL, with a sidecar JSON and, if you select it, an OpenFOAM case stub. A long job. |
 | `export-lines` (Lines plan export (DXF, offsets)) | Writes the lines plan as DXF with layers, one DXF for each station at 1:1, and the table of offsets as CSV. A long job. |
+| `export-tables` (Tables export (CSV, JSON)) | Writes the tables of the last run of each analysis entry as CSV files (one for each table) and JSON files (one for each entry) in the export folder (EX-10). |
 | `lines-drawing` (Lines plan drawing) | Makes the drawing "Shipshape lines": the lines plan on a sheet at a standard scale, and the table of offsets on a second sheet. A long job. |
 | `arrangement-drawing` (Arrangement drawing (profile, plan, sections)) | Makes the drawing "Shipshape arrangement": profile, plan and transverse sections of all the bodies, with the names of the tanks and the weight items. A long job. |
 | `tank-table` (Tank calibration tables) | The calibration table of one tank or of all tanks: sounding, ullage, volume, mass, LCG, TCG, VCG and FSM, in a note and a drawing. A long job. |
@@ -261,6 +262,26 @@ curve is a polyline: its largest error is the chord tolerance in the note. On th
 the chord is 0.54 mm, with 68 000 triangles in 53 host calls and about 6 s.
 
 Not in the plan yet: the deck edge in the half-breadth plan, and diagonals.
+
+### Tables export
+
+Each analysis entry (`hydro-table`, `stab-gz`, `kn-table`, `resistance`, `loading-report`,
+`tank-table`, `lightship-estimate`, `assembly-weights`, `baseline-compare` and the later
+analyses) keeps the tables of its last run in the design. A run with no note and no drawing
+does not change the design, so it keeps no tables. `export-tables` writes them in the
+plugin's export folder (see CFD export):
+
+- `<name>-<entry>.json`: all tables of the entry, each with its name, columns and rows.
+- `<name>-<entry>-<table>.csv`: one table, with a head line of column names.
+
+A table is a list of rows in the reply of the entry (for example the rows of `hydro-table`),
+the lists of one length side by side (for example the heels), or a matrix (for example KN: a
+row for each displacement and a column for each heel). The table `values` has the single
+values of the reply. The values are in SI units, as in the reply (m, t, kN, kW, degrees), not
+in the drawing units.
+
+Fields: **Analyses** (names of entries, blank for all that have run), **Format** (CSV and
+JSON, CSV only or JSON only), **File name start** (default `shipshape`) and **Write the files**.
 
 ### Drawings
 

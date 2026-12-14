@@ -293,4 +293,5 @@ CI does steps 1 to 3 on each push and each week against the latest SolidCraft.
 | Arrangement drawing | `arrangement-drawing` | - |
 | CFD hull (STL) | `export-cfd` | - |
 | Drawing units | `drawing-units` | - |
+| Analysis tables as CSV or JSON | `export-tables` | `--out file.csv` or `--out file.json` of the command |
 | Validation reports | - | `shipshape gate1`, `shipshape gate2` |

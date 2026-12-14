@@ -103,6 +103,5 @@ shows the lines that fit, and its last line says how many lines are not shown.
 
 ## Not done
 
-- EX-10: the analysis tables as CSV and JSON files.
 - The deck edge in the half-breadth plan, and diagonals.
 - Bonjean curves on a sheet.

@@ -662,3 +662,20 @@ in SI. See [phase4.md](phase4.md) and [plugin/README.md](../plugin/README.md#dra
 | V-11 | `pytest tests/test_compare.py` | A compare of the V-10 assembly with an equal baseline gives zero change | [assembly.md](assembly.md) |
 
 The plugin tests compare each plugin entry with the Python result.
+
+## 21. Tables as CSV and JSON
+
+**Plugin:** `export-tables`. **Python:** `--out file.csv` or `--out file.json` of each command.
+**Spec:** EX-10.
+
+**Inputs:** the analyses to export (blank: all that have run in the design), the format (CSV,
+JSON or both) and the start of the file names.
+
+**Outputs:** one JSON file for each analysis and one CSV file for each table, in the plugin's
+export folder. The values are the values of the reply of the analysis, in SI units.
+
+**Method:** each analysis entry keeps the tables of its last run in the design (a plugin file
+`tables/<entry>.json`). `export-tables` reads them. It does not run the analyses again.
+
+**Limits:** a new run of an analysis replaces its kept tables. Run the analysis again after a
+change to the hull or the loading data, then export.
