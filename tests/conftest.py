@@ -25,7 +25,6 @@ def cad(workdir):
     if os.environ.get("SHIPSHAPE_SKIP_CAD"):
         pytest.skip("SHIPSHAPE_SKIP_CAD is set")
     with Cad.headless(allow_paths=[workdir]) as c:
-        _plugin_defaults(c)
         yield c
 
 
@@ -48,3 +47,16 @@ def bodies(cad, workdir):
     (name,) = cad.insert_step(WIGLEY.write_step(workdir / "wigley.step"))
     assert name == "Wigley"
     return {"box": "Barge", "wigley": "Wigley"}
+
+
+_headless = Cad.headless.__func__
+
+
+def _headless_without_kept_inputs(cls, *args, **kwargs) -> Cad:
+    c = _headless(cls, *args, **kwargs)
+    _plugin_defaults(c)
+    return c
+
+
+# Every headless SolidCraft of the tests, also the ones that a test opens itself.
+Cad.headless = classmethod(_headless_without_kept_inputs)
