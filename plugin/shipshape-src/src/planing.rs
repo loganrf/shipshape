@@ -116,11 +116,63 @@ fn g(v: f64) -> String {
     if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s }
 }
 
+/// The factor M of Blount and Fox (1976) on the Savitsky resistance near and above the hump, as
+/// `planing.blount_fox`. `lcg_b`: LCG / chine beam.
+pub fn blount_fox(lcg_b: f64, fnv: f64) -> f64 {
+    0.98 + 2.0 * lcg_b.powf(1.45) * (-2.0 * (fnv - 0.85)).exp() - 3.0 * lcg_b * (-3.0 * (fnv - 0.85)).exp()
+}
+
+/// Degrees: the porpoising limit trim (Day and Haag 1952, in Savitsky 1964; cubic fits from
+/// OpenPlaning), as `planing.tau_crit`.
+pub fn tau_crit(clb: f64, beta: f64) -> f64 {
+    let x = (clb / 2.0).sqrt();
+    let t0 = -376.37 * x.powi(3) + 329.74 * x * x - 38.485 * x + 1.3415;
+    let t10 = -356.05 * x.powi(3) + 314.36 * x * x - 41.674 * x + 3.5786;
+    let t20 = -254.51 * x.powi(3) + 239.65 * x * x - 23.936 * x + 3.0195;
+    let b = beta;
+    t0 * (b - 10.0) * (b - 20.0) / 200.0 - t10 * b * (b - 20.0) / 100.0 + t20 * b * (b - 10.0) / 200.0
+}
+
+/// Fn∇, the Blount-Fox factor and the porpoising check of a row with a trim, as `planing.extra`.
+fn extra(p: &Planing, row: &mut Value, v: f64, notes: &mut Vec<String>) {
+    let kn = host::num(&row["speed"]);
+    let vol = p.displacement * 1000.0 / p.rho;
+    let fnv = v / (G * vol.cbrt()).sqrt();
+    row["fnv"] = json!(fnv);
+    if fnv >= 1.0 {
+        let m = blount_fox(p.lcg / p.beam, fnv);
+        row["m_bf"] = json!(m);
+        row["rt_bf"] = json!(m * host::num(&row["rt"]));
+        row["pe_bf"] = json!(m * host::num(&row["pe"]));
+    } else {
+        notes.push(format!("{} kn: Fn∇ {fnv:.2} is below 1.0: no Blount-Fox factor", g(kn)));
+    }
+    let clb = host::num(&row["clb"]);
+    let x = (clb / 2.0).sqrt();
+    if x > 0.30 {
+        notes.push(format!("{} kn: √(CLβ/2) {x:.3} is above 0.30: no porpoising check (too slow)", g(kn)));
+        return;
+    }
+    let tc = tau_crit(clb, p.deadrise);
+    let tau = host::num(&row["tau"]);
+    row["tau_crit"] = json!(tc);
+    row["porpoising"] = json!(tau > tc);
+    if tau > tc {
+        notes.push(format!("{} kn: trim {tau:.2}° is above the porpoising limit {tc:.2}°", g(kn)));
+    }
+    if x < 0.13 {
+        notes.push(format!("{} kn: √(CLβ/2) {x:.3} is below 0.13: the porpoising limit is extrapolated", g(kn)));
+    }
+}
+
 /// The rows (JSON, the keys of `planing.Row`), as `planing.savitsky`.
 pub fn savitsky(p: &Planing, speeds: &[f64]) -> Vec<Value> {
     let w = p.displacement * 1000.0 * G;
     let (b, beta) = (p.beam, p.deadrise);
-    let notes_beta: Vec<String> = if (10.0..=30.0).contains(&beta) { vec![] } else { vec![format!("deadrise {}° is outside 10° to 30°", g(beta))] };
+    let mut notes_beta: Vec<String> = if (10.0..=30.0).contains(&beta) { vec![] } else { vec![format!("deadrise {}° is outside 10° to 30°", g(beta))] };
+    if beta > 20.0 {
+        notes_beta.push(format!("deadrise {}° is above 20°: the porpoising limit is extrapolated", g(beta)));
+    }
     let mut rows = Vec::new();
     for &kn in speeds {
         let v = kn * KNOT;
@@ -150,7 +202,8 @@ pub fn savitsky(p: &Planing, speeds: &[f64]) -> Vec<Value> {
             notes.push(format!("{} kn: no trim from 0.2° to 25° balances the moments (LCG too far forward or aft)", g(kn)));
             rows.push(json!({"speed": kn, "cv": cv, "clb": clb, "cl0": cl0, "tau": null, "lam": null, "lp": null, "lk": null,
                              "lc": null, "draft": null, "vm": null, "re": null, "cf": null, "s": null, "df": null, "rt": null,
-                             "pe": null, "rt_w": null, "notes": notes}));
+                             "pe": null, "rt_w": null, "fnv": null, "m_bf": null, "rt_bf": null, "pe_bf": null,
+                             "tau_crit": null, "porpoising": null, "notes": notes}));
             continue;
         };
         let st = state(p, v, tau, cv, cl0);
@@ -173,9 +226,13 @@ pub fn savitsky(p: &Planing, speeds: &[f64]) -> Vec<Value> {
         if lc < 0.0 {
             notes.push(format!("{} kn: the chines are dry (wetted chine length < 0)", g(kn)));
         }
-        rows.push(json!({"speed": kn, "cv": cv, "clb": clb, "cl0": cl0, "tau": tau, "lam": st.lam, "lp": st.lp, "lk": lk,
+        let mut row = json!({"speed": kn, "cv": cv, "clb": clb, "cl0": cl0, "tau": tau, "lam": st.lam, "lp": st.lp, "lk": lk,
                          "lc": lc, "draft": lk * t.sin(), "vm": st.vm, "re": st.re, "cf": st.cf, "s": st.s, "df": st.df / 1000.0,
-                         "rt": rt / 1000.0, "pe": rt * v / 1000.0, "rt_w": rt / w, "notes": notes}));
+                         "rt": rt / 1000.0, "pe": rt * v / 1000.0, "rt_w": rt / w, "fnv": null, "m_bf": null, "rt_bf": null,
+                         "pe_bf": null, "tau_crit": null, "porpoising": null});
+        extra(p, &mut row, v, &mut notes);
+        row["notes"] = json!(notes);
+        rows.push(row);
     }
     rows
 }
@@ -211,16 +268,19 @@ pub fn measure(hull: &Hull, lcg: f64) -> Result<Value, PluginError> {
 /// The note text.
 pub fn text(title: &str, out: &Value) -> String {
     let i = &out["inputs"];
-    let mut t = format!("{title}\nSavitsky (1964). Δ {:.2} t, b {:.3} m, β {:.1}°, LCG {:.3} m from the transom{}\n",
+    let mut t = format!("{title}\nSavitsky (1964); RT B-F = Blount-Fox (1976); τ lim = porpoising limit (Day and Haag). Δ {:.2} t, b {:.3} m, β {:.1}°, LCG {:.3} m from the transom{}\n",
                         host::num(&i["displacement"]), host::num(&i["beam"]), host::num(&i["deadrise"]), host::num(&i["lcg"]),
                         i["vcg"].as_f64().map(|v| format!(", VCG {v:.3} m")).unwrap_or_else(|| ", simple case".into()));
-    t.push_str("V (kn)  CV     τ (°)  λ      RT (kN)  PE (kW)  RT/Δ\n");
+    t.push_str("V (kn)  CV     Fn∇    τ (°)  τ lim  λ      RT (kN)  RT B-F   PE (kW)  RT/Δ\n");
     let mut notes: Vec<String> = Vec::new();
     for r in out["rows"].as_array().into_iter().flatten() {
         match r["tau"].as_f64() {
-            Some(tau) => t.push_str(&format!("{:6.1}  {:5.2}  {tau:5.2}  {:5.2}  {:7.2}  {:7.1}  {:.3}\n", host::num(&r["speed"]),
-                                             host::num(&r["cv"]), host::num(&r["lam"]), host::num(&r["rt"]), host::num(&r["pe"]),
-                                             host::num(&r["rt_w"]))),
+            Some(tau) => {
+                let opt = |k: &str, w: usize, dp: usize| r[k].as_f64().map(|v| format!("{v:w$.dp$}")).unwrap_or_else(|| format!("{:>w$}", "-"));
+                t.push_str(&format!("{:6.1}  {:5.2}  {}  {tau:5.2}  {}  {:5.2}  {:7.2}  {}  {:7.1}  {:.3}\n", host::num(&r["speed"]),
+                                    host::num(&r["cv"]), opt("fnv", 5, 2), opt("tau_crit", 5, 2), host::num(&r["lam"]),
+                                    host::num(&r["rt"]), opt("rt_bf", 7, 2), host::num(&r["pe"]), host::num(&r["rt_w"])))
+            }
             None => t.push_str(&format!("{:6.1}  {:5.2}  -\n", host::num(&r["speed"]), host::num(&r["cv"]))),
         }
         for n in r["notes"].as_array().into_iter().flatten().filter_map(Value::as_str) {

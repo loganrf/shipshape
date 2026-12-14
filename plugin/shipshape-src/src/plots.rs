@@ -319,6 +319,15 @@ pub fn loading(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, Plug
     draw::publish(LOADING, &title, art).map(Some)
 }
 
+/// The callouts of the marked speeds (cruise, top) for the value `key` of `out["marked"]`,
+/// times `scale` (the scale of the chart's values, for example 1000 for N in place of kN).
+fn marks(out: &Value, key: &str, unit: &str, dp: usize, scale: f64) -> Vec<(String, f64, f64)> {
+    arr(&out["marked"]).iter().filter(|m| m[key].is_number()).map(|m| {
+        let (v, y) = (f(&m["speed"]), f(&m[key]) * scale);
+        (format!("{} {} kn: {y:.dp$} {unit}", m["name"].as_str().unwrap_or(""), draw::cell(&json!(v), if v.fract().abs() < 1e-9 { 0 } else { 1 })), v, y)
+    }).collect()
+}
+
 /// `resistance`: the speed-power chart (RT and PE against speed) and the table.
 pub fn resistance(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginError> {
     let (curves, tab) = (on(p, "draw_chart"), on(p, "draw_table"));
@@ -339,10 +348,12 @@ pub fn resistance(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
                       Series { label: "RF (1+k1)".into(), points: rows.iter().map(|r| [f(&r["speed"]), f(&r["rf"]) * f(&r["k1"])]).collect(),
                                kind: "thin", label_at: None },
                       Series { label: "RW".into(), points: pts("rw"), kind: "hidden", label_at: None }];
-        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Resistance", "Speed (kn)", &format!("R ({fu})"), &rt, None, None);
+        let map = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Resistance", "Speed (kn)", &format!("R ({fu})"), &rt, None, None);
+        draw::callouts(&mut art, &map, &marks(out, "rt", fu, 2, k));
         let r = slots.next().unwrap();
         let pe = vec![Series { label: "PE".into(), points: pts("pe"), kind: "visible", label_at: None }];
-        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Effective power", "Speed (kn)", &format!("PE ({pu})"), &pe, None, None);
+        let map = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Effective power", "Speed (kn)", &format!("PE ({pu})"), &pe, None, None);
+        draw::callouts(&mut art, &map, &marks(out, "pe", pu, 1, k));
     }
     if tab {
         let r = slots.next().unwrap();
@@ -387,11 +398,15 @@ pub fn propulsion(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
         let s = vec![Series { label: "PB".into(), points: xy("pb_kw"), kind: "visible", label_at: None },
                      Series { label: "PD".into(), points: xy("pd_kw"), kind: "thin", label_at: None },
                      Series { label: "PE".into(), points: xy("pe"), kind: "hidden", label_at: None }];
-        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Power", "Speed (kn)", &format!("P ({pu})"), &s, None, None);
+        let map = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Power", "Speed (kn)", &format!("P ({pu})"), &s, None, None);
+        let mut m = marks(out, "pb_kw", &format!("{pu} PB"), 1, k);
+        m.extend(marks(out, "pe", &format!("{pu} PE"), 1, k));
+        draw::callouts(&mut art, &map, &m);
         if fuel {
             let r = slots.next().unwrap();
             let s = vec![Series { label: "Range".into(), points: xy("range_nm"), kind: "visible", label_at: None }];
-            let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Range", "Speed (kn)", "Range (nm)", &s, None, None);
+            let map = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Range", "Speed (kn)", "Range (nm)", &s, None, None);
+            draw::callouts(&mut art, &map, &marks(out, "range_nm", "nm", 0, 1.0));
         }
     }
     if tab {
@@ -469,19 +484,34 @@ pub fn planing(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, Plug
     let pts = |k: &str| rows.iter().map(|r| [f(&r["speed"]), f(&r[k])]).collect::<Vec<_>>();
     if charts {
         let r = slots.next().unwrap();
-        let s = vec![Series { label: "RT".into(), points: pts("rt"), kind: "visible", label_at: None },
-                     Series { label: "Df".into(), points: pts("df"), kind: "thin", label_at: None }];
-        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Resistance", "Speed (kn)", "R (kN)", &s, None, None);
+        let some = |k: &str| rows.iter().filter(|r| r[k].is_number()).map(|r| [f(&r["speed"]), f(&r[k])]).collect::<Vec<_>>();
+        let mut s = vec![Series { label: "RT".into(), points: pts("rt"), kind: "visible", label_at: None },
+                         Series { label: "Df".into(), points: pts("df"), kind: "thin", label_at: None }];
+        if some("rt_bf").len() >= 2 {
+            s.push(Series { label: "RT Blount-Fox".into(), points: some("rt_bf"), kind: "hidden", label_at: None });
+        }
+        let map = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Resistance", "Speed (kn)", "R (kN)", &s, None, None);
+        let mut m = marks(out, "rt", "kN", 2, 1.0);
+        for q in m.iter_mut() {
+            if let Some(pe) = arr(&out["marked"]).iter().find(|x| f(&x["speed"]) == q.1).and_then(|x| x["pe"].as_f64()) {
+                q.0.push_str(&format!(", {pe:.1} kW"));
+            }
+        }
+        draw::callouts(&mut art, &map, &m);
         let r = slots.next().unwrap();
-        let s = vec![Series { label: "Trim".into(), points: pts("tau"), kind: "visible", label_at: None }];
+        let mut s = vec![Series { label: "Trim".into(), points: pts("tau"), kind: "visible", label_at: None }];
+        if some("tau_crit").len() >= 2 {
+            s.push(Series { label: "Porpoising limit".into(), points: some("tau_crit"), kind: "hidden", label_at: None });
+        }
         let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Running trim", "Speed (kn)", "Trim (deg)", &s, None, None);
     }
     if tab {
         let r = slots.next().unwrap();
         let c = |h: &str, k: &str, dp: usize| (h.to_string(), col(&rows, k, dp));
         table(&mut art, r, "Planing", &[
-            c("V (kn)", "speed", 1), c("CV", "cv", 2), c("Trim (deg)", "tau", 2), c("Lambda", "lam", 2), c("LK (m)", "lk", 2),
-            c("LC (m)", "lc", 2), c("Df (kN)", "df", 2), c("RT (kN)", "rt", 2), c("PE (kW)", "pe", 1), c("RT/W", "rt_w", 3),
+            c("V (kn)", "speed", 1), c("CV", "cv", 2), c("Fn vol", "fnv", 2), c("Trim (deg)", "tau", 2),
+            c("Porp. limit (deg)", "tau_crit", 2), c("Lambda", "lam", 2), c("LK (m)", "lk", 2), c("Df (kN)", "df", 2),
+            c("RT (kN)", "rt", 2), c("RT B-F (kN)", "rt_bf", 2), c("PE (kW)", "pe", 1), c("RT/W", "rt_w", 3),
         ]);
     }
     let i = &out["inputs"];

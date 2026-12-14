@@ -432,9 +432,11 @@ fn planing_entry(p: &Value) -> Result<Value, PluginError> {
     if inp.lcg <= 0.0 || !(0.0..60.0).contains(&inp.deadrise) {
         return Err(invalid("lcg_m", "the LCG must be forward of the transom, and the deadrise from 0 to 60 degrees"));
     }
-    let rows = planing::savitsky(&inp, &speeds);
+    let marks = resistance::speed_marks(p);
+    let rows = planing::savitsky(&inp, &resistance::with_marks(&speeds, &marks));
+    let marked = resistance::marked_points(&rows, &marks, &["rt", "pe", "rt_bf", "pe_bf"], &mut Vec::new());
     let mut out = json!({"method": "Savitsky (1964), planing hull", "condition": condition, "inputs": inp.to_json(),
-                         "measured": measured, "rows": rows});
+                         "measured": measured, "marked": marked, "rows": rows});
     if p["note"].as_bool().unwrap_or(true) {
         show_note(note::PLANING, &planing::text(note::PLANING, &out), &whole)?;
     }
@@ -521,7 +523,8 @@ fn resistance_run(p: &Value) -> Result<ResistanceRun, PluginError> {
     if p["s_formula"].as_bool().unwrap_or(false) {
         used.s = None;
     }
-    let mut speeds = speeds;
+    let marks = resistance::speed_marks(p);
+    let mut speeds = resistance::with_marks(&speeds, &marks);
     if p["hull_speed"].as_bool().unwrap_or(false) {
         let (kept, note) = resistance::up_to_hull_speed(&speeds, used.l);
         speeds = kept;
@@ -529,10 +532,11 @@ fn resistance_run(p: &Value) -> Result<ResistanceRun, PluginError> {
     }
     let method = p["method"].as_str().unwrap_or("holtrop");
     let rows = resistance::resistance(&used, &speeds, method)?;
+    let marked = resistance::marked_points(&rows, &marks, &["rt", "pe"], &mut m.notes);
     let measured = m.to_json();
     let out = json!({"method": resistance::method_name(method).unwrap_or_default(), "draft": t * 1e-3, "condition": afloat,
                      "measured": measured, "used": used.to_json(), "hull_speed_kn": resistance::hull_speed(used.l),
-                     "rows": rows, "frame": hull.frame.to_json()});
+                     "marked": marked, "rows": rows, "frame": hull.frame.to_json()});
     Ok(ResistanceRun { hull, whole, used, rows, lines, out })
 }
 
@@ -743,6 +747,8 @@ fn propulsion_entry(p: &Value) -> Result<Value, PluginError> {
     let mut out = json!({"method": "Holtrop and Mennen (1982) w, t, etaR; Wageningen B-series (Oosterveld and van Oossanen 1975); Keller",
         "resistance_method": p["method"].as_str().unwrap_or("holtrop"),
         "draft": r.out["draft"], "condition": r.out["condition"], "used": r.out["used"], "hull_speed_kn": r.out["hull_speed_kn"],
+        "marked": resistance::marked_points(res["points"].as_array().map(|a| a.as_slice()).unwrap_or(&[]), &resistance::speed_marks(p),
+                                            &["pe", "pd_kw", "pb_kw", "rpm", "fuel_kg_h", "range_nm"], &mut Vec::new()),
         "fuel": fuel.as_ref().map(|f| f.to_json()), "propeller": prop.to_json(), "result": res,
         "resistance": r.rows, "measured": r.out["measured"], "frame": r.out["frame"]});
     if p["note"].as_bool().unwrap_or(true) {

@@ -1093,6 +1093,20 @@
       "title": "Stop at the hull speed (1.34 √LWL ft, about Fn 0.40)",
       "default": false
     },
+    "rs_cruise": {
+      "type": "number",
+      "title": "Cruise speed (0: none), marked on the charts",
+      "default": 0,
+      "minimum": 0,
+      "unit": "kn"
+    },
+    "rs_top": {
+      "type": "number",
+      "title": "Top speed (0: none), marked on the charts",
+      "default": 0,
+      "minimum": 0,
+      "unit": "kn"
+    },
     "rs_stern": {
       "type": "string",
       "title": "Stern shape",
@@ -2197,6 +2211,12 @@
             "hull_speed": {
               "$ref": "#/$defs/rs_hull_speed"
             },
+            "cruise_speed_kn": {
+              "$ref": "#/$defs/rs_cruise"
+            },
+            "top_speed_kn": {
+              "$ref": "#/$defs/rs_top"
+            },
             "stern": {
               "$ref": "#/$defs/rs_stern"
             },
@@ -2278,6 +2298,12 @@
             },
             "hull_speed": {
               "$ref": "#/$defs/rs_hull_speed"
+            },
+            "cruise_speed_kn": {
+              "$ref": "#/$defs/rs_cruise"
+            },
+            "top_speed_kn": {
+              "$ref": "#/$defs/rs_top"
             },
             "stern": {
               "$ref": "#/$defs/rs_stern"
@@ -2435,6 +2461,12 @@
             },
             "speed_count": {
               "$ref": "#/$defs/pl_count"
+            },
+            "cruise_speed_kn": {
+              "$ref": "#/$defs/rs_cruise"
+            },
+            "top_speed_kn": {
+              "$ref": "#/$defs/rs_top"
             },
             "density": {
               "$ref": "#/$defs/density"
