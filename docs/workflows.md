@@ -218,7 +218,8 @@ between the two: it shows the JSON, and it can add or replace data from JSON.
    `--criteria my-set.json`.
 3. Keep the last heel at 40° or more (50° or more for 2.3).
 4. Read the result of each check. In Python, the exit code is 1 when a check fails.
-5. Optional: run **KN cross curves** (`shipshape kn`) for a stability booklet.
+5. Optional: run **Loading conditions report** with **Stability booklet (PDF)** for one PDF with
+   all the conditions, the hydrostatics and the KN table ([booklet.md](booklet.md)).
 6. Do steps 1 to 4 again for each loading condition.
 
 ![Stability sheet of the 100 ft hull, condition "Full load departure": GZ curve and the IS Code 2.2 checks.](img/sheet-stability.png)
@@ -334,6 +335,7 @@ CI does steps 1 to 3 on each push and each week against the latest SolidCraft.
 | Weight items, tanks, conditions | `weight-item`, `tank`, `condition`, `loading-data` | the loading JSON file |
 | Weather criterion inputs | `windage-item`, `weather-inputs` | `weather` in the loading JSON file |
 | Loading report | `loading-report` | `shipshape condition` (one at a time) |
+| Stability booklet (PDF) | `loading-report` (Stability booklet) | - |
 | Tank calibration tables | `tank-table` | `shipshape tanks` |
 | Lightship and KG estimate | `lightship-estimate` | `shipshape lightship` |
 | Resistance | `resistance` | `shipshape resistance` |

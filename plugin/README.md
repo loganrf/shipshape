@@ -31,7 +31,7 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `weather-inputs` (Weather criterion settings) | Sets the other inputs of the IS Code 2.3 weather criterion in the loading data. **Windage from the assembly** uses the side silhouette of the assembly as the windage area. |
 | `drawing-units` (Drawing units) | Sets the units of the numbers on the Shipshape drawings: m or ft, t, kg or LT, and mm, cm, m, in or ft for offsets and plate thickness. The design keeps them. |
 | `lightship-estimate` (Lightship and KG estimate) | An early estimate of the structure weight from the plating areas of the hull, and the lightship with the lightship weight items: mass, LCG, KG, the floating position and the deadweight to the DWL. It can put the estimate in the loading data. A long job. |
-| `loading-report` (Loading conditions report) | Δ, LCG, TCG, KG and FSM of each loading condition, in a note and a drawing. A long job. |
+| `loading-report` (Loading conditions report) | Δ, LCG, TCG, KG and FSM of each loading condition, in a note and a drawing. **Stability booklet (PDF)** also makes the stability booklet: one drawing and one PDF in the export folder (see [docs/booklet.md](../docs/booklet.md)). A long job. |
 | `export-cfd` (CFD export (STL)) | Writes the hull as a closed binary STL, with a sidecar JSON and, if you select it, an OpenFOAM case stub. A long job. |
 | `export-lines` (Lines plan export (DXF, offsets)) | Writes the lines plan as DXF with layers, one DXF for each station at 1:1, and the table of offsets as CSV. A long job. |
 | `export-tables` (Tables export (CSV, JSON)) | Writes the tables of the last run of each analysis entry as CSV files (one for each table) and JSON files (one for each entry) in the export folder (EX-10). |
@@ -177,7 +177,9 @@ the data before it saves it, and writes the data in the note "Shipshape: loading
 - **Loading data**: **Loading data (JSON)** (blank: only show the data), **Mode** (add, or replace all),
   **Downflooding points** (the same text as in Stability).
 
-`loading-report` takes the hull and frame fields, and **Loading condition** (blank: all). A tank
+`loading-report` takes the hull and frame fields, and **Loading condition** (blank: all). For the
+booklet: **Stability booklet (PDF)**, **Criteria**, **Booklet: damage cases**, **Booklet file name**
+and **Write the files**. A tank
 level comes from the Illinois search on the tank volume, as in Python. The FSM of a tank is ρ·i
 of its free surface at that level.
 

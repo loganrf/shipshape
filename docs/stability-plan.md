@@ -100,7 +100,9 @@ more than one sheet? If not, the plugin writes one PDF from the sheet images.
 Status: D1, D2 and D3 are done ([damage.md](damage.md), V-20 and V-21 pass). I1 and I2 are done in
 Python and in the plugin entry `iso-12217` ([iso12217.md](iso12217.md)). To make the entry slot,
 the entries `cfd-case` and `cfd-import` became one entry `cfd` with a step field (Logan, 14 Dec
-2026). The plugin has 32 of 32 entries. Next: B1.
+2026). The plugin has 32 of 32 entries. B1 is done as an option of `loading-report`
+([booklet.md](booklet.md)). The probe: `drawing.export` writes a PDF of all sheets, but a plugin
+cannot give it a path, so the plugin writes the PDF itself from the SVG of each sheet.
 
 SolidCraft allows 32 entries in a plugin. After D3 the plugin has 31. So steps I1, I2 and B1
 must share one new entry, or be fields of entries that are there. The plan: one entry
@@ -117,7 +119,7 @@ example. A check that does not pass stops the step.
 | D3 | Plugin entries `compartment` (with the damage cases) and `damage-stability` (with the floodable length) | Plugin results equal the Python results to 1 mm and 0.01° |
 | I1 | ISO 12217-1:2015 calculation tests (Python and plugin) | A hand calculation from the clauses (the standard has no worked example) |
 | I2 | ISO 12217-2:2013: STIX, AVS, knockdown (Python and plugin) | A hand calculation from the clauses |
-| B1 | Stability booklet PDF (plugin entry `stability-booklet`) | The 100 ft hull booklet: each page is there; the values agree with the single sheets |
+| B1 | Stability booklet PDF (an option of `loading-report`) | The 100 ft hull booklet: each page is there; the values agree with the single sheets |
 
 ### V-20: damaged box barge
 

@@ -357,6 +357,8 @@ pub fn paper_size(paper: &str) -> Option<[f64; 2]> {
 pub const TITLE_BLOCK: [f64; 2] = [194.0, 74.0];
 
 thread_local! {
+    /// The booklet being made (`book_begin` to `book_end`): every drawing goes onto its sheets.
+    static BOOK: RefCell<Option<Book>> = const { RefCell::new(None) };
     /// The document type of the drawing that `start_on` made last, for the sheets added to it.
     static DOC_TYPE: RefCell<String> = RefCell::new(String::new());
 }
@@ -395,8 +397,57 @@ fn title_block(sheet: &Value, kind: &str) -> Result<(), PluginError> {
     Ok(())
 }
 
+/// A booklet: one drawing that collects the drawings of many entries, one sheet (or more) each.
+struct Book {
+    drawing: Value,
+    /// The sheets so far, for unique sheet and symbol names.
+    count: usize,
+    sheets: Vec<Value>,
+}
+
+/// Starts a booklet drawing `name` (in place of an earlier one) and returns it with its first
+/// sheet. Until `book_end`, `start`, `start_on` and `add_sheet` add sheets to it in place of new
+/// drawings.
+pub fn book_begin(name: &str) -> Result<(Value, Value), PluginError> {
+    book_end();
+    let (dr, sheet) = start_on(name, "a3")?;
+    BOOK.with(|b| *b.borrow_mut() = Some(Book { drawing: dr.clone(), count: 1, sheets: vec![sheet.clone()] }));
+    Ok((dr, sheet))
+}
+
+/// Ends the booklet: later drawings are drawings of their own again. Returns its sheets, in order.
+pub fn book_end() -> Vec<Value> {
+    BOOK.with(|b| b.borrow_mut().take().map(|book| book.sheets).unwrap_or_default())
+}
+
+/// In a booklet, a name with the sheet number (sheet and symbol names must not repeat).
+fn book_name(name: &str) -> String {
+    BOOK.with(|b| match &*b.borrow() {
+        Some(book) => format!("{name} ({})", book.count),
+        None => name.to_string(),
+    })
+}
+
+/// In a booklet: the next sheet, with the title block of the drawing `name`.
+fn book_sheet(name: &str) -> Result<Option<(Value, Value)>, PluginError> {
+    let dr = BOOK.with(|b| b.borrow_mut().as_mut().map(|book| {
+        book.count += 1;
+        book.drawing.clone()
+    }));
+    let Some(dr) = dr else { return Ok(None) };
+    let sheet = call("drawing.sheet.add", json!({"name": book_name(name)}))?["sheet"].clone();
+    BOOK.with(|b| if let Some(book) = b.borrow_mut().as_mut() { book.sheets.push(sheet.clone()) });
+    let kind = doc_type(name);
+    title_block(&sheet, &kind)?;
+    DOC_TYPE.with(|d| *d.borrow_mut() = kind);
+    Ok(Some((dr, sheet)))
+}
+
 /// As `start`, on a landscape sheet of the size `paper` (a3, a2 or a1).
 pub fn start_on(name: &str, paper: &str) -> Result<(Value, Value), PluginError> {
+    if let Some(found) = book_sheet(name)? {
+        return Ok(found);
+    }
     for d in call("drawing.list", json!({}))?["drawings"].as_array().cloned().unwrap_or_default() {
         if d["name"] == name {
             call("drawing.delete", json!({"drawing": d["id"]}))?;
@@ -419,7 +470,7 @@ pub fn finish(name: &str, drawing: Value, sheet: Value, title: &str, mut art: Ar
     if art.texts > 64 || art.pieces.len() > 1000 {
         return Err(PluginError::Trap(format!("the drawing has too many pieces ({} texts, {} pieces)", art.texts, art.pieces.len())));
     }
-    let sym = call("drawing.symbol.define", json!({"name": name, "pieces": art.pieces}))?;
+    let sym = call("drawing.symbol.define", json!({"name": book_name(name), "pieces": art.pieces}))?;
     call("drawing.symbol.place", json!({"symbol": sym["symbol"], "anchor": {"sheet": sheet}, "at": [0.0, 0.0]}))?;
     Ok(json!({"drawing": drawing, "sheet": sheet, "name": name}))
 }
@@ -441,7 +492,7 @@ pub fn place(name: &str, sheet: &Value, art: Art) -> Result<usize, PluginError> 
     let mut n = 0;
     for chunk in chunks.into_iter().filter(|c| !c.is_empty()) {
         n += 1;
-        let sym_name = if n == 1 { name.to_string() } else { format!("{name} {n}") };
+        let sym_name = book_name(&if n == 1 { name.to_string() } else { format!("{name} {n}") });
         let sym = call("drawing.symbol.define", json!({"name": sym_name, "pieces": chunk}))?;
         call("drawing.symbol.place", json!({"symbol": sym["symbol"], "anchor": {"sheet": sheet}, "at": [0.0, 0.0]}))?;
     }
@@ -450,7 +501,9 @@ pub fn place(name: &str, sheet: &Value, art: Art) -> Result<usize, PluginError> 
 
 /// A new sheet at the end of the open drawing, with the paper of the sheet before it.
 pub fn add_sheet(name: &str) -> Result<Value, PluginError> {
-    let sheet = call("drawing.sheet.add", json!({"name": name}))?["sheet"].clone();
+    BOOK.with(|b| if let Some(book) = b.borrow_mut().as_mut() { book.count += 1 });
+    let sheet = call("drawing.sheet.add", json!({"name": book_name(name)}))?["sheet"].clone();
+    BOOK.with(|b| if let Some(book) = b.borrow_mut().as_mut() { book.sheets.push(sheet.clone()) });
     title_block(&sheet, &DOC_TYPE.with(|d| d.borrow().clone()))?;
     Ok(sheet)
 }

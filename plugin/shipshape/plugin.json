@@ -1829,6 +1829,24 @@
       "minimum": 0,
       "maximum": 180,
       "unit": "°"
+    },
+    "booklet": {
+      "type": "boolean",
+      "title": "Stability booklet (PDF)",
+      "default": false,
+      "description": "Also make the stability booklet: cover and particulars, hydrostatic table, KN table, tank tables, the loading conditions, the GZ curve and criteria of each condition. One drawing, written as a PDF to the export folder. A long job."
+    },
+    "booklet_damage": {
+      "type": "boolean",
+      "title": "Booklet: damage cases",
+      "default": false,
+      "description": "Put each damage case in the booklet, at the condition with the largest displacement (46 CFR 42.20-12)."
+    },
+    "booklet_name": {
+      "type": "string",
+      "title": "Booklet file name (no extension)",
+      "default": "stability-booklet",
+      "maxLength": 64
     }
   },
   "runtime": {
@@ -1843,6 +1861,7 @@
       "document.inspect",
       "drawing.create",
       "drawing.delete",
+      "drawing.export",
       "drawing.list",
       "drawing.open",
       "drawing.sheet.add",
@@ -1865,10 +1884,10 @@
       "parameters.change",
       "parameters.list",
       "sketch.create",
+      "sketch.delete",
       "sketch.finish",
       "sketch.inspect",
       "sketch.line",
-      "sketch.delete",
       "sketch.point",
       "sketch.spline.control_point",
       "sketch.spline.fit_point",
@@ -3221,6 +3240,21 @@
             },
             "draw_table": {
               "$ref": "#/$defs/draw_table"
+            },
+            "booklet": {
+              "$ref": "#/$defs/booklet"
+            },
+            "criteria": {
+              "$ref": "#/$defs/criteria"
+            },
+            "booklet_damage": {
+              "$ref": "#/$defs/booklet_damage"
+            },
+            "name": {
+              "$ref": "#/$defs/booklet_name"
+            },
+            "write_files": {
+              "$ref": "#/$defs/write_files"
             }
           }
         },
