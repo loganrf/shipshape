@@ -453,10 +453,11 @@ scantlings.
 ## 15. Resistance and effective power
 
 **Plugin:** `resistance`. **Python:** `shipshape resistance`, `resistance.holtrop_mennen`.
-**Spec:** RP-01 to RP-03. See [resistance.md](resistance.md).
+**Spec:** RP-01 to RP-04, RP-09, RP-10. See [resistance.md](resistance.md).
 
 | Input | Plugin field | Python option | Unit | Default |
 | --- | --- | --- | --- | --- |
+| Method | **Resistance method** | `--method` | - | holtrop. Also dsyhs (sailing yacht canoe body), oortmerssen (small ships) |
 | Draft at even keel | **Draft, even keel** | `--draft` | Plugin: mm. Python: m | Plugin: 1000 mm |
 | Loading condition (in place of the draft) | **Loading condition** | `--loading`, `--condition` | - | None |
 | Speeds | **First speed**, **Last speed**, **Speeds** | `--speeds a:b:step` | kn | 2 to 12 kn, 11 speeds |
@@ -492,7 +493,7 @@ CSV (the table) or JSON (the measured inputs, the inputs used and the table).
 ### Propulsion, power and range
 
 **Plugin:** `propulsion`. **Python:** `shipshape propulsion`, `propulsion.propulsion`.
-**Spec:** RP-04 to RP-06. See [propulsion.md](propulsion.md). The resistance inputs are the
+**Spec:** RP-05 to RP-08. See [propulsion.md](propulsion.md). The resistance inputs are the
 same as above.
 
 | Input | Plugin field | Python option | Unit | Default |

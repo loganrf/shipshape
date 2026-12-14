@@ -22,7 +22,7 @@ Details and history of each phase:
 | [phase3.md](phase3.md) | Phase 3: the Rust plugin, Gate 3 |
 | [phase4.md](phase4.md) | Phase 4: drawing sheets |
 | [lightship.md](lightship.md) | Lightship and KG estimate |
-| [resistance.md](resistance.md) | Phase 5: resistance (Holtrop-Mennen), V-06 |
+| [resistance.md](resistance.md) | Phase 5: resistance (Holtrop-Mennen, DSYHS, van Oortmerssen), V-06, V-08 |
 | [propulsion.md](propulsion.md) | Phase 5, step R3: propulsion (B-series, Holtrop w, t, ηR), power and range, V-06 |
 | [assembly.md](assembly.md) | Phase 6: analysis of an assembly, envelope from plates, V-10 |
 

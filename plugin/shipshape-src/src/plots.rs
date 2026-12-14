@@ -349,8 +349,8 @@ pub fn resistance(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
         ]);
     }
     let u = &out["used"];
-    let mut title = format!("Resistance: {hull}. Holtrop-Mennen (1982), ITTC-1957. L {:.2} m, T {:.3} m, ∇ {:.1} m³, S {:.1} m², iE {:.1}°, AT {:.2} m².",
-                            f(&u["L"]), f(&u["T"]), f(&u["volume"]), u["S"].as_f64().unwrap_or(f(&u["s_formula"])),
+    let mut title = format!("Resistance: {hull}. {}. L {:.2} m, T {:.3} m, ∇ {:.1} m³, S {:.1} m², iE {:.1}°, AT {:.2} m².",
+                            out["method"].as_str().unwrap_or("Holtrop-Mennen (1982), ITTC-1957"), f(&u["L"]), f(&u["T"]), f(&u["volume"]), u["S"].as_f64().unwrap_or(f(&u["s_formula"])),
                             u["ie"].as_f64().unwrap_or(f(&u["ie_formula"])), f(&u["at"]));
     if let Some(c) = out["condition"]["condition"].as_str() {
         title.push_str(&format!(" Condition {c}."));

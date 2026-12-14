@@ -68,6 +68,8 @@ pub struct Particulars {
     pub ie: Option<f64>,
     pub rho: f64,
     pub nu: f64,
+    /// % of L, + forward of 0.5 L (DSYHS)
+    pub lcf: f64,
 }
 
 impl Particulars {
@@ -116,7 +118,7 @@ impl Particulars {
             "L": self.l, "B": self.b, "TF": self.tf, "TA": self.ta, "volume": self.volume, "lcb": self.lcb,
             "cm": self.cm, "cwp": self.cwp, "S": self.s, "abt": self.abt, "hb": self.hb, "at": self.at,
             "sapp": self.sapp, "k2": self.k2, "cstern": self.cstern, "ie": self.ie, "rho": self.rho, "nu": self.nu,
-            "T": self.t(), "cb": self.cb(), "cp": self.cp(), "lr": self.lr(), "k1": self.k1(),
+            "lcf": self.lcf, "T": self.t(), "cb": self.cb(), "cp": self.cp(), "lr": self.lr(), "k1": self.k1(),
             "ie_formula": self.ie_formula(), "s_formula": self.s_formula(),
         })
     }
@@ -188,6 +190,155 @@ pub fn holtrop_mennen(p: &Particulars, speeds_kn: &[f64]) -> Result<Vec<Value>, 
                "rw": rw / 1e3, "rb": rb / 1e3, "rtr": rtr / 1e3, "ra": ra / 1e3, "rt": rt / 1e3, "pe": rt * vs / 1e3,
                "ct": rt / (q * s), "notes": notes})
     }).collect())
+}
+
+// -- other methods (RP-09, RP-10, phase 5 step R4), as `resistance.dsyhs` and `oortmerssen` ---------
+
+pub const DSYHS_FN: [f64; 13] = [0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75];
+const DSYHS_A: [[f64; 8]; 13] = [
+    [-0.0005, 0.0023, -0.0086, -0.0015, 0.0061, 0.0010, 0.0001, 0.0052],
+    [-0.0003, 0.0059, -0.0064, 0.0070, 0.0014, 0.0013, 0.0005, -0.0020],
+    [-0.0002, -0.0156, 0.0031, -0.0021, -0.0070, 0.0148, 0.0010, -0.0043],
+    [-0.0009, 0.0016, 0.0337, -0.0285, -0.0367, 0.0218, 0.0015, -0.0172],
+    [-0.0026, -0.0567, 0.0446, -0.1091, -0.0707, 0.0914, 0.0021, -0.0078],
+    [-0.0064, -0.4034, -0.1250, 0.0273, -0.1341, 0.3578, 0.0045, 0.1115],
+    [-0.0218, -0.5261, -0.2945, 0.2485, -0.2428, 0.6293, 0.0081, 0.2086],
+    [-0.0388, -0.5986, -0.3038, 0.6033, -0.0430, 0.8332, 0.0106, 0.1336],
+    [-0.0347, -0.4764, -0.2361, 0.8726, 0.4219, 0.8990, 0.0096, -0.2272],
+    [-0.0361, 0.0037, -0.2960, 0.9661, 0.6123, 0.7534, 0.0100, -0.3352],
+    [0.0008, 0.3728, -0.3667, 1.3957, 1.0343, 0.3230, 0.0072, -0.4632],
+    [0.0108, -0.1238, -0.2026, 1.1282, 1.1836, 0.4973, 0.0038, -0.4477],
+    [0.1023, 0.7726, 0.5040, 1.7867, 2.1934, -1.5479, -0.0115, -0.0977],
+];
+const DSYHS_RANGE: [(&str, f64, f64); 6] = [("Cp", 0.52, 0.60), ("Cm", 0.65, 0.78), ("L/B", 2.73, 5.00),
+    ("B/Tc", 2.46, 19.38), ("L/vol^(1/3)", 4.34, 8.50), ("LCB from FP / L", 0.50, 0.56)];
+const OORTMERSSEN_D: [[f64; 4]; 12] = [
+    [79.32134, 6714.88397, -908.44371, 3012.14549],
+    [-0.09287, 19.83000, 2.52704, 2.71437],
+    [-0.00209, 2.66997, -0.35794, 0.25521],
+    [-246.45896, -19662.02400, 755.18660, -9198.80840],
+    [187.13664, 14099.90400, -48.93952, 6886.60416],
+    [-1.42893, 137.33613, 9.86873, -159.92694],
+    [0.11898, -13.36938, -0.77652, 16.23621],
+    [0.15727, -4.49852, 3.79020, -0.82014],
+    [-0.00064, 0.02100, -0.01879, 0.00225],
+    [-2.52862, 216.44923, -9.24399, 236.37970],
+    [0.50619, -35.07602, 1.28571, -44.17820],
+    [1.62851, -128.72535, 250.64910, 207.25580],
+];
+const OORTMERSSEN_RANGE: [(&str, f64, f64); 8] = [("L", 8.0, 80.0), ("volume", 5.0, 3000.0), ("L/B", 3.0, 6.2),
+    ("B/T", 1.9, 4.0), ("Cp", 0.50, 0.73), ("Cm", 0.70, 0.97), ("lcb", -7.0, 2.8), ("iE", 10.0, 46.0)];
+pub const OORTMERSSEN_CA: f64 = 0.00035;
+pub const OORTMERSSEN_FN_MAX: f64 = 0.5;
+
+fn range_notes(values: &[f64], ranges: &[(&str, f64, f64)], method: &str) -> Vec<String> {
+    values.iter().zip(ranges).filter(|(v, (_, lo, hi))| !(**v >= lo - 1e-9 && **v <= hi + 1e-9))
+        .map(|(v, (k, lo, hi))| format!("{k} = {v:.3} is outside the {method} data ({lo} to {hi})")).collect()
+}
+
+fn row_json(kn: f64, vs: f64, fnum: f64, rn: f64, cf: f64, k1: f64, r: [f64; 6], s: f64, rho: f64, notes: Vec<String>) -> Value {
+    let [rf, rapp, rw, rtr, ra, rt] = r;
+    let q = 0.5 * rho * vs * vs;
+    json!({"speed": kn, "v": vs, "fn": fnum, "rn": rn, "cf": cf, "k1": k1, "rf": rf / 1e3, "rapp": rapp / 1e3,
+           "rw": rw / 1e3, "rb": 0.0, "rtr": rtr / 1e3, "ra": ra / 1e3, "rt": rt / 1e3, "pe": rt * vs / 1e3,
+           "ct": if q > 0.0 { rt / (q * s) } else { 0.0 }, "notes": notes})
+}
+
+/// The DSYHS residuary resistance (N) at Fn, and its notes.
+pub fn dsyhs_rr(p: &Particulars, fnum: f64) -> (f64, Vec<String>) {
+    let mut notes = Vec::new();
+    let (l, b, t, v) = (p.l, p.b, p.t(), p.volume);
+    let x = [0.5 - p.lcb / 100.0, p.cp(), v.powf(2.0 / 3.0) / (p.cwp * l * b), b / l,
+             (0.5 - p.lcb / 100.0) / (0.5 - p.lcf / 100.0), b / t, p.cm];
+    let poly = |a: &[f64; 8]| a[0] + v.cbrt() / l * a[1..].iter().zip(&x).map(|(ai, xi)| ai * xi).sum::<f64>();
+    let last = DSYHS_FN[12];
+    let mut f = fnum;
+    if fnum > last {
+        notes.push(format!("Fn {fnum:.3} is above {last}: RR of Fn {last} is used"));
+        f = last;
+    }
+    let mut r = if f < DSYHS_FN[0] {
+        poly(&DSYHS_A[0]) * f / DSYHS_FN[0]
+    } else {
+        let i = (((f - DSYHS_FN[0]) / 0.05 + 1e-9) as usize).min(11);
+        let u = (f - DSYHS_FN[i]) / 0.05;
+        (1.0 - u) * poly(&DSYHS_A[i]) + u * poly(&DSYHS_A[i + 1])
+    };
+    if r < 0.0 {
+        notes.push(format!("Fn {fnum:.3}: the DSYHS polynomial gives RR below 0; 0 is used"));
+        r = 0.0;
+    }
+    (r * p.rho * G * v, notes)
+}
+
+pub fn dsyhs(p: &Particulars, speeds_kn: &[f64]) -> Vec<Value> {
+    let s = p.s.unwrap_or_else(|| p.s_formula());
+    let hull_notes = range_notes(&[p.cp(), p.cm, p.l / p.b, p.b / p.t(), p.l / p.volume.cbrt(), 0.5 - p.lcb / 100.0],
+                                 &DSYHS_RANGE, "DSYHS");
+    speeds_kn.iter().map(|&kn| {
+        let vs = kn * KNOT;
+        if !(vs > 0.0) {
+            return row_json(kn, vs, 0.0, 0.0, 0.0, 1.0, [0.0; 6], s, p.rho, hull_notes.clone());
+        }
+        let q = 0.5 * p.rho * vs * vs;
+        let fnum = vs / (G * p.l).sqrt();
+        let rn = vs * 0.7 * p.l / p.nu;
+        let cf = cf_ittc57(rn);
+        let (rf, rapp) = (q * s * cf, q * p.sapp * p.k2 * cf);
+        let (rr, n) = dsyhs_rr(p, fnum);
+        let mut notes = hull_notes.clone();
+        notes.extend(n);
+        row_json(kn, vs, fnum, rn, cf, 1.0, [rf, rapp, rr, 0.0, 0.0, rf + rapp + rr], s, p.rho, notes)
+    }).collect()
+}
+
+pub fn oortmerssen(p: &Particulars, speeds_kn: &[f64]) -> Vec<Value> {
+    let s = p.s.unwrap_or_else(|| p.s_formula());
+    let ie = p.ie.unwrap_or_else(|| p.ie_formula());
+    let (l, b, t, cp) = (p.l, p.b, p.t(), p.cp());
+    let cwl = ie * l / b;
+    let x = [1.0, p.lcb, p.lcb * p.lcb, cp, cp * cp, l / b, (l / b).powi(2), cwl, cwl * cwl, b / t, (b / t).powi(2), p.cm];
+    let c: Vec<f64> = (0..4).map(|i| (0..12).map(|k| OORTMERSSEN_D[k][i] * x[k]).sum::<f64>() * 1e-3).collect();
+    let m = 0.14347 * cp.powf(-2.1976);
+    let hull_notes = range_notes(&[l, p.volume, l / b, b / t, cp, p.cm, p.lcb, ie], &OORTMERSSEN_RANGE, "van Oortmerssen");
+    speeds_kn.iter().map(|&kn| {
+        let vs = kn * KNOT;
+        if !(vs > 0.0) {
+            return row_json(kn, vs, 0.0, 0.0, 0.0, 1.0, [0.0; 6], s, p.rho, hull_notes.clone());
+        }
+        let q = 0.5 * p.rho * vs * vs;
+        let fnum = vs / (G * l).sqrt();
+        let rn = vs * l / p.nu;
+        let cf = cf_ittc57(rn);
+        let f2 = fnum.powi(-2);
+        let rr = p.rho * G * p.volume * (c[0] * (-m * f2 / 9.0).exp()
+            + (-m * f2).exp() * (c[1] + c[2] * f2.sin() + c[3] * f2.cos()));
+        let (rf, ra, rapp) = (q * s * cf, q * s * OORTMERSSEN_CA, q * p.sapp * p.k2 * cf);
+        let mut notes = hull_notes.clone();
+        if fnum > OORTMERSSEN_FN_MAX {
+            notes.push(format!("Fn {fnum:.3} is above {OORTMERSSEN_FN_MAX}: outside the van Oortmerssen data"));
+        }
+        row_json(kn, vs, fnum, rn, cf, 1.0, [rf, rapp, rr, 0.0, ra, rf + rapp + rr + ra], s, p.rho, notes)
+    }).collect()
+}
+
+/// The method's name in replies, as `resistance.METHOD_NAMES`.
+pub fn method_name(method: &str) -> Option<&'static str> {
+    match method {
+        "holtrop" => Some("Holtrop and Mennen (1982), ITTC-1957"),
+        "dsyhs" => Some("DSYHS, Keuning and Katgert (2008), ITTC-1957 at 0.7 LWL"),
+        "oortmerssen" => Some("van Oortmerssen (1971), ITTC-1957 + 0.00035"),
+        _ => None,
+    }
+}
+
+pub fn resistance(p: &Particulars, speeds_kn: &[f64], method: &str) -> Result<Vec<Value>, PluginError> {
+    match method {
+        "holtrop" => holtrop_mennen(p, speeds_kn),
+        "dsyhs" => Ok(dsyhs(p, speeds_kn)),
+        "oortmerssen" => Ok(oortmerssen(p, speeds_kn)),
+        _ => Err(crate::invalid("method", "use holtrop, dsyhs or oortmerssen")),
+    }
 }
 
 // -- measurement on the B-rep (RP-03) --------------------------------------------------------------
@@ -369,15 +520,16 @@ pub fn measure(hull: &Hull, t: f64, cstern: f64, appendages: &[String], k2: f64,
         lcb: (num("lcb") - (x_ap + x_fp) / 2.0 * 1e-3) / num("lwl") * 100.0, cm: am * 1e-6 / (num("bwl") * t * 1e-3), cwp: num("cwp"),
         s: Some(num("wsa")), abt: abt * 1e-6, hb: hb * 1e-3, at: at * 1e-6, sapp: s_app, k2, cstern,
         ie: Some(ie), rho: hull.density * 1000.0, nu: viscosity(hull.density),
+        lcf: (num("lcf") - (x_ap + x_fp) / 2.0 * 1e-3) / num("lwl") * 100.0,
     };
     Ok(Measured { particulars: p, x_ap: x_ap * 1e-3, x_fp: x_fp * 1e-3, notes })
 }
 
 /// The resistance result as text for a note.
-pub fn text(title: &str, m: &Value, rows: &[Value], cond: &Value) -> String {
+pub fn text(title: &str, method: &str, m: &Value, rows: &[Value], cond: &Value) -> String {
     let p = &m["particulars"];
     let n = |v: &Value| host::num(v);
-    let mut out = format!("{title} (Holtrop-Mennen 1982, ITTC-1957)\n");
+    let mut out = format!("{title} ({method})\n");
     if let Some(c) = cond["condition"].as_str() {
         out.push_str(&format!("Condition {c}: T AP {:.3} m, T FP {:.3} m\n", n(&cond["draft_ap"]), n(&cond["draft_fp"])));
     }
@@ -386,7 +538,8 @@ pub fn text(title: &str, m: &Value, rows: &[Value], cond: &Value) -> String {
         n(&p["L"]), n(&p["B"]), n(&p["T"]), n(&p["volume"]), n(&p["lcb"]), n(&p["cp"]), n(&p["cm"]),
         p["S"].as_f64().unwrap_or(n(&p["s_formula"])), n(&p["at"]), n(&p["abt"]),
         p["ie"].as_f64().unwrap_or(n(&p["ie_formula"])), n(&p["sapp"]), n(&p["k1"])));
-    out.push_str("V (kn)  Fn     RF (kN)  RW (kN)  RTR (kN)  RA (kN)  RT (kN)  PE (kW)\n");
+    out.push_str(if method.starts_with("Holtrop") { "V (kn)  Fn     RF (kN)  RW (kN)  RTR (kN)" } else { "V (kn)  Fn     RF (kN)  RR (kN)  RTR (kN)" });
+    out.push_str("  RA (kN)  RT (kN)  PE (kW)\n");
     for r in rows {
         out.push_str(&format!("{:6.2}  {:.3}  {:7.2}  {:7.2}  {:8.2}  {:7.2}  {:7.2}  {:7.1}\n",
             n(&r["speed"]), n(&r["fn"]), n(&r["rf"]), n(&r["rw"]), n(&r["rtr"]), n(&r["ra"]), n(&r["rt"]), n(&r["pe"])));
@@ -394,6 +547,8 @@ pub fn text(title: &str, m: &Value, rows: &[Value], cond: &Value) -> String {
     let notes: Vec<String> = m["notes"].as_array().into_iter().flatten()
         .chain(rows.iter().flat_map(|r| r["notes"].as_array().into_iter().flatten()))
         .filter_map(|v| v.as_str().map(str::to_string)).collect();
+    let mut seen = std::collections::HashSet::new();
+    let notes: Vec<String> = notes.into_iter().filter(|n| seen.insert(n.clone())).collect();
     if !notes.is_empty() {
         out.push_str(&format!("Notes: {}\n", notes.join("; ")));
     }

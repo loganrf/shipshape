@@ -6,9 +6,9 @@ or the motor, and to the fuel use and the range. It is in Python (`shipshape.pro
 
 | Spec | Function | Source |
 | --- | --- | --- |
-| RP-04 | `holtrop_factors`: w, t, ηR | Holtrop and Mennen, "An approximate power prediction method", International Shipbuilding Progress 29, 1982 |
-| RP-05 | `kt_kq`, `scale_correction`, `keller`, `propulsion` | Wageningen B-series: Oosterveld and van Oossanen (1975), the polynomials of Table A1 in DTIC report ADA455497; Keller's AE/A0; the 1982 paper for the full-scale correction |
-| RP-06 | `Fuel`, `propulsion(..., fuel=)` | Fuel use = (PB × (1 + sea margin) + other loads) × SFC |
+| RP-05 | `holtrop_factors`: w, t, ηR | Holtrop and Mennen, "An approximate power prediction method", International Shipbuilding Progress 29, 1982 |
+| RP-06, RP-07 | `kt_kq`, `scale_correction`, `keller`, `propulsion` | Wageningen B-series: Oosterveld and van Oossanen (1975), the polynomials of Table A1 in DTIC report ADA455497; Keller's AE/A0; the 1982 paper for the full-scale correction |
+| RP-08 | `Fuel`, `propulsion(..., fuel=)` | Fuel use = (PB × (1 + sea margin) + other loads) × SFC |
 
 ## Use
 
@@ -18,7 +18,7 @@ shipshape propulsion tests/data/hull-100ft.sc --hull Hull --forward +Y \
     --speeds 6:11:1 --D 0.9 --hub 0.55 --screws 2 --rpm 300 --design-speed 9 --eta-g 0.92 --out p.json
 ```
 
-The resistance options are the same as for `shipshape resistance`. The propeller options:
+The resistance options are the same as for `shipshape resistance`, also `--method`. The propeller options:
 
 - `--D` the diameter (m), `--Z` the number of blades (default 4), `--screws 1` or `2`.
 - `--hub` the height of the shaft centre above the baseline (m). The default is D/2 + 0.2 m.
@@ -78,7 +78,7 @@ so the small η0 difference cannot be put on one cause. The paper's values come 
 copy; the AE/A0 of the paper is not printed, but Keller with the printed thrust gives 0.7392,
 and that value gives the printed ηR.
 
-Tests: `tests/test_propulsion.py` (V-06, the B-series values, the pitch choices, twin screw
+Tests: `tests/test_propulsion.py` (V-06, V-07 the B-series values, the pitch choices, twin screw
 and the range).
 
 ## The 100 ft hull

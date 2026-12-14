@@ -1510,6 +1510,25 @@
       "type": "boolean",
       "title": "Drawing: power and range charts",
       "default": false
+    },
+    "rs_method": {
+      "type": "string",
+      "title": "Resistance method",
+      "default": "holtrop",
+      "oneOf": [
+        {
+          "const": "holtrop",
+          "title": "Holtrop-Mennen 1982 (ships, motor yachts)"
+        },
+        {
+          "const": "dsyhs",
+          "title": "Delft yacht series DSYHS (sailing yacht canoe body)"
+        },
+        {
+          "const": "oortmerssen",
+          "title": "Van Oortmerssen 1971 (small ships: tugs, trawlers)"
+        }
+      ]
     }
   },
   "runtime": {
@@ -1956,6 +1975,9 @@
             "hull": {
               "$ref": "#/$defs/hull"
             },
+            "method": {
+              "$ref": "#/$defs/rs_method"
+            },
             "draft_mm": {
               "$ref": "#/$defs/rs_draft"
             },
@@ -2031,6 +2053,9 @@
           "properties": {
             "hull": {
               "$ref": "#/$defs/hull"
+            },
+            "method": {
+              "$ref": "#/$defs/rs_method"
             },
             "draft_mm": {
               "$ref": "#/$defs/rs_draft"

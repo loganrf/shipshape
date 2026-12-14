@@ -295,7 +295,7 @@ def _resistance(args, fuel_tanks=None):
     """The resistance of ``args`` (measured on the B-rep). With ``fuel_tanks`` and a condition:
     also the fuel mass (t) in those tanks; None: tanks named FO... or ...fuel..."""
     from .loading import Loading
-    from .resistance import STERN, afloat, at_condition, holtrop_mennen, measure, with_formulas
+    from .resistance import STERN, afloat, at_condition, measure, resistance, with_formulas
 
     if (args.draft is None) == (args.condition is None) or (args.condition and not args.loading):
         raise SystemExit("give --draft, or --condition with --loading")
@@ -328,7 +328,10 @@ def _resistance(args, fuel_tanks=None):
             m = measure(cad, hull, args.draft, **kw)
         took = time.perf_counter() - t
     p = with_formulas(m.particulars, ie=args.ie_formula, s=args.s_formula)
-    rows = holtrop_mennen(p, _range(args.speeds))
+    try:
+        rows = resistance(p, _range(args.speeds), args.method)
+    except ValueError as e:
+        raise SystemExit(str(e))
     return m, p, rows, fl, fuel, took
 
 
@@ -338,15 +341,15 @@ def is_fuel_tank(name: str) -> bool:
 
 
 def cmd_resistance(args) -> int:
-    from .resistance import COLUMNS as RCOLS
+    from .resistance import COLUMNS as RCOLS, METHOD_NAMES
 
     m, p, rows, fl, _, took = _resistance(args, fuel_tanks=False)
     if args.out and args.out.endswith(".csv"):
         _write_table(args.out, RCOLS, [[getattr(r, c) for c in RCOLS] for r in rows])
     else:
-        _dump(args.out, {"method": "Holtrop and Mennen (1982), ITTC-1957", "draft": args.draft,
+        _dump(args.out, {"method": METHOD_NAMES[args.method], "draft": args.draft,
                          "condition": fl.as_dict() if fl else None, "measured": m.as_dict(), "used": p.as_dict(), "rows": [r.as_dict() for r in rows]})
-    notes = m.notes + [n for r in rows for n in r.notes]
+    notes = list(dict.fromkeys(m.notes + [n for r in rows for n in r.notes]))
     print(f"measured in {took:.1f} s" + (f"; {len(notes)} notes: " + "; ".join(notes) if notes else ""), file=sys.stderr)
     return 0
 
@@ -370,11 +373,11 @@ def cmd_propulsion(args) -> int:
         _write_table(args.out, PCOLS, [[getattr(q, c) for c in PCOLS] for q in res.points])
     else:
         _dump(args.out, {"method": "Holtrop and Mennen (1982) w, t, etaR; Wageningen B-series (Oosterveld and "
-                                   "van Oossanen 1975); Keller", "draft": args.draft,
+                                   "van Oossanen 1975); Keller", "resistance_method": args.method, "draft": args.draft,
                          "condition": fl.as_dict() if fl else None, "used": p.as_dict(),
                          "fuel": fuel.__dict__ if fuel else None, "propeller": prop.__dict__,
                          "result": res.as_dict(), "resistance": [r.as_dict() for r in rows]})
-    notes = m.notes + res.notes + [n for q in res.points for n in q.notes]
+    notes = list(dict.fromkeys(m.notes + res.notes + [n for q in res.points for n in q.notes]))
     print(f"measured in {took:.1f} s; P/D {res.pd:.3f}, AE/A0 {res.ear:.3f}"
           + (f"; {len(notes)} notes: " + "; ".join(notes) if notes else ""), file=sys.stderr)
     return 0
@@ -647,6 +650,8 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--loading", help="loading JSON file, for --condition")
     q.add_argument("--condition", help="a loading condition: its floating position gives the drafts at AP and FP")
     q.add_argument("--speeds", default="2:12:1", help="kn: a,b,c or a:b:step")
+    q.add_argument("--method", choices=["holtrop", "dsyhs", "oortmerssen"], default="holtrop",
+                   help="holtrop (ships), dsyhs (sailing yacht canoe body), oortmerssen (small ships)")
     q.add_argument("--stern", choices=["pram", "v", "normal", "u"], default="normal", help="stern shape (Cstern)")
     q.add_argument("--appendages", nargs="+",
                    help="appendage body name(s): their wetted area is SAPP (default with no --hull: the assembly's appendage bodies)")
@@ -656,12 +661,14 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--s-formula", action="store_true", help="use Holtrop's formula for S, not the measured area")
     q.set_defaults(fn=cmd_resistance)
 
-    q = sub.add_parser("propulsion", help="propeller, delivered and brake power, fuel and range (RP-04 to RP-06)")
+    q = sub.add_parser("propulsion", help="propeller, delivered and brake power, fuel and range (RP-05 to RP-08)")
     hull_args(q, lpp=False)
     q.add_argument("--draft", type=float, help="m, even keel")
     q.add_argument("--loading", help="loading JSON file, for --condition")
     q.add_argument("--condition", help="a loading condition: drafts at AP and FP, and the fuel on board")
     q.add_argument("--speeds", default="2:12:1", help="kn: a,b,c or a:b:step")
+    q.add_argument("--method", choices=["holtrop", "dsyhs", "oortmerssen"], default="holtrop",
+                   help="holtrop (ships), dsyhs (sailing yacht canoe body), oortmerssen (small ships)")
     q.add_argument("--stern", choices=["pram", "v", "normal", "u"], default="normal", help="stern shape (Cstern)")
     q.add_argument("--appendages", nargs="+", help="appendage body name(s): their wetted area is SAPP")
     q.add_argument("--sapp", type=float, help="m², appendage wetted area (in place of --appendages)")

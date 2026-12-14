@@ -1,4 +1,4 @@
-//! Propulsion (spec RP-04 to RP-06, phase 5 step R3), as `shipshape.propulsion`.
+//! Propulsion (spec RP-05 to RP-08, phase 5 step R3), as `shipshape.propulsion`.
 //!
 //! - `holtrop_factors`: w, t and ηR of Holtrop and Mennen (1982), single and twin screw.
 //! - `kt_kq`: the Wageningen B-series polynomials (Oosterveld and van Oossanen 1975), with the
@@ -346,7 +346,7 @@ pub fn text(title: &str, res: &Value, cond: &Value, fuel: &Value) -> String {
     }
     let mut notes: Vec<String> = Vec::new();
     for v in res["notes"].as_array().into_iter().flatten().chain(pts.iter().flat_map(|q| q["notes"].as_array().into_iter().flatten())) {
-        if let Some(t) = v.as_str() {
+        if let Some(t) = v.as_str().filter(|t| !notes.iter().any(|n| n == t)) {
             notes.push(t.to_string());
         }
     }

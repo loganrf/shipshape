@@ -130,3 +130,72 @@ def test_hull100_command(tmp_path):
     (r,) = d["rows"]
     assert r["fn"] == pytest.approx(0.274, abs=0.001)
     assert r["rt"] == pytest.approx(7.60, abs=0.05)
+
+
+# -- phase 5, step R4: DSYHS and van Oortmerssen (RP-09, RP-10, V-08) -------------------------------
+
+YACHT = Particulars(L=10.0, B=3.0, TF=0.5, TA=0.5, volume=5.6, lcb=-2.0, lcf=-6.0, cm=0.70, cwp=0.6,
+                    S=25.0, rho=1025.0)
+
+
+def test_dsyhs_table_row_by_hand():
+    """Fn 0.40 is a row of Table 2: RR by hand from the a0..a7 of that row."""
+    from shipshape.resistance import DSYHS_A, dsyhs_rr
+
+    p = YACHT
+    a = DSYHS_A[5]
+    V = 5.6
+    x = (0.52, V / (10 * 3 * 0.5 * 0.7), V ** (2 / 3) / 18.0, 0.3, 0.52 / 0.56, 6.0, 0.70)
+    want = (a[0] + V ** (1 / 3) / 10.0 * sum(ai * xi for ai, xi in zip(a[1:], x))) * 1025.0 * 9.81 * V
+    rr, notes = dsyhs_rr(p, 0.40)
+    assert rr == pytest.approx(want, rel=1e-12)
+    assert notes == []
+    # Linear between rows, and the end rows.
+    mid = dsyhs_rr(p, 0.425)[0]
+    assert mid == pytest.approx((rr + dsyhs_rr(p, 0.45)[0]) / 2, rel=1e-12)
+    assert "above 0.75" in dsyhs_rr(p, 0.8)[1][0]
+    assert dsyhs_rr(p, 0.075)[0] == pytest.approx(dsyhs_rr(p, 0.15)[0] / 2, rel=1e-12)
+
+
+def test_dsyhs_rows():
+    from shipshape.resistance import KNOT, dsyhs
+
+    (r,) = dsyhs(YACHT, [6.0])
+    v = 6.0 * KNOT
+    assert r.rn == pytest.approx(v * 7.0 / YACHT.nu)
+    assert r.k1 == 1.0 and r.ra == 0.0 and r.rb == 0.0
+    assert r.rf == pytest.approx(0.5 * 1025 * v * v * 25.0 * r.cf / 1e3)
+    assert r.rt == pytest.approx(r.rf + r.rapp + r.rw)
+    assert r.fn == pytest.approx(v / math.sqrt(9.81 * 10.0))
+    assert not any("outside" in n for n in r.notes)        # the test yacht is inside Table 1
+    wide = Particulars(**{**YACHT.__dict__, "cm": 0.9})
+    assert any("Cm" in n for n in dsyhs(wide, [6.0])[0].notes)
+
+
+def test_oortmerssen_by_hand():
+    """RR from Table II of van Oortmerssen (1971) at one point, by hand."""
+    from shipshape.resistance import KNOT, OORTMERSSEN_D, oortmerssen
+
+    p = Particulars(L=25.0, B=7.0, TF=2.5, TA=2.5, volume=200.0, lcb=-3.0, cm=0.85, cwp=0.8, S=200.0, ie=25.0)
+    cp = p.cp
+    cwl = 25.0 * 25.0 / 7.0
+    x = (1, -3, 9, cp, cp * cp, 25 / 7, (25 / 7) ** 2, cwl, cwl * cwl, 7 / 2.5, (7 / 2.5) ** 2, 0.85)
+    c = [sum(OORTMERSSEN_D[k][i] * x[k] for k in range(12)) / 1000 for i in range(4)]
+    m = 0.14347 * cp ** -2.1976
+    (r,) = oortmerssen(p, [10.0])
+    fn = 10 * KNOT / math.sqrt(9.81 * 25)
+    f2 = fn ** -2
+    rr = 1025 * 9.81 * 200 * (c[0] * math.exp(-m * f2 / 9) + math.exp(-m * f2) * (c[1] + c[2] * math.sin(f2) + c[3] * math.cos(f2)))
+    assert r.rw == pytest.approx(rr / 1e3, rel=1e-12)
+    assert r.ra == pytest.approx(0.5 * 1025 * (10 * KNOT) ** 2 * 200 * 0.00035 / 1e3)
+    assert r.rt == pytest.approx(r.rf + r.rapp + r.rw + r.ra)
+    assert r.notes == []
+    assert "above 0.5" in oortmerssen(p, [20.0])[0].notes[-1]
+
+
+def test_method_names():
+    from shipshape.resistance import METHODS, resistance
+
+    assert set(METHODS) == {"holtrop", "dsyhs", "oortmerssen"}
+    with pytest.raises(ValueError, match="method"):
+        resistance(YACHT, [5.0], "savitsky")

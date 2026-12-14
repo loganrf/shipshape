@@ -1,4 +1,4 @@
-"""Propulsion: from the effective power to the power at the engine (spec RP-04 to RP-06, phase 5
+"""Propulsion: from the effective power to the power at the engine (spec RP-05 to RP-08, phase 5
 step R3).
 
 - ``holtrop_factors``: the wake fraction w, the thrust deduction t and the relative rotative
