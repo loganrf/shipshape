@@ -146,8 +146,10 @@ with its curves uses 66 host calls and 6 s. For a single-chine section the secti
 with the closed form to 1e-6. A loft of three drawn rectangles gives the box volume exactly.
 Tests: `tests/test_plugin_hull.py`.
 
-Not done: HF-08 (guide curves as loft rails). The starting hull with a keel rise goes 2 mm below
-the baseline between the sections (R-06), and the loft note gives the warning.
+HF-08 (guide curves as loft rails) was added in 0.4.0: rail sketches `Rail_*` and the keel rail.
+Without a rail, the starting hull with a keel rise goes 1 to 2 mm below the baseline between the
+sections (R-06), and the loft note gives the warning. With the keel rail, it goes less than
+0.2 mm below.
 
 One correction in this step: `loading-data` with "replace" now keeps the hull setup data.
 

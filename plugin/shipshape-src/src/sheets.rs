@@ -90,8 +90,10 @@ pub fn lines_sheet(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
     let name = hull.bodies.join(", ");
     let st = data.sections.iter().filter(|s| !s.is_empty()).count();
     art.text([18.0, h - 16.0], &format!(
-        "Lines plan: {name}. Scale 1:{n}. {st} stations, {} waterlines, {} buttocks{}. Chord tolerance {:.2} mm.",
-        data.wls.len(), data.bts.len(), if data.dwl.is_some() { ", DWL" } else { "" }, data.chord), CAP, "left");
+        "Lines plan: {name}. Scale 1:{n}. {st} stations, {} waterlines, {} buttocks{}, the deck edge{}. Chord tolerance {:.2} mm.",
+        data.wls.len(), data.bts.len(), if data.dwl.is_some() { ", DWL" } else { "" },
+        match data.diagonals.len() { 0 => String::new(), k => format!(" and {k} diagonal{} at {:.0}° (developed above the centreline of the half-breadth plan)", if k > 1 { "s" } else { "" }, data.diagonals[0].angle) },
+        data.chord), CAP, "left");
     let (dr, sheet) = draw::start_on(LINES, &paper_name)?;
     let mut symbols = draw::place(LINES, &sheet, art)?;
     let mut sheets = vec![sheet];
@@ -135,7 +137,8 @@ pub fn lines_sheet(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
         "drawing": dr, "sheets": sheets, "name": LINES, "paper": paper_name, "scale": format!("1:{n}"), "symbols": symbols,
         "chord_mm": data.chord, "triangles": data.triangles,
         "curves": {"stations": st, "waterlines": data.wl_curves.iter().filter(|c| !c.is_empty()).count(),
-                   "buttocks": data.bt_curves.iter().filter(|c| !c.is_empty()).count()},
+                   "buttocks": data.bt_curves.iter().filter(|c| !c.is_empty()).count(),
+                   "deck_edge_points": data.deck.len(), "diagonals": data.diagonals.len()},
     }))
 }
 
@@ -260,9 +263,68 @@ pub fn arrangement(p: &Value, hull: &Hull, whole: &[Body], all: &[Body]) -> Resu
         art.line(&[pl(x, y0 - over), pl(x, y1 + over)], "thin");
     }
 
+    // All names go through draw::Labels, so that they do not overlap.
+    let mut labels = draw::Labels::default();
+    // The letters that SolidCraft draws at the ends of each section line, and the names of
+    // the views and the reference lines, stay clear of the names.
+    for x in &cuts {
+        let (a, b) = (pp(*x, z1), pp(*x, z0));
+        labels.keep([a[0] - 1.5, a[1], a[0] + 7.0, a[1] + 10.0]);
+        labels.keep([b[0] - 1.5, b[1] - 10.0, b[0] + 7.0, b[1]]);
+    }
+    for (q, n) in [([p0[0], top + 7.0], 25), ([q0[0], top - d - gap_y + 7.0], 20)] {
+        labels.keep([q[0], q[1] - CAP, q[0] + draw::text_width(n, CAP), q[1] + CAP]);
+    }
+
+    // The sub-assemblies (A5): a box round the bodies of each weight group, its name and mass,
+    // and its centre of gravity. Only in a design that has roles.
+    let mut groups: Vec<String> = Vec::new();
+    if p["sub_assemblies"].as_bool().unwrap_or(true) {
+        let asm = crate::assembly::read(&fr, &Default::default())?;
+        if asm.parts.values().any(|part| !part.role.is_empty()) {
+            for g in asm.groups() {
+                let name = g["name"].as_str().unwrap_or_default().to_string();
+                let members: Vec<&Body> = asm.bodies.iter()
+                    .filter(|b| b.group == name && b.roles.iter().any(|r| crate::assembly::WINDAGE_ROLES.contains(&r.as_str())))
+                    .filter_map(|b| all.iter().find(|x| x.name == b.name)).collect();
+                let label = format!("{} ({})", crate::assembly::cut(&name, 30), u.with(num(&g["mass"]), Q::Mass, 2));
+                let c = [num(&g["lcg"]) * 1000.0, num(&g["tcg"]) * 1000.0, num(&g["vcg"]) * 1000.0];
+                if !members.is_empty() {
+                    let ext = |k: usize| members.iter().map(|b| fr.extent(b.lo, b.hi, k))
+                        .fold((f64::INFINITY, f64::NEG_INFINITY), |a, e| (a.0.min(e.0), a.1.max(e.1)));
+                    let (rx, ry, rz) = (ext(0), ext(1), ext(2));
+                    art.line(&[pp(rx.0, rz.0), pp(rx.1, rz.0), pp(rx.1, rz.1), pp(rx.0, rz.1), pp(rx.0, rz.0)], "thin");
+                    art.line(&[pl(rx.0, ry.0), pl(rx.1, ry.0), pl(rx.1, ry.1), pl(rx.0, ry.1), pl(rx.0, ry.0)], "thin");
+                    // The name goes above the box in the profile and in the plan.
+                    for q in [pp(rx.0, rz.1), pl(rx.0, ry.1)] {
+                        labels.put(&mut art, q, [q[0], q[1] + 1.8], &label, CAP_SMALL, "left");
+                    }
+                } else {
+                    // A mass item with no body: its name at its centre of gravity.
+                    let (a, b) = (pp(c[0], c[2]), pl(c[0], c[1]));
+                    labels.put(&mut art, a, [a[0] + 2.0, a[1]], &label, CAP_SMALL, "left");
+                    labels.put(&mut art, b, clear([b[0] + 2.0, b[1]]), &label, CAP_SMALL, "left");
+                }
+                // The centre of gravity: a circle with a cross, as a weight symbol.
+                for q in [pp(c[0], c[2]), pl(c[0], c[1])] {
+                    let ring: Vec<[f64; 2]> = (0..=16).map(|i| {
+                        let t = i as f64 * std::f64::consts::PI / 8.0;
+                        [q[0] + 1.5 * t.cos(), q[1] + 1.5 * t.sin()]
+                    }).collect();
+                    art.line(&ring, "visible");
+                    art.line(&[[q[0] - 1.5, q[1]], [q[0] + 1.5, q[1]]], "visible");
+                    art.line(&[[q[0], q[1] - 1.5], [q[0], q[1] + 1.5]], "visible");
+                    labels.keep([q[0] - 1.5, q[1] - 1.5, q[0] + 1.5, q[1] + 1.5]);
+                }
+                groups.push(name);
+            }
+        }
+    }
+
     // The tanks and the weight items of the loading data.
     let mut names = 0;
     if p["labels"].as_bool().unwrap_or(true) {
+        let mut tank_names: Vec<(String, [f64; 2], [f64; 2])> = Vec::new();
         let doc = loading::load()?;
         let body_box = |name: &str| all.iter().find(|b| b.name == name)
             .map(|b| (fr.extent(b.lo, b.hi, 0), fr.extent(b.lo, b.hi, 1), fr.extent(b.lo, b.hi, 2)));
@@ -285,33 +347,55 @@ pub fn arrangement(p: &Value, hull: &Hull, whole: &[Body], all: &[Body]) -> Resu
                 }
             };
             if let Some((rx, ry, rz)) = bx {
-                art.text(pp(mid(rx), mid(rz)), name, CAP_SMALL, "centre");
-                art.text(clear(pl(mid(rx), mid(ry))), name, CAP_SMALL, "centre");
+                tank_names.push((name.to_string(), pp(mid(rx), mid(rz)), pl(mid(rx), mid(ry))));
                 names += 1;
             }
         }
+        let mut crosses: Vec<(String, [f64; 2], [f64; 2])> = Vec::new();
         for it in doc["items"].as_array().into_iter().flatten() {
             let name = it["name"].as_str().unwrap_or_default();
+            // A sub-assembly drawn above replaces the lightship items of its group (the
+            // items of the assembly and of the estimate), as in the compare.
+            if it["group"] == "lightship" && groups.contains(&crate::compare::group_name(it)) {
+                continue;
+            }
             let at = match (it["lcg"].as_f64(), it["tcg"].as_f64(), it["vcg"].as_f64()) {
                 (Some(x), Some(y), Some(z)) => Some([x * 1000.0, y * 1000.0, z * 1000.0]),
                 _ => it["body"].as_str().and_then(body_box).map(|(rx, ry, rz)| [mid(rx), mid(ry), mid(rz)]),
             };
             let Some(c) = at else { continue };
-            for (q, plan_view) in [(pp(c[0], c[2]), false), (pl(c[0], c[1]), true)] {
+            crosses.push((name.to_string(), pp(c[0], c[2]), pl(c[0], c[1])));
+            names += 1;
+        }
+        // Many weight items have their centres near each other (on the centreline of the plan
+        // above all). The names go where they do not overlap, with leader lines (draw::Labels).
+        // The crosses and the tank names are placed first, so that no name covers them.
+        for (_, a, b) in &crosses {
+            for q in [a, b] {
                 art.line(&[[q[0] - 1.2, q[1]], [q[0] + 1.2, q[1]]], "visible");
                 art.line(&[[q[0], q[1] - 1.2], [q[0], q[1] + 1.2]], "visible");
-                let at = if plan_view { clear([q[0] + 2.0, q[1]]) } else { [q[0] + 2.0, q[1]] };
-                art.text(at, name, CAP_SMALL, "left");
+                labels.keep([q[0] - 1.2, q[1] - 1.2, q[0] + 1.2, q[1] + 1.2]);
             }
-            names += 1;
+        }
+        for (name, a, b) in &tank_names {
+            labels.put(&mut art, *a, *a, name, CAP_SMALL, "centre");
+            labels.put(&mut art, *b, clear(*b), name, CAP_SMALL, "centre");
+        }
+        // From aft to forward, so that the names that move go the same way.
+        crosses.sort_by(|a, b| a.1[0].total_cmp(&b.1[0]));
+        for (name, a, b) in &crosses {
+            labels.put(&mut art, *a, [a[0] + 2.0, a[1]], name, CAP_SMALL, "left");
+            labels.put(&mut art, *b, clear([b[0] + 2.0, b[1]]), name, CAP_SMALL, "left");
         }
     }
     art.text([18.0, h - 16.0], &format!(
-        "General arrangement: {}. Scale 1:{n}. {}A cross is the centre of gravity of a weight item.",
-        hull.bodies.join(", "), if style == "visible_hidden" { "Hidden lines show the bodies inside the hull. " } else { "" }), CAP, "left");
+        "General arrangement: {}. Scale 1:{n}. {}A cross is the centre of gravity of a weight item.{}",
+        hull.bodies.join(", "), if style == "visible_hidden" { "Hidden lines show the bodies inside the hull. " } else { "" },
+        if groups.is_empty() { "" } else { " Thin box: a sub-assembly. Circled cross: its centre of gravity." }), CAP, "left");
     let symbols = draw::place(ARRANGEMENT, &sheet, art)?;
     Ok(json!({"drawing": dr, "sheet": sheet, "name": ARRANGEMENT, "paper": paper_name, "scale": format!("1:{n}"),
-              "views": views, "sections": cuts.iter().map(|x| x / 1000.0).collect::<Vec<_>>(), "names": names, "symbols": symbols}))
+              "views": views, "sections": cuts.iter().map(|x| x / 1000.0).collect::<Vec<_>>(), "names": names, "symbols": symbols,
+              "sub_assemblies": groups}))
 }
 
 /// The places of the tank tables on A3 sheets, as many as fit on a sheet. There are two columns:

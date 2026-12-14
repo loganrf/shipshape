@@ -14,7 +14,8 @@ Phase 6 status: steps A1 (assembly analysis in Python) and A2 (the plugin entrie
 and `assembly-weights`) are done; V-10 passes. Step A3 (baseline and compare, in Python and in
 the plugin entries `baseline` and `baseline-compare`) is done; V-11 passes. Step A4 (the
 windage from the side silhouette of the assembly, the inertia and radii of gyration of the
-lightship, and the appendage bodies in the resistance) is done. See
+lightship, and the appendage bodies in the resistance) is done. Step A5 (the drawings: the weight
+table by group, the compare sheet, and the sub-assemblies in the arrangement drawing) is done. See
 [docs/assembly.md](docs/assembly.md).
 
 Phase 5 status: steps R1 (resistance in Python), R2 (the plugin entry `resistance`) and R3
@@ -42,7 +43,7 @@ Q-01 to Q-08. The 100 ft hull ([docs/hull-100ft.md](docs/hull-100ft.md)) answers
 | HF-01 to HF-06, HF-11 | `hullform.setup`: parameters, AP/FP, baseline, centreplane, DWL, station, waterline and buttock planes, construction boxes, one timeline folder | Done |
 | HF-02, HF-04 | `hullform.update`: a parameter change moves the planes and boxes with no re-run | Done |
 | HS-01 to HS-03, HS-07 | `hydrostatics.upright`: the upright hydrostatic table | Done |
-| HS-04 | `hydrostatics.bonjean`: Bonjean curves and the sectional area curve | Done |
+| HS-04 | `hydrostatics.bonjean`, plugin entry `bonjean`: Bonjean curves, the sectional area curve and the Bonjean sheet | Done |
 | Q-07 | `shipshape hydro` on the 100 ft hull, checked against a clipped mesh | Pass |
 | V-01, V-02 | `shipshape gate1`: box barge and Wigley hull against closed forms | Pass |
 | HS-05 | `stability.equilibrium`: free-floating draft, trim and heel | Done |

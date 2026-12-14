@@ -920,6 +920,11 @@
       "title": "Names of the tanks and the weight items",
       "default": true
     },
+    "ga_groups": {
+      "type": "boolean",
+      "title": "Sub-assemblies: a box, the name and the centre of gravity of each weight group (a design with assembly roles)",
+      "default": true
+    },
     "tank_name": {
       "type": "string",
       "title": "Tank name (blank: all tanks)",
@@ -1624,6 +1629,7 @@
       "drawing.list",
       "drawing.open",
       "drawing.sheet.add",
+      "drawing.sheet.set",
       "drawing.symbol.define",
       "drawing.symbol.place",
       "drawing.view.base",
@@ -1645,8 +1651,10 @@
       "sketch.finish",
       "sketch.inspect",
       "sketch.line",
+      "sketch.delete",
       "sketch.point",
       "sketch.spline.control_point",
+      "sketch.spline.fit_point",
       "solid.box",
       "solid.combine",
       "solid.extrude",
@@ -1808,6 +1816,16 @@
             },
             "mirror": {
               "$ref": "#/$defs/hl_mirror"
+            },
+            "keel_rail": {
+              "type": "boolean",
+              "title": "Keel rail: a spline through the keel point of each section",
+              "default": false
+            },
+            "rail_prefix": {
+              "type": "string",
+              "title": "Rail sketches start with",
+              "default": "Rail_"
             },
             "curves": {
               "$ref": "#/$defs/hl_curves"
@@ -2841,11 +2859,144 @@
             "dwl_mm": {
               "$ref": "#/$defs/dwl_draft"
             },
+            "diagonals": {
+              "type": "string",
+              "title": "Diagonals: heights at the centreline in mm (auto: at the DWL; none)",
+              "default": "auto"
+            },
+            "diagonal_angle_deg": {
+              "type": "number",
+              "title": "Diagonal angle down from the horizontal",
+              "default": 45,
+              "minimum": 10,
+              "maximum": 80,
+              "unit": "deg"
+            },
             "chord_mm": {
               "$ref": "#/$defs/lines_chord"
             },
             "write_files": {
               "$ref": "#/$defs/write_files"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "export-tables",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Tables export (CSV, JSON)",
+          "x-solidcraft-icon": "icons/export-tables.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "entries": {
+              "type": "string",
+              "title": "Analyses (blank: all that have run, e.g. hydro-table stab-gz)",
+              "default": ""
+            },
+            "format": {
+              "type": "string",
+              "title": "Format",
+              "default": "both",
+              "oneOf": [
+                {
+                  "const": "both",
+                  "title": "CSV and JSON"
+                },
+                {
+                  "const": "csv",
+                  "title": "CSV (one file for each table)"
+                },
+                {
+                  "const": "json",
+                  "title": "JSON (one file for each analysis)"
+                }
+              ]
+            },
+            "name": {
+              "type": "string",
+              "title": "File name start (no extension)",
+              "default": "shipshape"
+            },
+            "write_files": {
+              "$ref": "#/$defs/write_files"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "bonjean",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Bonjean curves",
+          "x-solidcraft-icon": "icons/bonjean.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "stations": {
+              "$ref": "#/$defs/n_stations"
+            },
+            "lpp_mm": {
+              "$ref": "#/$defs/lbp"
+            },
+            "count": {
+              "type": "integer",
+              "title": "Number of drafts (equal steps from the keel)",
+              "default": 10,
+              "minimum": 1,
+              "maximum": 30
+            },
+            "top_mm": {
+              "type": "number",
+              "title": "Highest draft (0: the top of the hull)",
+              "default": 0,
+              "minimum": 0,
+              "unit": "mm"
+            },
+            "dwl_mm": {
+              "$ref": "#/$defs/dwl_draft"
+            },
+            "chord_mm": {
+              "$ref": "#/$defs/lines_chord"
+            },
+            "draw": {
+              "type": "boolean",
+              "title": "Make the drawing \"Shipshape bonjean\"",
+              "default": true
+            },
+            "paper": {
+              "$ref": "#/$defs/paper"
+            },
+            "table": {
+              "type": "boolean",
+              "title": "Table of areas on a second sheet",
+              "default": true
             },
             "forward": {
               "$ref": "#/$defs/forward"
@@ -2899,6 +3050,19 @@
             "dwl_mm": {
               "$ref": "#/$defs/dwl_draft"
             },
+            "diagonals": {
+              "type": "string",
+              "title": "Diagonals: heights at the centreline in mm (auto: at the DWL; none)",
+              "default": "auto"
+            },
+            "diagonal_angle_deg": {
+              "type": "number",
+              "title": "Diagonal angle down from the horizontal",
+              "default": 45,
+              "minimum": 10,
+              "maximum": 80,
+              "unit": "deg"
+            },
             "offsets_table": {
               "$ref": "#/$defs/offsets_table"
             },
@@ -2950,6 +3114,9 @@
             },
             "labels": {
               "$ref": "#/$defs/ga_labels"
+            },
+            "sub_assemblies": {
+              "$ref": "#/$defs/ga_groups"
             },
             "forward": {
               "$ref": "#/$defs/forward"
@@ -3073,6 +3240,9 @@
             "save_items": {
               "$ref": "#/$defs/as_save"
             },
+            "draw_table": {
+              "$ref": "#/$defs/draw_table"
+            },
             "note": {
               "$ref": "#/$defs/note"
             }
@@ -3170,6 +3340,9 @@
             },
             "write_report": {
               "$ref": "#/$defs/cmp_write"
+            },
+            "draw_table": {
+              "$ref": "#/$defs/draw_table"
             },
             "density": {
               "$ref": "#/$defs/density"

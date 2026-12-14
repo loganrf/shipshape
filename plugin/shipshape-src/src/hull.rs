@@ -345,6 +345,119 @@ impl Timeline {
     }
 }
 
+/// The name start of the rail sketches (HF-08), and the keel rail that `hull-loft` can make.
+pub const RAIL_PREFIX: &str = "Rail_";
+pub const KEEL_RAIL: &str = "Rail_Keel";
+
+/// The curves of a rail sketch, in order from aft to forward (by the middle of each curve).
+fn rail_curves(id: i64, fr: &Frame, name: &str) -> Result<Vec<String>, PluginError> {
+    let r = call("sketch.inspect", json!({"sketch": id}))?;
+    let pl = &r["world_plane"];
+    let (o, sx, sy) = (v3(&pl["origin"]), v3(&pl["x_dir"]), v3(&pl["y_dir"]));
+    let world = |q: &Value| [o[0] + num(&q[0]) * sx[0] + num(&q[1]) * sy[0], o[1] + num(&q[0]) * sx[1] + num(&q[1]) * sy[1],
+                             o[2] + num(&q[0]) * sx[2] + num(&q[1]) * sy[2]];
+    let mut curves: Vec<(f64, String)> = Vec::new();
+    for c in r["curves"].as_array().into_iter().flatten().filter(|c| c["construction"] != true) {
+        let ends: Vec<&Value> = match c["points_at"].as_array() {
+            Some(pts) if !pts.is_empty() => vec![&pts[0], &pts[pts.len() - 1]],
+            _ => vec![&c["start_at"], &c["end_at"]],
+        };
+        if ends.iter().any(|e| !e.is_array()) {
+            continue;
+        }
+        let mid = (fr.to_ship(world(ends[0]))[0] + fr.to_ship(world(ends[1]))[0]) / 2.0;
+        curves.push((mid, c["id"].as_str().unwrap_or_default().to_string()));
+    }
+    if curves.is_empty() {
+        return Err(invalid("rail_prefix", format!("the rail sketch {name} has no curves")));
+    }
+    curves.sort_by(|a, b| a.0.total_cmp(&b.0));
+    Ok(curves.into_iter().map(|c| c.1).collect())
+}
+
+/// HF-08: the keel rail. A spline on the centreplane through the lowest point of each section
+/// on the centreplane, from aft to forward, in the sketch `Rail_Keel` (made, or changed in place).
+fn keel_rail(fr: &Frame, secs: &[(String, i64, V3, V3)], tl: &Timeline) -> Result<i64, PluginError> {
+    let mut keel: Vec<V3> = Vec::new();
+    for (name, id, _, _) in secs {
+        let r = call("sketch.inspect", json!({"sketch": id}))?;
+        let low = r["points"].as_array().into_iter().flatten()
+            .filter(|q| q["id"] != "origin" && q["world"].is_array())
+            .map(|q| fr.to_ship(v3(&q["world"])))
+            .filter(|q| q[1].abs() < 0.5)
+            .min_by(|a, b| a[2].total_cmp(&b[2]))
+            .ok_or_else(|| invalid("keel_rail", format!("the section {name} has no point on the centreplane")))?;
+        keel.push(fr.to_model(low));
+    }
+    let id = match tl.id(KEEL_RAIL) {
+        Some(id) => {
+            let r = call("sketch.inspect", json!({"sketch": id}))?;
+            let old: Vec<Value> = r["curves"].as_array().into_iter().flatten().filter_map(|c| c.get("id").cloned()).collect();
+            if !old.is_empty() {
+                call("sketch.delete", json!({"entities": old, "sketch": id}))?;
+            }
+            id
+        }
+        None => {
+            if tl.id("SS_CL").is_none() {
+                return Err(invalid("keel_rail", "the keel rail needs the centreplane SS_CL of Hull setup"));
+            }
+            let (id, _, _, _) = sketch_on("SS_CL", KEEL_RAIL)?;
+            call("sketch.finish", json!({}))?;
+            id
+        }
+    };
+    // A spline through the keel points alone can dip below a flat keel where the keel starts to
+    // rise. So the spline goes through points of a monotone (PCHIP) curve through the keel
+    // points: flat where the keel is flat, with no overshoot.
+    let ship: Vec<V3> = keel.iter().map(|q| fr.to_ship(*q)).collect();
+    let dense = pchip(&ship.iter().map(|q| [q[0], q[2]]).collect::<Vec<_>>(), (480 / ship.len().max(2)).max(1));
+    let pl = call("sketch.inspect", json!({"sketch": id}))?["world_plane"].clone();
+    let (o, sx, sy) = (v3(&pl["origin"]), v3(&pl["x_dir"]), v3(&pl["y_dir"]));
+    let uv: Vec<Value> = dense.iter().map(|q| { let d = sub(fr.to_model([q[0], 0.0, q[1]]), o); json!([dot(d, sx), dot(d, sy)]) }).collect();
+    call("sketch.spline.fit_point", json!({"points": uv, "sketch": id}))?;
+    Ok(id)
+}
+
+/// Points of the monotone cubic (Fritsch-Carlson PCHIP) through `pts` (rising x): each given
+/// point, and `per - 1` points between each two.
+fn pchip(pts: &[[f64; 2]], per: usize) -> Vec<[f64; 2]> {
+    let n = pts.len();
+    if n < 3 {
+        return pts.to_vec();
+    }
+    let h: Vec<f64> = (0..n - 1).map(|i| pts[i + 1][0] - pts[i][0]).collect();
+    let dl: Vec<f64> = (0..n - 1).map(|i| (pts[i + 1][1] - pts[i][1]) / h[i]).collect();
+    let mut m = vec![0.0; n];
+    for i in 1..n - 1 {
+        if dl[i - 1] * dl[i] > 0.0 {
+            let (w1, w2) = (2.0 * h[i] + h[i - 1], h[i] + 2.0 * h[i - 1]);
+            m[i] = (w1 + w2) / (w1 / dl[i - 1] + w2 / dl[i]);
+        }
+    }
+    for i in [0, n - 1] {
+        // The ends: a three-point formula, kept monotone.
+        let (h0, h1, d0, d1) = if i == 0 { (h[0], h[1], dl[0], dl[1]) } else { (h[n - 2], h[n - 3], dl[n - 2], dl[n - 3]) };
+        let mut e = ((2.0 * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
+        if e * d0 <= 0.0 {
+            e = 0.0;
+        } else if d0 * d1 <= 0.0 && e.abs() > 3.0 * d0.abs() {
+            e = 3.0 * d0;
+        }
+        m[i] = e;
+    }
+    let mut out = Vec::with_capacity((n - 1) * per + 1);
+    for i in 0..n - 1 {
+        for s in 0..per {
+            let t = s as f64 / per as f64;
+            let (h00, h10, h01, h11) = (2.0 * t.powi(3) - 3.0 * t * t + 1.0, t.powi(3) - 2.0 * t * t + t, -2.0 * t.powi(3) + 3.0 * t * t, t.powi(3) - t * t);
+            out.push([pts[i][0] + t * h[i], h00 * pts[i][1] + h10 * h[i] * m[i] + h01 * pts[i + 1][1] + h11 * h[i] * m[i + 1]]);
+        }
+    }
+    out.push(pts[n - 1]);
+    out
+}
+
 fn offset_plane(name: &str, base: &str, offset: &str) -> Result<i64, PluginError> {
     let r = call("construct.plane.offset", json!({"base": base, "offset": offset, "name": name}))?;
     r["feature"].as_i64().ok_or_else(|| PluginError::Trap(format!("no feature id for the plane {name}")))
@@ -855,12 +968,49 @@ pub fn loft(p: &Value, mut progress: impl FnMut(f64)) -> Result<Value, PluginErr
     let sections: Vec<Value> = secs.iter().map(|s| json!({"sketch": s.1, "profiles": "all"})).collect();
     progress(0.05);
 
+    // HF-08: guide curves as loft rails. The keel rail first (if asked), then all rail sketches.
     let rerun = tl.id(LOFT).is_some();
+    let keel = if p["keel_rail"].as_bool().unwrap_or(false) { Some(keel_rail(&fr, &secs, &tl)?) } else { None };
+    let rail_prefix = p["rail_prefix"].as_str().map(str::trim).filter(|s| !s.is_empty()).unwrap_or(RAIL_PREFIX);
+    let tl = if keel.is_some() { Timeline::read()? } else { tl };
+    let mut rails: Vec<Value> = Vec::new();
+    let mut rail_names: Vec<String> = Vec::new();
+    for (id, name, kind) in &tl.feats {
+        if kind == "Sketch" && name.starts_with(rail_prefix) && !name.starts_with(prefix) {
+            rails.push(json!({"sketch": id, "curves": rail_curves(*id, &fr, name)?}));
+            rail_names.push(name.clone());
+        }
+    }
+    if rails.len() > 16 {
+        return Err(invalid("rail_prefix", format!("a loft takes 16 rails at most; the design has {} sketches whose name starts with `{rail_prefix}`", rails.len())));
+    }
+    let mut def = json!({"sections": sections});
+    if !rails.is_empty() || rerun {
+        def["rails"] = json!(rails);
+    }
+
     if rerun {
-        // The loft stays, with its later features: only its section list changes.
-        call("timeline.edit", json!({"feature": LOFT, "set": {"sections": sections}}))?;
+        // The loft stays, with its later features: only its section and rail lists change. A new
+        // rail sketch goes before the loft.
+        if let (Some(k), Some(pos)) = (keel, tl.feats.iter().position(|f| f.1 == LOFT)) {
+            if tl.feats.iter().position(|f| f.0 == k).is_some_and(|i| i > pos) {
+                let mut mv = json!({"features": [k], "position": pos});
+                if let Some((fid, _)) = tl.folder(HULL_FOLDER) {
+                    mv["group"] = json!(fid);
+                }
+                call("timeline.move_many", mv)?;
+            }
+        }
+        if rails.is_empty() && tl.feats.iter().all(|f| !f.1.starts_with(rail_prefix)) {
+            def.as_object_mut().unwrap().remove("rails");
+        }
+        call("timeline.edit", json!({"feature": LOFT, "set": def}))?;
     } else {
-        call("solid.loft", json!({"sections": sections, "body_name": body, "name": LOFT}))?;
+        let mut args = json!({"sections": sections, "body_name": body, "name": LOFT});
+        if !rails.is_empty() {
+            args["rails"] = json!(rails);
+        }
+        call("solid.loft", args)?;
     }
     let name = if rerun {
         let r = call("timeline.inspect", json!({"feature": LOFT}))?;
@@ -887,7 +1037,10 @@ pub fn loft(p: &Value, mut progress: impl FnMut(f64)) -> Result<Value, PluginErr
             m = host::measure(&one)?.pop().ok_or_else(|| PluginError::Trap("the mirror made no body".into()))?;
         }
         if !rerun {
-            let feats: Vec<&str> = if want { vec![LOFT, MIRROR] } else { vec![LOFT] };
+            let mut feats: Vec<&str> = if want { vec![LOFT, MIRROR] } else { vec![LOFT] };
+            if keel.is_some() {
+                feats.insert(0, KEEL_RAIL);
+            }
             call("timeline.group", json!({"name": HULL_FOLDER, "features": feats}))?;
         }
     }
@@ -901,7 +1054,7 @@ pub fn loft(p: &Value, mut progress: impl FnMut(f64)) -> Result<Value, PluginErr
         "sections": secs.iter().map(|s| s.0.clone()).collect::<Vec<_>>(),
         "volume": m.volume / 1e9, "area": m.area / 1e6,
         "length": (xhi - xlo) / 1000.0, "beam": (yhi - ylo) / 1000.0,
-        "lowest": zlo / 1000.0, "below_baseline": zlo < -0.01,
+        "lowest": zlo / 1000.0, "below_baseline": zlo < -0.01, "rails": rail_names,
         "frame": fr.to_json(),
     });
 

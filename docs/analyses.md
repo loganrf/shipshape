@@ -142,8 +142,11 @@ The output is the body, the features `SS_Loft` and `SS_Mirror` in the folder `Sh
 and a note. The note gives the volume, the sectional area and half-breadth at each section,
 ∇, LCB, Cb, Cp and Cm (trapezoid rule, L = LBP) beside the targets.
 
-**Limits:** No loft rails (HF-08). A loft can go some mm below the baseline where the keel line
-bends. The note gives a warning (R-06). See [plugin/README.md](../plugin/README.md#hull-setup-and-hull-loft).
+Rails (HF-08): sketches whose name starts with `Rail_` guide the loft between the sections.
+**Keel rail** makes the rail `Rail_Keel` through the keel point of each section.
+
+**Limits:** Without rails, a loft can go some mm below the baseline where the keel line bends.
+The note gives a warning (R-06). The keel rail reduces this to less than 0.2 mm. See [plugin/README.md](../plugin/README.md#hull-setup-and-hull-loft).
 
 ## 3. Upright hydrostatics
 
@@ -179,14 +182,22 @@ TPC, MCT, WSA, LWL, BWL, Am, Cb, Cp, Cm, Cwp, and notes. Python writes CSV or JS
 
 ## 4. Bonjean curves
 
-**Python only:** `shipshape bonjean`, `hydrostatics.bonjean`. **Spec:** HS-04.
+**Plugin:** `bonjean`. **Python:** `shipshape bonjean`, `hydrostatics.bonjean`. **Spec:** HS-04.
 
-| Input | Option | Unit |
-| --- | --- | --- |
-| Stations | `--stations a:b:step` or `a,b,c` | m from AP |
-| Drafts | `--drafts` | m |
+| Input | Python option | Plugin field | Unit |
+| --- | --- | --- | --- |
+| Stations | `--stations a:b:step` or `a,b,c` | **Stations from AP to FP** (equal spaces), **Length between perpendiculars** | m from AP |
+| Drafts | `--drafts` | **Number of drafts** (equal steps from the keel), **Highest draft**, **DWL draft** | m |
 
-**Outputs:** the section area at each station and draft, and the sectional area curve.
+**Outputs:** the section area at each station and draft, and the sectional area curve. The
+plugin also makes the drawing "Shipshape bonjean": the profile with the station lines and a
+curve of area against draft at each station (the heights can have a larger scale than the
+lengths), and the table of areas on a second sheet.
+
+**Method:** Python cuts the B-rep at each station and measures prisms of the section face
+(exact). The plugin clips the station outlines of the hull mesh (as `export-lines`) at each
+draft and takes the area of each part. Its error is of the order of the chord tolerance times
+the girth: within 0.2 % of Python on the Wigley hull at a chord of 0.1 mm.
 
 ## 5. Range of waterlines
 
@@ -554,7 +565,9 @@ Roles: `envelope`, `weight`, `mass-item`, `appendage`, `tank`, `opening`, `winda
 each top-level sub-assembly) and the total, the floating position of the lightship, the
 compartments of the envelope, and warnings. The run also gives the inertia of the lightship
 (AS-07): the tensor about its centre in ship axes (t·m²), the radii of gyration kxx (roll), kyy
-(pitch) and kzz (yaw), and a roll period from kxx and GMt with no added mass of the water. The plugin shows them in the note "Shipshape:
+(pitch) and kzz (yaw), and a roll period from kxx and GMt with no added mass of the water.
+**Drawing: table** makes the drawing "Shipshape assembly": the weight table by group, and the
+same results under it. The plugin shows them in the note "Shipshape:
 assembly weights". With the write option, the loading data gets items named `Assembly: ...`
 and the condition `Lightship (assembly)`. The items of the lightship estimate go out of the
 conditions, but stay in the item list.
@@ -592,6 +605,7 @@ see it.
 | Hull of the assembly | **Make the envelope from these components**, **Top of an open deck** | `--role`, `--envelope-from`, `--cap` | The `envelope` and `appendage` bodies |
 | Flag limits | **Flag: weight change**, **Flag: draft change** (mm), **Flag: GMt change** | `--limits mass=5,draft=0.05,gmt=10` | 5 %, 50 mm, 10 %. No reference: set your own |
 | Report files | **Write the report to the export folder** | `--report`, `--out` | Off |
+| Compare sheet | **Drawing: table** (drawing "Shipshape compare") | - | Off |
 
 **Outputs:** the baseline (JSON; the plugin keeps it in the design and shows it in the note
 "Shipshape: baseline"). The compare (JSON and a Markdown report; the plugin shows it in the note
@@ -620,15 +634,23 @@ to EX-04.
 | Highest waterline | - | `--top` | m | Necessary |
 | Buttock spacing | **Buttock spacing** | - | mm | Automatic |
 | DWL | **DWL draft** | - | mm | 0 (none) |
+| Diagonals | **Diagonals** (heights at the centreline) | - | mm | `auto`: one at the DWL (or at half the depth). `none`: no diagonals |
+| Diagonal angle | **Diagonal angle** | - | degrees down from the horizontal | 45 |
 | Chord tolerance | **Chord tolerance** | - | mm | 0.25 |
 | Sheet | **Sheet** (lines drawing) | - | - | A2 |
 
 **Outputs:** `export-lines` writes `<name>.dxf` (layers `STATIONS`, `WATERLINES`, `BUTTOCKS`,
-`DWL`, `GRID`, `PROFILE`, `TEXT`), one DXF for each station, and `<name>-offsets.csv` (mm).
-`lines-drawing` makes the drawing "Shipshape lines", and the table of offsets on a second
-sheet. Python writes the half-breadths as CSV.
+`DWL`, `GRID`, `PROFILE`, `DECK`, `DIAGONALS`, `TEXT`), one DXF for each station, and
+`<name>-offsets.csv` (mm). `lines-drawing` makes the drawing "Shipshape lines", and the table
+of offsets on a second sheet. Python writes the half-breadths as CSV.
 
-**Limits:** No deck edge in the half-breadth plan. No diagonals.
+The half-breadth plan shows the deck edge: at each section, the point that is farthest up and
+out. A diagonal is the cut of the hull by a plane through the centreline, down and out at the
+diagonal angle. The body plan shows it as a straight line on each side. The half-breadth plan
+shows it developed (the distance in the plane, from the centreline) above its centreline.
+
+**Limits:** The deck edge is the top outer corner of each section. A section with a bulwark or
+a rounded gunwale can give a point that is not the deck edge that you expect.
 
 ## 18. CFD export
 
@@ -666,8 +688,11 @@ Each analysis entry has drawing boxes. A new run replaces the drawing of the sam
 | Shipshape tanks | `tank-table` | Calibration tables |
 | Shipshape lightship | `lightship-estimate` | Lightship table |
 | Shipshape resistance | `resistance` | RT, RF, RW and PE charts, table |
+| Shipshape bonjean | `bonjean` | Bonjean curves on the profile, table of section areas |
 | Shipshape lines | `lines-drawing` | Lines plan, table of offsets |
-| Shipshape arrangement | `arrangement-drawing` | Profile, plan, up to 4 sections, names of tanks and items |
+| Shipshape arrangement | `arrangement-drawing` | Profile, plan, up to 4 sections, names of tanks and items, sub-assemblies |
+| Shipshape assembly | `assembly-weights` | Weight table by group, floating position, radii of gyration |
+| Shipshape compare | `baseline-compare` | Weight groups, conditions and criteria against the baseline, with flags |
 
 `drawing-units` sets the units on the drawings:
 
@@ -692,3 +717,20 @@ in SI. See [phase4.md](phase4.md) and [plugin/README.md](../plugin/README.md#dra
 | V-11 | `pytest tests/test_compare.py` | A compare of the V-10 assembly with an equal baseline gives zero change | [assembly.md](assembly.md) |
 
 The plugin tests compare each plugin entry with the Python result.
+
+## 21. Tables as CSV and JSON
+
+**Plugin:** `export-tables`. **Python:** `--out file.csv` or `--out file.json` of each command.
+**Spec:** EX-10.
+
+**Inputs:** the analyses to export (blank: all that have run in the design), the format (CSV,
+JSON or both) and the start of the file names.
+
+**Outputs:** one JSON file for each analysis and one CSV file for each table, in the plugin's
+export folder. The values are the values of the reply of the analysis, in SI units.
+
+**Method:** each analysis entry keeps the tables of its last run in the design (a plugin file
+`tables/<entry>.json`). `export-tables` reads them. It does not run the analyses again.
+
+**Limits:** a new run of an analysis replaces its kept tables. Run the analysis again after a
+change to the hull or the loading data, then export.

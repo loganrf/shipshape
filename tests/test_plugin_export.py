@@ -8,6 +8,7 @@ scratch data folder) and approve a scratch export folder, as the app does at Ins
 from __future__ import annotations
 
 import json
+import math
 import struct
 import zipfile
 from pathlib import Path
@@ -248,6 +249,20 @@ def test_lines_export_wigley(home, package, tmp_path):
             for x, y in e["points"]:
                 assert base - y == pytest.approx(W.half_breadth(x, W.T), abs=tol)
         assert max(base - y for e in dwl for _, y in e["points"]) == pytest.approx(W.B / 2, abs=tol)
+        # The deck edge (y = B/2 f(x) at the deck: the sides are upright above T) and the diagonal
+        # from the centreline at the DWL, down and out at 45°, developed above the centreline.
+        deck = [p for e in ents if e["type"] == "POLYLINE" and e["layer"] == "DECK" for p in e["points"]]
+        assert len(deck) > 20
+        for x, y in deck:
+            if 0.02 * W.L < x < 0.98 * W.L:
+                assert base - y == pytest.approx(W.half_breadth(x, W.D), abs=tol + 2.0), x
+        assert res["curves"]["diagonals"] == 1 and res["diagonals"][0]["height"] == pytest.approx(W.T / 1000)
+        diag = [p for e in ents if e["type"] == "POLYLINE" and e["layer"] == "DIAGONALS" for p in e["points"]]
+        assert len(diag) > 20
+        c = math.cos(math.radians(45.0))
+        for x, y in diag:
+            t = y - base
+            assert t > 0 and t * c == pytest.approx(W.half_breadth(x, W.T - t * c), abs=tol + 1.0), x
         # 9 station files (the ends are points): a closed outline at 1:1, with both sides.
         files = sorted(p.name for p in (out / "wigley-stations").iterdir())
         assert files == [f"st{i:02d}.dxf" for i in range(1, 10)]
@@ -272,7 +287,7 @@ def test_lines_export_100ft_hull(home, package, tmp_path):
         res = plug.run("export-lines", hull=[{"type": "body", "name": "Hull"}], dwl_mm=1200.0, note=True)
         assert sorted(cad.measure()) == ["Hull"]
         assert res["chord_mm"] < 1.0 and res["budget"]["host_calls"] < 100
-        assert res["curves"] == {"stations": 11, "waterlines": 6, "buttocks": 3}
+        assert res["curves"] == {"stations": 11, "waterlines": 6, "buttocks": 3, "deck_edge_points": 81, "diagonals": 1}
         _, hb, _, _ = read_offsets(out / "lines-offsets.csv")
         xs, zs = hb[2:9, 1], [1000.0, 1200.0, 2000.0]
         ref = offsets(cad, Hull(bodies=["Hull"], frame=AxisMap(forward="+Y", up="+Z")), xs, zs)

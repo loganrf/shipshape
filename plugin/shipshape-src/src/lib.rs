@@ -28,10 +28,13 @@
 //! - `baseline`, `baseline-compare`: keep the inputs and results of a design as a baseline, and
 //!   compare an assembly with it (phase 6, AS-08, AS-09).
 //! - `export-lines`: the lines plan and station sections as DXF, and the table of offsets (EX-01 to EX-04).
+//! - `bonjean`: Bonjean curves (section areas below each draft at each station) and their sheet (HS-04).
+//! - `export-tables`: the tables of the last run of each analysis entry as CSV and JSON (EX-10).
 
 wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
 
 pub mod assembly;
+pub mod bonjean;
 pub mod cfd;
 pub mod compare;
 pub mod criteria;
@@ -51,6 +54,7 @@ pub mod resistance;
 pub mod lightship;
 pub mod sheets;
 pub mod stab;
+pub mod tables;
 pub mod units;
 pub mod weather;
 
@@ -87,6 +91,8 @@ impl Guest for Plugin {
             "loading-report" => loading_report(&p)?,
             "export-cfd" => export_cfd(&p)?,
             "export-lines" => export_lines(&p)?,
+            "export-tables" => export_tables(&p)?,
+            "bonjean" => bonjean_entry(&p)?,
             "lines-drawing" => lines_drawing(&p)?,
             "arrangement-drawing" => arrangement_drawing(&p)?,
             "tank-table" => tank_table(&p)?,
@@ -99,6 +105,7 @@ impl Guest for Plugin {
             "hull-loft" => hull::loft(&p, |f| control::progress(f as f32, "hull loft"))?,
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
         };
+        tables::keep(&entry, &p, &result)?;
         let end = limits::get();
         result["budget"] = json!({
             "host_calls": host::calls(),
@@ -926,6 +933,25 @@ fn export_lines(p: &Value) -> Result<Value, PluginError> {
     Ok(out)
 }
 
+/// `export-tables`: the kept tables of the analyses as CSV and JSON files (EX-10).
+fn export_tables(p: &Value) -> Result<Value, PluginError> {
+    let out = tables::export_tables(p)?;
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(tables::NOTE, &tables::tables_text(tables::NOTE, &out), &[])?;
+    }
+    Ok(out)
+}
+
+/// `bonjean`: Bonjean curves and their sheet (HS-04).
+fn bonjean_entry(p: &Value) -> Result<Value, PluginError> {
+    let (hull, whole) = hull_input(p)?;
+    let out = bonjean::run(p, &hull)?;
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(bonjean::NOTE, &bonjean::text(&out), &whole)?;
+    }
+    Ok(out)
+}
+
 /// `lines-drawing`: the lines plan and the table of offsets on drawing sheets.
 fn lines_drawing(p: &Value) -> Result<Value, PluginError> {
     let (hull, _) = hull_input(p)?;
@@ -1078,8 +1104,13 @@ fn assembly_weights(p: &Value) -> Result<Value, PluginError> {
     if p["note"].as_bool().unwrap_or(true) {
         show_note(note::ASSEMBLY, &assembly::text(note::ASSEMBLY, &out, floating.as_ref(), envelope.as_ref(), save), &whole)?;
     }
+    let drawing = if plots::on(p, "draw_table") {
+        Some(assembly::drawing(&out, floating.as_ref(), envelope.as_ref(), &hull.bodies.join(", "))?)
+    } else {
+        None
+    };
     Ok(json!({"assembly": out, "floating": floating, "envelope": envelope, "hull": hull.bodies,
-              "kept_envelope": keep && envelope.is_some(), "saved": save, "frame": hull.frame.to_json()}))
+              "kept_envelope": keep && envelope.is_some(), "saved": save, "frame": hull.frame.to_json(), "drawing": drawing}))
 }
 
 /// The frame and selection fields that a run of `stab-gz` takes from another entry.
@@ -1235,7 +1266,9 @@ fn baseline_compare(p: &Value) -> Result<Value, PluginError> {
     if p["note"].as_bool().unwrap_or(true) {
         show_note(note::COMPARE, &compare::note_text(note::COMPARE, &c), &whole)?;
     }
-    Ok(json!({"compare": c, "conditions": now, "hull": hull.bodies, "files": files, "frame": hull.frame.to_json()}))
+    let drawing = if plots::on(p, "draw_table") { Some(compare::drawing(&c)?) } else { None };
+    Ok(json!({"compare": c, "conditions": now, "hull": hull.bodies, "files": files, "frame": hull.frame.to_json(),
+              "drawing": drawing}))
 }
 
 /// All the bodies of the design, for the place of a note.
