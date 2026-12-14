@@ -69,7 +69,7 @@ class Setup:
     half: bool = True
     cells: float = 16.0        # background cells per LWL
     hull_level: int = 4        # refinement level of the hull surface
-    layers: int = 0            # prism layers on the hull (0: none)
+    layers: int = 3            # prism layers on the hull (0: none)
     iterations: int = 2000     # LTS iterations
     processors: int = 1
     mesh_study: bool = False

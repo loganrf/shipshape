@@ -238,7 +238,17 @@ and [section 8](analyses.md#8-stability-criteria).
 5. For a small craft, use RA with care. Holtrop's correlation allowance is for ships. See
    [resistance.md](resistance.md#the-100-ft-hull-at-the-dwl).
 
-Propulsion (propeller, engine power) is phase 5 step R3. It is not done yet.
+For the propeller, the engine power and the range, run **Propulsion, power and range**
+(`shipshape propulsion`, see [propulsion.md](propulsion.md)).
+
+To check the resistance with CFD (OpenFOAM, see [cfd.md](cfd.md)):
+
+1. Install openfoam.org 13 ([cfd.md, section 1](cfd.md#1-install-openfoam)).
+2. Run **OpenFOAM resistance case** (`shipshape cfd-case`) with the draft or the loading
+   condition and the speeds. It writes a case folder in the plugin's export folder.
+3. In that folder, run `./Allrun` with OpenFOAM. A run takes from minutes to hours.
+4. Run **CFD results** (`shipshape cfd-import`) with the folder name and the hull. The drawing
+   shows the CFD points and the Holtrop curve.
 
 ![Resistance sheet of the 100 ft hull at 1.2 m draft.](img/sheet-resistance.png)
 

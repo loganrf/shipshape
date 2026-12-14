@@ -22,7 +22,7 @@
                               [--out resistance.json|.csv]
     shipshape propulsion design.sc --hull Hull (--draft 1.2 | --loading l.json --condition C) --D 0.9 [--screws 2] [--rpm 600]
     shipshape cfd-case design.sc --hull Hull (--draft 1.2 | --loading l.json --condition C) --speeds 8,9,10
-                              --out case-folder [--cells 16] [--hull-level 4] [--layers 0] [--iterations 2000]
+                              --out case-folder [--cells 16] [--hull-level 4] [--layers 3] [--iterations 2000]
                               [--np 4] [--full] [--mesh-study] [--design-speed 9]
     shipshape cfd-import case-folder [--out cfd.json|.csv]
     shipshape assembly design.sc [--role "Hull form=envelope" ...] [--envelope-from "Hull structure" --cap 3.0]
@@ -786,7 +786,7 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--speeds", default="9", help="kn: a,b,c or a:b:step (one run each)")
     q.add_argument("--cells", type=float, default=16.0, help="background cells per LWL (base mesh)")
     q.add_argument("--hull-level", type=int, default=4, help="refinement level of the hull surface")
-    q.add_argument("--layers", type=int, default=0, help="prism layers on the hull (0: none)")
+    q.add_argument("--layers", type=int, default=3, help="prism layers on the hull (0: none; without layers the friction is too low)")
     q.add_argument("--iterations", type=int, default=2000, help="LTS iterations of each run")
     q.add_argument("--np", type=int, default=1, help="processors for each run")
     q.add_argument("--full", action="store_true", help="the full width (default: the port half)")

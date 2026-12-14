@@ -37,6 +37,8 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `tank-table` (Tank calibration tables) | The calibration table of one tank or of all tanks: sounding, ullage, volume, mass, LCG, TCG, VCG and FSM, in a note and a drawing. A long job. |
 | `resistance` (Resistance and effective power) | Calm-water resistance and effective power at speeds in equal steps, by Holtrop-Mennen (1982), the Delft yacht series (DSYHS) or van Oortmerssen, with the inputs measured on the hull: at a draft or a loading condition. With no hull bodies, the `appendage` bodies of the assembly give the appendage area. A note, and a drawing with the charts and the table. See [docs/resistance.md](../docs/resistance.md). A long job. |
 | `propulsion` (Propulsion, power and range) | The resistance (as `resistance`), then a B-series propeller (single or twin screw) with Holtrop's w, t and ηR: J, η0, rpm, thrust, torque, PD, PS and PB at each speed, a Keller check, and the fuel use and range from the fuel tanks of the condition. A note, and a drawing with the power and range charts and the table. See [docs/propulsion.md](../docs/propulsion.md). A long job. |
+| `cfd-case` (OpenFOAM resistance case) | An OpenFOAM case (openfoam.org 13, `incompressibleVoF`) of the hull at the draft or the loading condition: the meshes, one run for each speed, an optional mesh study, and `Allrun`. In a folder of the export folder. A note. See [docs/cfd.md](../docs/cfd.md). A long job. |
+| `cfd-import` (CFD results) | Reads the forces of the runs of a `cfd-case` folder: RT, CT, PE, the mesh study, and Holtrop at the same speeds. A note, and a drawing with the chart and the table. |
 | `assembly-role` (Assembly role) | Sets the role of one component of an assembly (the property `shipshape.role`), and the mass and centre of a mass item. See [docs/assembly.md](../docs/assembly.md). |
 | `assembly-weights` (Weights from assembly) | The lightship weight groups of an assembly (one for each top-level sub-assembly), the hull from the roles or an envelope made from plates, the floating position of the lightship, the radii of gyration and a roll period, and the compartments. It can put the groups in the loading data, and make the drawing "Shipshape assembly" (the weight table by group). An empty **Hull bodies** selection in any other entry takes the bodies with the role `envelope` or `appendage`. A long job. |
 | `baseline` (Baseline (save, import, export)) | Saves the inputs and results of the design (each loading condition: equilibrium, GZ, criteria) as a named baseline in the design. Also imports a baseline JSON, exports one to the export folder, removes one, or lists them. See [docs/assembly.md](../docs/assembly.md#baseline-and-compare-as-08-as-09). A long job. |
@@ -214,7 +216,7 @@ for a small steel vessel. They are not data of your vessel: set them from your s
 ### CFD export
 
 The plugin writes files only in one folder: the folder that you approve for it at Install (the
-folder grant `exports`). Install the package again after this change, and give the folder. If
+folder grant `exports`, read and write; `cfd-import` reads the forces there). Install the package again after this change, and give the folder. If
 the plugin has no folder, the entry stops with "permission denied: files.write:exports".
 
 - **File name (no extension)**: default `hull`. The entry writes `hull.stl` and `hull.json`.
@@ -373,7 +375,7 @@ python -m pytest -q tests/test_plugin.py tests/test_plugin_loading.py tests/test
 Install `plugin/dist/shipshape.zip` as the README describes for the spike (step 4), with the
 id `shipshape`. The plugin asks for one folder with write access (`exports`), for the files of
 CFD export: give the folder at Install. From the command line, approve it in `plugin.install`:
-`"approve": {"folders": [{"name": "exports", "path": "/abs/folder", "read": false, "write": true}]}`. CI also attaches the zip to each run (the `shipshape-plugin` artifact).
+`"approve": {"folders": [{"name": "exports", "path": "/abs/folder", "read": true, "write": true}]}`. CI also attaches the zip to each run (the `shipshape-plugin` artifact).
 
 ## Releases
 

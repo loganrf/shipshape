@@ -499,7 +499,7 @@ fn cfd_case_entry(p: &Value) -> Result<Value, PluginError> {
     let setup = cfd::Setup {
         name: name.clone(), l: u.l, b: u.b, t: u.t(), s: u.s.unwrap_or(0.0), x_ap: xa, x_fp: xf, speeds, rho: u.rho, nu: u.nu,
         half: !p["full_width"].as_bool().unwrap_or(false), cells: p["cells_per_length"].as_f64().unwrap_or(16.0),
-        hull_level: p["hull_level"].as_u64().unwrap_or(4) as u32, layers: p["layers"].as_u64().unwrap_or(0) as u32,
+        hull_level: p["hull_level"].as_u64().unwrap_or(4) as u32, layers: p["layers"].as_u64().unwrap_or(3) as u32,
         iterations: p["iterations"].as_u64().unwrap_or(2000) as u32, processors: p["processors"].as_u64().unwrap_or(1) as u32,
         mesh_study: p["mesh_study"].as_bool().unwrap_or(false), design_speed: p["design_speed_kn"].as_f64().filter(|v| *v > 0.0),
         cofr: None,
@@ -542,7 +542,9 @@ fn cfd_case_entry(p: &Value) -> Result<Value, PluginError> {
 fn cfd_import_entry(p: &Value) -> Result<Value, PluginError> {
     let name = export::stem(p, "hull-openfoam")?;
     let read = |rel: &str| craft::plugin::files::read_file(export::GRANT, &format!("{name}/{rel}"));
-    let desc: Value = serde_json::from_slice(&read("shipshape-cfd.json")?).map_err(|e| invalid("name", e))?;
+    let bytes = read("shipshape-cfd.json")
+        .map_err(|_| invalid("name", format!("no case {name}/shipshape-cfd.json in the export folder: run cfd-case first")))?;
+    let desc: Value = serde_json::from_slice(&bytes).map_err(|e| invalid("name", e))?;
     if desc["format"] != cfd::FORMAT {
         return Err(invalid("name", "not a Shipshape OpenFOAM case"));
     }
