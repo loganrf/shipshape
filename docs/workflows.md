@@ -277,7 +277,7 @@ CI does steps 1 to 3 on each push and each week against the latest SolidCraft.
 | Set up a hull form | `hull-setup` | `shipshape setup` |
 | Loft the hull | `hull-loft` | - |
 | Hydrostatic table | `hydro-table` | `shipshape hydro` |
-| Bonjean curves | - | `shipshape bonjean` |
+| Bonjean curves | `bonjean` | `shipshape bonjean` |
 | Range of waterlines | - | `shipshape waterlines` |
 | Free-floating position | `stab-gz` (equilibrium part) | `shipshape equilibrium` |
 | GZ curve and criteria | `stab-gz` | `shipshape gz`, `shipshape condition` |
@@ -296,4 +296,5 @@ CI does steps 1 to 3 on each push and each week against the latest SolidCraft.
 | Arrangement drawing | `arrangement-drawing` | - |
 | CFD hull (STL) | `export-cfd` | - |
 | Drawing units | `drawing-units` | - |
+| Analysis tables as CSV or JSON | `export-tables` | `--out file.csv` or `--out file.json` of the command |
 | Validation reports | - | `shipshape gate1`, `shipshape gate2` |

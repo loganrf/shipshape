@@ -52,6 +52,18 @@ the baseline, the centreline, the DWL, the AP and FP marks, and the names:
 - a tank that is a box in the hull: a dashed rectangle and its name, in the profile and plan;
 - a weight item: a cross at its centre of gravity and its name.
 
+A name does not go on top of another name, a cross or a section letter. When its place is
+taken, the name moves up or down to the nearest free place, and a thin leader line connects it
+to its cross or tank. This is necessary on the centreline of the plan, where many weight items
+have their centres.
+
+## Title block
+
+All drawings of the plugin use the built-in ISO title block of SolidCraft. The plugin writes
+the document type (for example "Lines plan" or "General arrangement") in the title block. It
+clears the cells of the part template that do not apply to a ship drawing: material, mass
+and general tolerances. The title is the name of the design.
+
 The views are normal SolidCraft views. You can add dimensions and notes to them in the Drawing
 workspace, and they follow the model.
 
@@ -89,8 +101,8 @@ A result that is longer than 4000 characters made the run fail, because SolidCra
 note. This applied to all entries (for example `hydro-table` with 57 drafts). Now the note
 shows the lines that fit, and its last line says how many lines are not shown.
 
-## Not done
+## Added in 0.4.0
 
-- EX-10: the analysis tables as CSV and JSON files.
-- The deck edge in the half-breadth plan, and diagonals.
-- Bonjean curves on a sheet.
+- The deck edge in the half-breadth plan, and diagonals (body plan and developed).
+- Bonjean curves on a sheet (entry `bonjean`).
+- The tables of the analyses as CSV and JSON files (entry `export-tables`, EX-10).

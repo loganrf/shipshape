@@ -1,0 +1,6 @@
+{
+  "entry": "export-tables",
+  "design": "barge-design.json",
+  "params": {"write_files": false, "note": false},
+  "expect": {"error": "invalid_input", "message": "run an analysis first"}
+}

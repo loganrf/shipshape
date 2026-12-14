@@ -159,3 +159,48 @@ def test_drawing_units(cad, design):
         entry(cad, "drawing-units", length="furlong")
     back = entry(cad, "drawing-units", length="m", mass="t", small_length="mm")
     assert back["drawing_units"] == {"length": "m", "mass": "t", "small_length": "mm"}
+
+
+def _text_boxes(cad, sheet) -> list[tuple[str, list[float]]]:
+    """The texts of the symbols on a sheet and their boxes on paper (mm), from the glyphs that
+    drawing.scene gives: from the base line to the cap height (about 1400 font units)."""
+    out = []
+    for g in cad.call("drawing.scene", sheet=sheet)["scene"]["groups"]:
+        if g["kind"] != "placed_symbol":
+            continue
+        for it in g["items"]:
+            if it["kind"] == "text" and it["glyphs"]:
+                (x, y), last = it["origin"], it["glyphs"][-1]
+                out.append((it["text"], [x, y, x + last["x"] + last["advance"], y + 1400 * it["scale"]]))
+    return out
+
+
+def test_arrangement_names_do_not_overlap(cad, design):
+    # Five weight items at the same centre: their names must not go on top of each other.
+    many = dict(DATA, items=DATA["items"] + [
+        {"name": f"Item {i}", "group": "lightship", "mass": 1.0, "lcg": 10.0, "tcg": 0.0, "vcg": 1.0}
+        for i in range(5)])
+    entry(cad, "loading-data", data=json.dumps(many), mode="replace", note=False)
+    try:
+        res = entry(cad, "arrangement-drawing", hull=HULL, forward="+X", sections="none", draft_mm=1500.0)
+    finally:
+        entry(cad, "loading-data", data=json.dumps(DATA), mode="replace", note=False)
+    names = {it["name"] for it in many["items"]} | {t["name"] for t in many["tanks"]}
+    boxes = [(s, b) for s, b in _text_boxes(cad, res["sheet"]) if s in names]
+    assert len(boxes) == 2 * len(names)
+    for i, (s, a) in enumerate(boxes):
+        for t, b in boxes[i + 1:]:
+            apart = a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1]
+            assert apart, f"{s!r} overlaps {t!r}"
+
+
+def test_title_block_has_no_part_template_text(cad, design):
+    res = entry(cad, "arrangement-drawing", hull=HULL, forward="+X", sections="none", draft_mm=1500.0)
+    (sheet,) = sheets_of(cad, res["drawing"])
+    cells = {c["name"]: c["text"] for c in sheet["title_block_cells"]}
+    assert cells["document_type"] == "General arrangement"
+    assert cells["material"] == cells["mass"] == cells["general_tolerances"] == ""
+    lines = entry(cad, "lines-drawing", hull=HULL, forward="+X")
+    for sh in sheets_of(cad, lines["drawing"]):
+        cells = {c["name"]: c["text"] for c in sh["title_block_cells"]}
+        assert cells["document_type"] == "Lines plan" and cells["mass"] == ""

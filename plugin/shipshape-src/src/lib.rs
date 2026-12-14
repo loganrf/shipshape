@@ -28,10 +28,13 @@
 //! - `baseline`, `baseline-compare`: keep the inputs and results of a design as a baseline, and
 //!   compare an assembly with it (phase 6, AS-08, AS-09).
 //! - `export-lines`: the lines plan and station sections as DXF, and the table of offsets (EX-01 to EX-04).
+//! - `bonjean`: Bonjean curves (section areas below each draft at each station) and their sheet (HS-04).
+//! - `export-tables`: the tables of the last run of each analysis entry as CSV and JSON (EX-10).
 
 wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
 
 pub mod assembly;
+pub mod bonjean;
 pub mod compare;
 pub mod criteria;
 pub mod draw;
@@ -50,6 +53,7 @@ pub mod resistance;
 pub mod lightship;
 pub mod sheets;
 pub mod stab;
+pub mod tables;
 pub mod units;
 pub mod weather;
 
@@ -84,6 +88,8 @@ impl Guest for Plugin {
             "loading-report" => loading_report(&p)?,
             "export-cfd" => export_cfd(&p)?,
             "export-lines" => export_lines(&p)?,
+            "export-tables" => export_tables(&p)?,
+            "bonjean" => bonjean_entry(&p)?,
             "lines-drawing" => lines_drawing(&p)?,
             "arrangement-drawing" => arrangement_drawing(&p)?,
             "tank-table" => tank_table(&p)?,
@@ -96,6 +102,7 @@ impl Guest for Plugin {
             "hull-loft" => hull::loft(&p, |f| control::progress(f as f32, "hull loft"))?,
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
         };
+        tables::keep(&entry, &p, &result)?;
         let end = limits::get();
         result["budget"] = json!({
             "host_calls": host::calls(),
@@ -758,6 +765,25 @@ fn export_lines(p: &Value) -> Result<Value, PluginError> {
     let out = export::lines_plan(p, &hull)?;
     if p["note"].as_bool().unwrap_or(true) {
         show_note(note::LINES, &export::lines_text(note::LINES, &out), &whole)?;
+    }
+    Ok(out)
+}
+
+/// `export-tables`: the kept tables of the analyses as CSV and JSON files (EX-10).
+fn export_tables(p: &Value) -> Result<Value, PluginError> {
+    let out = tables::export_tables(p)?;
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(tables::NOTE, &tables::tables_text(tables::NOTE, &out), &[])?;
+    }
+    Ok(out)
+}
+
+/// `bonjean`: Bonjean curves and their sheet (HS-04).
+fn bonjean_entry(p: &Value) -> Result<Value, PluginError> {
+    let (hull, whole) = hull_input(p)?;
+    let out = bonjean::run(p, &hull)?;
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(bonjean::NOTE, &bonjean::text(&out), &whole)?;
     }
     Ok(out)
 }
