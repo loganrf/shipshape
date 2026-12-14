@@ -241,9 +241,10 @@ and [section 8](analyses.md#8-stability-criteria).
 
 See [analyses.md, section 22](analyses.md#22-damaged-stability) and [damage.md](damage.md).
 
-### 6b. Assess a small craft to ISO 12217-1 (v0.5.0)
+### 6b. Assess a small craft to ISO 12217 (v0.5.0)
 
-For a non-sailing boat of 6 m to 24 m hull length.
+For a non-sailing boat of 6 m to 24 m hull length (Part 1), or a sailing monohull of 6 m and
+more (Part 2, `"part": 2`: also the sail area and its centre).
 
 1. Make the four loading conditions: maximum load, maximum load with no crew (tanks at 50 %
    when a tank is wider than 0.35 BH), loaded arrival and minimum operating.
@@ -328,7 +329,7 @@ CI does steps 1 to 3 on each push and each week against the latest SolidCraft.
 | Compartments and damage cases | `compartment` | `compartments`, `damage_cases` in the loading JSON file |
 | Damaged stability | `damage-stability` (Damage case) | `shipshape damage` |
 | Floodable length | `damage-stability` (Floodable length curve) | `shipshape floodable` |
-| ISO 12217-1 (small craft) | - | `shipshape iso12217` |
+| ISO 12217-1 and -2 (small craft, STIX) | - | `shipshape iso12217` |
 | Weight items, tanks, conditions | `weight-item`, `tank`, `condition`, `loading-data` | the loading JSON file |
 | Weather criterion inputs | `windage-item`, `weather-inputs` | `weather` in the loading JSON file |
 | Loading report | `loading-report` | `shipshape condition` (one at a time) |

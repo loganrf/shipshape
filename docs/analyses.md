@@ -32,7 +32,7 @@ Contents:
 21. [Tables as CSV and JSON](#21-tables-as-csv-and-json)
 22. [Damaged stability](#22-damaged-stability)
 23. [Floodable length](#23-floodable-length)
-24. [ISO 12217-1](#24-iso-12217-1)
+24. [ISO 12217-1 and -2](#24-iso-12217-1-and--2)
 
 ## 1. Common inputs
 
@@ -827,10 +827,11 @@ reached an end of the hull first. CSV: one column for each μ.
 the least height of the margin line above the damaged waterline (lost buoyancy, free trim, no
 heel) finds l to 0.01 m. See [damage.md](damage.md#floodable-length-step-d2-ds-06).
 
-## 24. ISO 12217-1
+## 24. ISO 12217-1 and -2
 
-**Python:** `shipshape iso12217`. **Spec:** IS-01 (v0.5.0, step I1). Edition: ISO 12217-1:2015
-(non-sailing boats, LH 6 m to 24 m).
+**Python:** `shipshape iso12217`. **Spec:** IS-01 and IS-03 (v0.5.0, steps I1 and I2). Editions:
+ISO 12217-1:2015 (non-sailing boats, LH 6 m to 24 m) and ISO 12217-2:2013 (sailing monohulls,
+`"part": 2`: STIX, φV, righting energy, wind stiffness).
 
 | Input | Python | Default |
 | --- | --- | --- |
@@ -841,14 +842,15 @@ heel) finds l to 0.01 m. See [damage.md](damage.md#floodable-length-step-d2-ds-0
 | Windage | `windage` items and `hull_windage` | the hull's profile |
 | Recesses | `recesses`: `sma` or `length` and `breadth`, and the freeboards | None |
 | LH, BH | `length`, `beam` | the hull's extents |
-| Heels | `--heels` | 0° to 70°, 5° steps |
+| Part 2: sail area and its centre, kinds of openings | `sail_area`, `sail_centre_z`, opening `kind` (`hatch`, `cockpit`) | - |
+| Heels | `--heels` | 0° to 70° (part 1), 0° to 180° (part 2), 5° steps |
 
 **Outputs:** for each category that the option can give, the result of each check (clause,
 value, limit), and the best category for which all the calculated checks pass. Also φO of LC1
 and LC2, and for each condition GM, φD, φDA, φV, A_LV, h, the wind moment, φe, A1 and A2.
 
-**Method:** the calculation option of 5.2, 6.1.2 (Annex A), 6.1.3, 6.2 (simplified method,
-B.3.2), 6.3, 6.4 and 6.5.2. The righting moments come from the GZ solver with free trim. See
+**Method:** Part 1: the calculation option of 5.2, 6.1.2 (Annex A), 6.1.3, 6.2 (simplified
+method, B.3.2), 6.3, 6.4 and 6.5.2. Part 2: 6.2.2, 6.2.3, 6.3.2, 6.4, 6.5, 6.6 (STIX) and 6.8.3. The righting moments come from the GZ solver with free trim. See
 [iso12217.md](iso12217.md).
 
 **Limits:** monohulls. The tests that are not calculations (6.1.1, 6.8, 6.9 and others) are

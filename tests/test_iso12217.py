@@ -18,7 +18,7 @@ import pytest
 
 from conftest import BOX
 from shipshape.hydrostatics import Hull
-from shipshape.iso12217 import (IsoInputs, Opening, Recess, assess_part1, crew_moment, downflooding_angle_area,
+from shipshape.iso12217 import (IsoInputs, Opening, Recess, assess, assess_part1, crew_moment, downflooding_angle_area,
                                 freeboard_margin_limit, non_sailing, offset_heel_limit, offset_load, recess_loss,
                                 required_downflooding_angle, required_height, roll_angle, waves_and_wind, wind_heel,
                                 wind_moment)
@@ -378,3 +378,134 @@ def test_barge_categories(result):
                 assert k.value == pytest.approx(270 * 0.0015625 ** 0.7)
                 assert k.limit == pytest.approx({"A": 25.0, "B": 55.0}[c.category])
     assert result.as_dict()["standard"] == "ISO 12217-1:2015"
+
+
+# -- ISO 12217-2:2013 (sailing boats) -----------------------------------------------------------
+
+from shipshape.iso12217 import stix, vanishing_angle_required, wind_stiffness  # noqa: E402
+
+
+def test_stix_hand_calculation():
+    """A 10 m yacht: LH 10, LWL 9, BH 3.3, BWL 2.9 m, m 5000 kg, AGZ 60 m·°, φV 120°, GZ90 0.4 m,
+    AS 50 m², hCE 6.0 m, a main hatch that goes under at 60° (GZ there 0.8 m), hCE + hLP 7.0 m,
+    φDA 70°, no recess:
+
+    - FDS = (60 / (15.81 √10))^0.3 = 1.056248
+    - FIR = 120 / (125 − 5000/1600) = 120 / 121.875 = 0.984615
+    - FR = 0.4 × 5000 / (2 × 50 × 6) = 3.333333 ≥ 1.5: FKR = 0.875 + 0.0833 × 3.333333 = 1.152667
+    - LBS = (18 + 10) / 3 = 9.333333, FL = (9.333333/11)^0.2 = 0.967673,
+      FDL = (0.6 + 15 × 5000 × 0.967673 / (9.333333³ × (333 − 74.666667)))^0.5 = 0.972389
+    - FB = 3.3 × 3.3 / 150^(1/3) = 2.049576 (1.45 to 2.20): FBD = 1.118 √(2.9/3.3) = 1.048054
+    - φDW = 60°: vAW = (13 × 5000 × 0.8 / (50 × 7 × 0.5^1.3))^0.5 = 19.1266 m/s, FWM = 1.1251 → 1.0
+    - φDF = min(60, 70, 120) = 60: FDF = 0.666667
+    - STIX = (7 + 2.25 × 9.333333) × (product 0.814458)^0.5 = 28 × 0.902473 = 25.2693
+    """
+    s = stix(10.0, 9.0, 3.3, 2.9, 5000.0, 60.0, 120.0, 0.4, 50.0, 6.0, None, 60.0, 70.0, 0.8, 7.0)
+    f = s["factors"]
+    assert f["FDS"] == pytest.approx(1.056248, abs=1e-6)
+    assert f["FIR"] == pytest.approx(0.984615, abs=1e-6)
+    assert f["FKR"] == pytest.approx(1.152667, abs=1e-6)
+    assert f["FDL"] == pytest.approx(0.972389, abs=1e-6)
+    assert f["FBD"] == pytest.approx(1.048054, abs=1e-6)
+    assert s["vAW"] == pytest.approx(19.1266, abs=1e-4) and f["FWM"] == 1.0
+    assert f["FDF"] == pytest.approx(2 / 3)
+    assert s["stix"] == pytest.approx(25.2693, abs=1e-4)
+    # φV < 90°: FKR = 0.5; FIR for m ≥ 40 000 kg is φV / 100; the limits of each factor.
+    s2 = stix(10.0, 9.0, 3.3, 2.9, 45000.0, 1.0, 80.0, 0.1, 50.0, 6.0, None, None, None, None, None)
+    assert s2["factors"]["FKR"] == 0.5 and s2["raw"]["FIR"] == pytest.approx(0.8)
+    assert s2["factors"]["FDS"] == 0.5          # (1 / 50)^0.3 = 0.31, not less than 0.5
+    assert s2["factors"]["FWM"] == 1.0 and s2["factors"]["FDF"] == pytest.approx(80 / 90)
+
+
+def test_part2_tables():
+    # Table 5: A 130 − 0.002 m, not less than 100; B 130 − 0.005 m, not less than 95 (6.5.2 a): 75).
+    assert vanishing_angle_required("A", 5000.0) == pytest.approx(120.0)
+    assert vanishing_angle_required("A", 20000.0) == pytest.approx(100.0)
+    assert vanishing_angle_required("B", 5000.0) == pytest.approx(105.0)
+    assert vanishing_angle_required("B", 10000.0) == pytest.approx(95.0)
+    assert vanishing_angle_required("B", 10000.0, alternative_b=True) == pytest.approx(80.0)
+    assert vanishing_angle_required("C", 1.0) == 90.0 and vanishing_angle_required("D", 1.0) == 75.0
+    # Annex A of part 2: the limits of Table A.1 are by category; a casing on the centreline: half.
+    op = Opening("Casing", [5.0, 0.0, 0.3], casing=True)
+    h, f = required_height(op, "C", 2, 12.0, 4.0, 1.0, 15375.0, 0.0, 2.0, None, part=2)
+    # 0.8 × max(1 − 5/12, 1 − 2/4) × 1 × 1 × 0.921008 = 0.8 × 0.583333 × 0.921008 = 0.429804; / 2.
+    assert h == pytest.approx(0.429804 / 2, abs=1e-6)
+    # 6.3.2.4 of part 2: 240 in place of 270.
+    loss, how = recess_loss(Recess("C", length=2.0, breadth=1.5), 10.0, 3.0, 8000.0, 0.8, part=2)
+    assert how == "6.3.2.4" and loss == pytest.approx(240 * 0.025 ** 0.7)
+
+
+def test_wind_stiffness_closed_form():
+    """RM = R sin φ (N·m): R sin φ + 294 BH cos φ = 0.75 v² A (h) cos^1.3 φ. With R 20 000, BH 2.5,
+    A′S 20 m², h 5 m, v 11 m/s: the root by bisection, here and in the function."""
+    R, bh, a, h, v = 20000.0, 2.5, 20.0, 5.0, 11.0
+
+    def f(p):
+        c = math.cos(math.radians(p))
+        return R * math.sin(math.radians(p)) + 294 * bh * c - 0.75 * v * v * a * h * c ** 1.3
+    lo, hi = 0.0, 45.0
+    for _ in range(60):
+        m = (lo + hi) / 2
+        lo, hi = (m, hi) if f(m) < 0 else (lo, m)
+    phi, lim = wind_stiffness(lambda p: R * math.sin(math.radians(p)), 90.0, bh, a, h, v, 40.0)
+    assert lim == 40.0 and phi == pytest.approx((lo + hi) / 2, abs=1e-6)
+
+
+LOADING_2 = {
+    "items": [
+        {"name": "Hull", "mass": 122.25, "lcg": 10.0, "tcg": 0.0, "vcg": 1.0},
+        {"name": "Crew", "group": "deadweight", "mass": 0.75, "lcg": 10.0, "tcg": 0.0, "vcg": 1.0},
+    ],
+    "conditions": [{"name": "Arrival", "items": ["Hull", "Crew"]}, {"name": "Min op", "items": ["Hull", "Crew"]}],
+}
+ISO_2 = {
+    "part": 2, "option": 1, "crew_limit": 10, "sail_area": 120.0, "sail_centre_z": 12.0,
+    "conditions": {"maximum_load": "Arrival", "loaded_arrival": "Arrival", "minimum_operating": "Min op"},
+    "openings": [{"name": "Companionway", "point": [10.0, 0.0, 3.5], "area": 300000.0, "kind": "hatch"}],
+}
+
+
+@pytest.fixture(scope="module")
+def result2(cad, bodies):
+    hull = Hull(bodies=[bodies["box"]])
+    return assess(cad, hull, Loading.from_json(LOADING_2), IsoInputs.from_json(ISO_2), list(range(0, 185, 5)))
+
+
+@pytest.mark.cad
+def test_barge_part2(result2):
+    """The barge as a sailing boat (KG 1.0 m, T 1.0 m), against the exact section: GZ, φV, AGZ,
+    GZ90, φDH, then STIX from the same formulae with those values."""
+    from shipshape.criteria import Spline
+
+    mass, kg = 123.0, 1.0
+    area = mass / RHO / L
+    hs = list(range(0, 181, 5))
+    ref = [section(h, area, (0.0, kg))[0] for h in hs]
+    la = result2.conditions["loaded_arrival"]
+    for p, g in zip(la["gz"], ref):
+        assert p["gz"] == pytest.approx(g, abs=2e-3), p["heel"]
+    lo, hi = 100.0, 115.0
+    for _ in range(60):
+        m = (lo + hi) / 2
+        lo, hi = (m, hi) if section(m, area, (0.0, kg))[0] > 0 else (lo, m)
+    phi_v = (lo + hi) / 2
+    assert la["phi_v"] == pytest.approx(phi_v, abs=0.05)
+    ts = np.linspace(0.0, phi_v, 801)
+    agz = np.trapezoid([section(t, area, (0.0, kg))[0] for t in ts], ts)
+    assert la["agz"] == pytest.approx(agz, rel=2e-3)
+    assert la["gz90"] == pytest.approx(section(90.0, area, (0.0, kg))[0], abs=2e-3)
+    hatch = first_under(area, (0.0, kg), 0.0, 3.5, hi=180.0)
+    assert la["phi_dh"] == pytest.approx(hatch, abs=0.1)
+    # hCE = 12 − 1 = 11 m; hLP = 1 − 0.5 = 0.5 m; above water: hull 40 m² at 2.0 m and sails 120 m²
+    # at 12 m: centre 9.5 m, hCE + hLP (6.6.7) = 9.5 − 0.5 = 9.0 m.
+    assert la["h_ce"] == pytest.approx(11.0, abs=1e-3)
+    assert la["h_lp"] == pytest.approx(0.5, abs=2e-3)
+    assert la["h_ce_lp"] == pytest.approx(9.0, abs=0.01)
+    s = stix(20.0, 20.0, 6.0, 6.0, 123000.0, agz, phi_v, section(90.0, area, (0.0, kg))[0], 120.0, 11.0, None,
+             hatch, la["phi_da"], Spline(hs, ref)(hatch) if hatch < 90 else None, 9.0)
+    assert la["stix"]["stix"] == pytest.approx(s["stix"], rel=2e-3)
+    cats = {c.category: c for c in result2.categories}
+    assert set(cats) == {"A", "B"}
+    clauses = {k.clause for k in cats["A"].checks}
+    assert {"6.2.2", "6.2.3", "6.4", "6.5.1", "6.6"} <= clauses
+    assert result2.as_dict()["standard"] == "ISO 12217-2:2013"

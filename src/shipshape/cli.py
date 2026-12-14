@@ -17,7 +17,7 @@
                               [--out result.json]
     shipshape floodable design.sc --hull Hull (--loading loading.json --condition C | --displacement 113.4 --g 13.9,0,1.6)
                               [--centres 3:27:3] [--permeability 0.95 0.85] [--margin 0.076] [--out floodable.csv|.json]
-    shipshape iso12217 design.sc --hull Hull --loading loading.json [--iso iso.json] [--heels 0:70:5] [--out iso.json]
+    shipshape iso12217 design.sc --hull Hull --loading loading.json [--iso iso.json] [--heels 0:180:5] [--out iso.json]
     shipshape offsets design.sc --hull Hull --stations 20 --dz 0.05 --top 2.0 [--out offsets.csv]
     shipshape lightship design.sc --hull Hull [--material-density 7.85 --shell-mm 7 --deck-mm 6 --bulkhead-mm 5]
                               [--bulkheads 3,8,13 --inner-decks 1.0 --house House --house-mm 4]
@@ -337,17 +337,17 @@ def cmd_floodable(args) -> int:
 
 
 def cmd_iso12217(args) -> int:
-    from .iso12217 import IsoInputs, assess_part1
+    from .iso12217 import IsoInputs, assess
     from .loading import Loading
 
     ld, iso = Loading.load(args.loading), IsoInputs.load(args.iso or args.loading)
     with _open(args.design, [args.out]) as cad:
-        r = assess_part1(cad, _hull(args), ld, iso, _range(args.heels),
-                         progress=lambda s: print(f"  {s} ...", file=sys.stderr))
+        r = assess(cad, _hull(args), ld, iso, _range(args.heels) if args.heels else None,
+                   progress=lambda s: print(f"  {s} ...", file=sys.stderr))
     data = r.as_dict()
     data["limit"] = "Results support design work. They are not from approved software (spec R-09)."
     _dump(args.out, data)
-    print(f"ISO 12217-1:2015, option {r.option}: LH {r.lh:.2f} m, BH {r.bh:.2f} m, FM {r.fm:.3f} m, "
+    print(f"{data['standard']}, option {r.option}: LH {r.lh:.2f} m, BH {r.bh:.2f} m, FM {r.fm:.3f} m, "
           f"m_LDC {r.m_ldc:.0f} kg", file=sys.stderr)
     for o in r.offset:
         phi = f"{o.phi_o:.2f}°" if o.phi_o is not None else "none (capsize)"
@@ -881,11 +881,11 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--margin", type=float, default=0.076, help="m below the deck edge (default 0.076)")
     q.set_defaults(fn=cmd_floodable)
 
-    q = sub.add_parser("iso12217", help="ISO 12217-1:2015 tests by calculation, non-sailing boats 6 m to 24 m (IS-01)")
+    q = sub.add_parser("iso12217", help="ISO 12217-1:2015 (non-sailing) or -2:2013 (sailing, STIX) tests by calculation (IS-01, IS-03)")
     hull_args(q)
     q.add_argument("--loading", required=True, help="loading JSON file")
     q.add_argument("--iso", help="JSON file with the iso12217 inputs (default: the loading file)")
-    q.add_argument("--heels", default="0:70:5", help="heels from 0 (the boat is symmetric)")
+    q.add_argument("--heels", help="heels from 0 (the boat is symmetric); default 0:70:5 (part 1), 0:180:5 (part 2)")
     q.set_defaults(fn=cmd_iso12217)
 
     q = sub.add_parser("offsets", help="table of offsets: half-breadths at stations and waterlines (EX-04)")

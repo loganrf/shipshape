@@ -29,7 +29,7 @@ Details and history of each phase:
 | [cfd.md](cfd.md) | Phase 5, step R5: OpenFOAM resistance case and import, install notes, V-09 |
 | [assembly.md](assembly.md) | Phase 6: analysis of an assembly, envelope from plates, V-10 |
 | [stability-plan.md](stability-plan.md) | v0.5.0 plan: damaged stability, floodable length, ISO 12217, stability booklet |
-| [iso12217.md](iso12217.md) | v0.5.0, step I1: ISO 12217-1:2015 tests by calculation, inputs, method, check |
+| [iso12217.md](iso12217.md) | v0.5.0, steps I1 and I2: ISO 12217-1:2015 and ISO 12217-2:2013 (STIX) tests by calculation, inputs, method, check |
 | [damage.md](damage.md) | v0.5.0, steps D1 and D2: damaged stability by lost buoyancy, damage criteria, floodable length, V-20, V-21 |
 
 Pictures: the diagrams and sheet images are in [img/](img/).
