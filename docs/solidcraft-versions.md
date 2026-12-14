@@ -81,9 +81,9 @@ Do these steps each week, after the first SolidCraft release of the week:
 
 | SolidCraft | Plugin test cases | `plugin check` | pytest |
 | --- | --- | --- | --- |
-| 0.62.0 | 32 of 32 pass | No problems | Pending |
+| 0.62.0 | 32 of 32 pass | No problems | All pass (CI, Python 3.10 and 3.13) |
 | 0.63.0 | 32 of 32 pass | No problems | Not run |
-| 0.64.0 | 32 of 32 pass | No problems | Pending |
+| 0.64.0 | 32 of 32 pass | No problems | All pass (CI, Python 3.10 and 3.13) |
 
 Changes from 0.62.0 to 0.64.0 in SolidCraft's plugin guide (`docs/plugins.md`):
 
