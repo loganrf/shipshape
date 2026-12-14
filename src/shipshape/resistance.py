@@ -53,7 +53,8 @@ FN_MAX = 0.45
 #: Above this Froude number a hull is past hull speed, near the resistance hump: the dynamic trim
 #: and sinkage are large, and no displacement method of this module models them.
 FN_HUMP = 0.5
-#: The envelope of the 1982 data: all ship types of Table 1 of the paper (tankers to destroyers).
+#: The envelope of the "limits of the method" table attributed to Holtrop and Mennen (all ship
+#: types, tankers to destroyers). Sources and status: docs/validity.md.
 HOLTROP_RANGE = {"Cp": (0.55, 0.85), "L/B": (3.9, 9.5), "B/T": (2.1, 4.0)}
 #: 1+k1 of ships is about 1.1 to 1.5. A higher value comes from proportions outside the data
 #: (for example T/L above about 0.06): then the friction with the form factor is too high.
@@ -104,7 +105,7 @@ def laminar_note(rn: float) -> list[str]:
 
 
 def holtrop_hull_notes(p: "Particulars") -> list[str]:
-    """The notes on the hull form for Holtrop-Mennen: the proportions outside the 1982 data and
+    """The notes on the hull form for Holtrop-Mennen: the proportions outside the limits table and
     a form factor that is too high."""
     vals = {"Cp": p.cp, "L/B": p.L / p.B, "B/T": p.B / p.T}
     notes = _range_notes(vals, HOLTROP_RANGE, "Holtrop-Mennen")

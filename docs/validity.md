@@ -37,14 +37,38 @@ All three methods (`holtrop`, `dsyhs`, `oortmerssen`) stop with a message when:
 
 | Check | Limit | Source |
 | --- | --- | --- |
-| Cp | 0.55 to 0.85 | Holtrop and Mennen (1982), Table 1, all ship types |
+| Cp | 0.55 to 0.85 | Envelope of the "limits of the method" table, see below |
 | L/B | 3.9 to 9.5 | Same |
 | B/T | 2.1 to 4.0 | Same |
 | 1+k1 | Not above 1.5 | Usual ship values. The note gives T/L, the usual cause |
 
-The limits are the envelope of the ship types in Table 1 of the 1982 paper (tankers and bulk
-carriers to container ships and destroyers). A hull inside the envelope can still be outside
-the data for its type.
+The limits are the envelope of all the ship types of this table:
+
+| Ship type | Fn max | Cp | L/B | B/T |
+| --- | --- | --- | --- | --- |
+| Tankers, bulk carriers | 0.24 | 0.73 to 0.85 | 5.1 to 7.1 | 2.4 to 3.2 |
+| Trawlers, coasters, tugs | 0.38 | 0.55 to 0.65 | 3.9 to 6.3 | 2.1 to 3.0 |
+| Container ships, destroyers | 0.45 | 0.55 to 0.67 | 6.0 to 9.5 | 3.0 to 4.0 |
+| Cargo liners | 0.30 | 0.56 to 0.75 | 5.3 to 8.0 | 2.4 to 4.0 |
+| Ro-ro ships, car ferries | 0.35 | 0.55 to 0.67 | 5.3 to 8.0 | 3.2 to 4.0 |
+
+**Source status: partly verified.** The table is attributed to Holtrop and Mennen, but it is
+not in the copy of the 1982 paper (International Shipbuilding Progress 29, pp. 166 to 170)
+that we read. The values come from two reproductions that agree with each other, and neither
+gives the original source:
+
+- Jurnal Teknik Perkapalan 12 (4), October 2024, Tables 2.1 and 2.2 (Cp and L/B, B/T ranges;
+  tanker, trawler and cargo liner rows read):
+  <https://ejournal3.undip.ac.id/index.php/naval/article/download/48540/33142>
+- The "Limits of the method" table of an open-source Holtrop-Mennen calculator:
+  <https://github.com/Playtozon/holtrop-mennen-calculator>
+
+Check the table against the original paper before a release. A hull inside the envelope can
+still be outside the data for its ship type.
+
+The Fn 0.5 note has a direct source. The re-analysis paper (Holtrop 1984, printed with the
+1982 paper in the same copy) says that for high-speed craft "at Froude numbers above 0.5 the
+power predictions were often wrong".
 
 ### Holtrop-Mennen, the speed (on each row)
 

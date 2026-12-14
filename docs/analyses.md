@@ -499,7 +499,7 @@ CSV (the table) or JSON (the measured inputs, the inputs used and the table).
 
 - The method is for displacement hulls. A row above Fn 0.45 gets a note, with the speed of
   Fn 0.45 in knots. A row above Fn 0.5 gets a note: the hump is not in the method.
-- A hull outside the 1982 data (Cp 0.55 to 0.85, L/B 3.9 to 9.5, B/T 2.1 to 4.0) or with
+- A hull outside the Holtrop-Mennen limits table (Cp 0.55 to 0.85, L/B 3.9 to 9.5, B/T 2.1 to 4.0) or with
   1+k1 above 1.5 gets a note. A row with Rn below 1 × 10⁶ gets a note (laminar flow).
 - An input that cannot give a result (∇ 0, Cb above 1) stops the run. See [validity.md](validity.md).
 - The hull is measured upright. A trim changes only TF and TA.

@@ -24,7 +24,7 @@ pub const NU_FRESHWATER_15C: f64 = 1.13902e-6;
 pub const FN_MAX: f64 = 0.45;
 /// Above this Froude number a hull is near the resistance hump (`resistance.FN_HUMP`).
 pub const FN_HUMP: f64 = 0.5;
-/// The envelope of the 1982 data (`resistance.HOLTROP_RANGE`).
+/// The envelope of the Holtrop-Mennen limits table (`resistance.HOLTROP_RANGE`, docs/validity.md).
 const HOLTROP_RANGE: [(&str, f64, f64); 3] = [("Cp", 0.55, 0.85), ("L/B", 3.9, 9.5), ("B/T", 2.1, 4.0)];
 /// The usual highest 1+k1 of ships (`resistance.K1_MAX`).
 pub const K1_MAX: f64 = 1.5;
