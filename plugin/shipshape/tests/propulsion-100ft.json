@@ -1,0 +1,13 @@
+{
+  "entry": "propulsion",
+  "design": "hull-100ft.sc",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "draft_mm": 1200, "forward": "+Y",
+             "speed_first_kn": 6, "speed_last_kn": 10, "speed_count": 5, "diameter_mm": 900, "hub_mm": 550,
+             "screws": "twin", "rpm": 300, "design_speed_kn": 9, "eta_g": 0.92, "fuel_t": 8.0,
+             "note": true, "draw_chart": true, "draw_table": true},
+  "expect": {
+    "reply": {"result": {"used": {"T": 1.2}, "result": {"count": 2, "Z": 4, "design_speed": 9.0},
+                         "fuel": {"mass": 8.0}, "drawing": {"name": "Shipshape propulsion"}}},
+    "model": {"body_count": 1}
+  }
+}

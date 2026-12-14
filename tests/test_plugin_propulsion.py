@@ -1,0 +1,88 @@
+"""The plugin's `propulsion` entry against `shipshape.propulsion` (phase 5, step R3)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from shipshape.cad import Cad
+from shipshape.propulsion import COLUMNS, Fuel, Propeller, propulsion
+from shipshape.resistance import Particulars, holtrop_mennen
+from test_plugin import PKG  # noqa: F401 (skips the module when the plugin is not built)
+
+pytestmark = pytest.mark.cad
+
+DESIGN_100FT = Path(__file__).parent / "data" / "hull-100ft.sc"
+LOADING_100FT = Path(__file__).parents[1] / "examples" / "hull-100ft" / "loading.json"
+HULL = [{"type": "body", "name": "Hull"}]
+
+
+def entry(cad, which, **params):
+    approval = cad.call("plugin.inspect", path=str(PKG))["approval"]
+    r = cad.call("plugin.run", path=str(PKG), approval=approval, entry=which, params={"note": False, **params})
+    return r.get("result", r)
+
+
+@pytest.fixture(scope="module")
+def hull100():
+    with Cad.headless(design=DESIGN_100FT, allow_paths=[DESIGN_100FT.parent, PKG]) as c:
+        yield c
+
+
+def particulars(used: dict) -> Particulars:
+    return Particulars(**{k: used[k] for k in Particulars.__dataclass_fields__})
+
+
+def same(got: dict, want) -> None:
+    for k in ("pd", "ear", "hub_immersion", "design_speed"):
+        assert got[k] == pytest.approx(getattr(want, k), rel=1e-6, abs=1e-9), k
+    assert got["notes"] == want.notes
+    for g, w in zip(got["points"], want.points, strict=True):
+        for k in COLUMNS:
+            if getattr(w, k) is None:
+                assert g[k] is None, k
+            else:
+                assert g[k] == pytest.approx(getattr(w, k), rel=1e-6, abs=1e-9), (w.speed, k)
+        assert g["notes"] == w.notes
+
+
+@pytest.mark.parametrize("params, prop", [
+    ({"screws": "twin", "rpm": 300, "design_speed_kn": 9, "eta_g": 0.92},
+     Propeller(D=0.9, count=2, hub=0.55, rpm=300, eta_g=0.92)),
+    ({"screws": "single", "pitch_ratio": 1.0, "ear": 0.55, "blades": 3, "scale": False},
+     Propeller(D=0.9, Z=3, count=1, hub=0.55, pd=1.0, ear=0.55, scale=False)),
+    ({"screws": "twin"}, Propeller(D=0.9, count=2, hub=0.55)),
+])
+def test_100ft_at_the_dwl(hull100, params, prop):
+    res = entry(hull100, "propulsion", hull=HULL, forward="+Y", draft_mm=1200.0, speed_first_kn=6, speed_last_kn=10,
+                speed_count=5, diameter_mm=900, hub_mm=550, fuel_t=8.0, **params)
+    p = particulars(res["used"])
+    rows = holtrop_mennen(p, [6, 7, 8, 9, 10])
+    want = propulsion(p, rows, prop, design_speed=params.get("design_speed_kn"), fuel=Fuel(mass=8.0))
+    same(res["result"], want)
+
+
+def test_100ft_condition_fuel_tanks(hull100):
+    """At "Full load departure" the fuel is the mass in FO P and FO S, as `shipshape propulsion`."""
+    data = json.loads(LOADING_100FT.read_text())
+    entry(hull100, "loading-data", data=json.dumps(data), mode="replace")
+    res = entry(hull100, "propulsion", hull=HULL, forward="+Y", condition="Full load departure", speed_first_kn=9,
+                speed_last_kn=9, speed_count=1, diameter_mm=900, hub_mm=550, screws="twin", rpm=300, eta_g=0.92)
+    assert res["fuel"]["mass"] == pytest.approx(8.108, abs=0.005)
+    (q,) = res["result"]["points"]
+    assert q["pb_kw"] == pytest.approx(58.33, rel=0.005)     # docs/propulsion.md
+    only = entry(hull100, "propulsion", hull=HULL, forward="+Y", condition="Full load departure", speed_first_kn=9,
+                 speed_last_kn=9, speed_count=1, diameter_mm=900, hub_mm=550, screws="twin", rpm=300, eta_g=0.92,
+                 fuel_tanks="FO P")
+    assert only["fuel"]["mass"] == pytest.approx(res["fuel"]["mass"] / 2, rel=1e-3)
+
+
+def test_errors(hull100):
+    with pytest.raises(Exception, match="no P/D"):
+        entry(hull100, "propulsion", hull=HULL, forward="+Y", draft_mm=1200.0, speed_first_kn=9, speed_last_kn=9,
+              speed_count=1, diameter_mm=900, hub_mm=550, screws="twin", rpm=2000)
+    with pytest.raises(Exception, match="above the waterline"):
+        entry(hull100, "propulsion", hull=HULL, forward="+Y", draft_mm=1200.0, speed_first_kn=9, speed_last_kn=9,
+              speed_count=1, diameter_mm=900, hub_mm=1500)

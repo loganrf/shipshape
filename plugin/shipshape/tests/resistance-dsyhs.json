@@ -1,0 +1,10 @@
+{
+  "entry": "resistance",
+  "design": "hull-100ft.sc",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "draft_mm": 1200, "forward": "+Y", "method": "dsyhs",
+             "speed_first_kn": 5, "speed_last_kn": 9, "speed_count": 3, "note": true},
+  "expect": {
+    "reply": {"result": {"method": "DSYHS, Keuning and Katgert (2008), ITTC-1957 at 0.7 LWL", "used": {"T": 1.2}}},
+    "model": {"body_count": 1}
+  }
+}

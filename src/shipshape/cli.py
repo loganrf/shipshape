@@ -20,6 +20,7 @@
     shipshape resistance design.sc --hull Hull (--draft 1.2 | --loading l.json --condition C) --speeds 5:12:0.5 [--stern normal|u|v|pram]
                               [--appendages Rudder Skeg | --sapp 4.5] [--k2 1.5] [--ie-formula] [--s-formula]
                               [--out resistance.json|.csv]
+    shipshape propulsion design.sc --hull Hull (--draft 1.2 | --loading l.json --condition C) --D 0.9 [--screws 2] [--rpm 600]
     shipshape assembly design.sc [--role "Hull form=envelope" ...] [--envelope-from "Hull structure" --cap 3.0]
                               [--loading loading.json --write-loading new.json] [--no-afloat] [--out assembly.json]
     shipshape baseline design.sc --hull Hull --loading loading.json --name Concept [--conditions A B]
@@ -290,16 +291,16 @@ def cmd_lightship(args) -> int:
     return 0
 
 
-def cmd_resistance(args) -> int:
-    from .resistance import COLUMNS as RCOLS, STERN, holtrop_mennen, measure, with_formulas
-
+def _resistance(args, fuel_tanks=None):
+    """The resistance of ``args`` (measured on the B-rep). With ``fuel_tanks`` and a condition:
+    also the fuel mass (t) in those tanks; None: tanks named FO... or ...fuel..."""
     from .loading import Loading
-    from .resistance import afloat, at_condition
+    from .resistance import STERN, afloat, at_condition, measure, resistance, with_formulas
 
     if (args.draft is None) == (args.condition is None) or (args.condition and not args.loading):
         raise SystemExit("give --draft, or --condition with --loading")
     kw = dict(cstern=STERN[args.stern], appendages=list(args.appendages or []), k2=args.k2, sapp=args.sapp)
-    fl = None
+    fl, fuel = None, None
     with _open(args.design, [args.out, args.loading]) as cad:
         t = time.perf_counter()
         if args.hull:
@@ -316,20 +317,69 @@ def cmd_resistance(args) -> int:
             if not args.appendages and args.sapp is None:
                 kw["appendages"] = asm.with_role("appendage")
         if args.condition:
-            fl = afloat(cad, hull, Loading.from_json(json.loads(Path(args.loading).read_text())), args.condition)
+            loading = Loading.from_json(json.loads(Path(args.loading).read_text()))
+            fl = afloat(cad, hull, loading, args.condition)
             m = at_condition(cad, hull, fl, **kw)
+            if fuel_tanks is not False:
+                names = set(fuel_tanks or [t.name for t in loading.tanks if is_fuel_tank(t.name)])
+                lines = loading.evaluate(cad, hull, args.condition).lines
+                fuel = sum(ln["mass"] for ln in lines if ln["name"] in names)
         else:
             m = measure(cad, hull, args.draft, **kw)
         took = time.perf_counter() - t
     p = with_formulas(m.particulars, ie=args.ie_formula, s=args.s_formula)
-    rows = holtrop_mennen(p, _range(args.speeds))
+    try:
+        rows = resistance(p, _range(args.speeds), args.method)
+    except ValueError as e:
+        raise SystemExit(str(e))
+    return m, p, rows, fl, fuel, took
+
+
+def is_fuel_tank(name: str) -> bool:
+    n = name.strip().lower()
+    return n.startswith("fo") and (len(n) == 2 or not n[2].isalpha()) or "fuel" in n
+
+
+def cmd_resistance(args) -> int:
+    from .resistance import COLUMNS as RCOLS, METHOD_NAMES
+
+    m, p, rows, fl, _, took = _resistance(args, fuel_tanks=False)
     if args.out and args.out.endswith(".csv"):
         _write_table(args.out, RCOLS, [[getattr(r, c) for c in RCOLS] for r in rows])
     else:
-        _dump(args.out, {"method": "Holtrop and Mennen (1982), ITTC-1957", "draft": args.draft,
+        _dump(args.out, {"method": METHOD_NAMES[args.method], "draft": args.draft,
                          "condition": fl.as_dict() if fl else None, "measured": m.as_dict(), "used": p.as_dict(), "rows": [r.as_dict() for r in rows]})
-    notes = m.notes + [n for r in rows for n in r.notes]
+    notes = list(dict.fromkeys(m.notes + [n for r in rows for n in r.notes]))
     print(f"measured in {took:.1f} s" + (f"; {len(notes)} notes: " + "; ".join(notes) if notes else ""), file=sys.stderr)
+    return 0
+
+
+def cmd_propulsion(args) -> int:
+    from .propulsion import COLUMNS as PCOLS, Fuel, Propeller, propulsion
+
+    m, p, rows, fl, fuel_mass, took = _resistance(args, fuel_tanks=args.fuel_tanks)
+    if args.fuel_mass is not None:
+        fuel_mass = args.fuel_mass
+    fuel = None
+    if fuel_mass:
+        fuel = Fuel(mass=fuel_mass, sfc=args.sfc, reserve=args.reserve, aux_kw=args.aux_kw, margin=args.margin)
+    prop = Propeller(D=args.D, Z=args.Z, count=args.screws, hub=args.hub, ear=args.ear, pd=args.pd, rpm=args.rpm,
+                     keller_k=args.keller_k, eta_s=args.eta_s, eta_g=args.eta_g, scale=not args.no_scale)
+    try:
+        res = propulsion(p, rows, prop, design_speed=args.design_speed, fuel=fuel)
+    except ValueError as e:
+        raise SystemExit(str(e))
+    if args.out and args.out.endswith(".csv"):
+        _write_table(args.out, PCOLS, [[getattr(q, c) for c in PCOLS] for q in res.points])
+    else:
+        _dump(args.out, {"method": "Holtrop and Mennen (1982) w, t, etaR; Wageningen B-series (Oosterveld and "
+                                   "van Oossanen 1975); Keller", "resistance_method": args.method, "draft": args.draft,
+                         "condition": fl.as_dict() if fl else None, "used": p.as_dict(),
+                         "fuel": fuel.__dict__ if fuel else None, "propeller": prop.__dict__,
+                         "result": res.as_dict(), "resistance": [r.as_dict() for r in rows]})
+    notes = list(dict.fromkeys(m.notes + res.notes + [n for q in res.points for n in q.notes]))
+    print(f"measured in {took:.1f} s; P/D {res.pd:.3f}, AE/A0 {res.ear:.3f}"
+          + (f"; {len(notes)} notes: " + "; ".join(notes) if notes else ""), file=sys.stderr)
     return 0
 
 
@@ -600,6 +650,8 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--loading", help="loading JSON file, for --condition")
     q.add_argument("--condition", help="a loading condition: its floating position gives the drafts at AP and FP")
     q.add_argument("--speeds", default="2:12:1", help="kn: a,b,c or a:b:step")
+    q.add_argument("--method", choices=["holtrop", "dsyhs", "oortmerssen"], default="holtrop",
+                   help="holtrop (ships), dsyhs (sailing yacht canoe body), oortmerssen (small ships)")
     q.add_argument("--stern", choices=["pram", "v", "normal", "u"], default="normal", help="stern shape (Cstern)")
     q.add_argument("--appendages", nargs="+",
                    help="appendage body name(s): their wetted area is SAPP (default with no --hull: the assembly's appendage bodies)")
@@ -608,6 +660,40 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--ie-formula", action="store_true", help="use Holtrop's formula for iE, not the measured angle")
     q.add_argument("--s-formula", action="store_true", help="use Holtrop's formula for S, not the measured area")
     q.set_defaults(fn=cmd_resistance)
+
+    q = sub.add_parser("propulsion", help="propeller, delivered and brake power, fuel and range (RP-05 to RP-08)")
+    hull_args(q, lpp=False)
+    q.add_argument("--draft", type=float, help="m, even keel")
+    q.add_argument("--loading", help="loading JSON file, for --condition")
+    q.add_argument("--condition", help="a loading condition: drafts at AP and FP, and the fuel on board")
+    q.add_argument("--speeds", default="2:12:1", help="kn: a,b,c or a:b:step")
+    q.add_argument("--method", choices=["holtrop", "dsyhs", "oortmerssen"], default="holtrop",
+                   help="holtrop (ships), dsyhs (sailing yacht canoe body), oortmerssen (small ships)")
+    q.add_argument("--stern", choices=["pram", "v", "normal", "u"], default="normal", help="stern shape (Cstern)")
+    q.add_argument("--appendages", nargs="+", help="appendage body name(s): their wetted area is SAPP")
+    q.add_argument("--sapp", type=float, help="m², appendage wetted area (in place of --appendages)")
+    q.add_argument("--k2", type=float, default=1.5, help="1+k2 of the appendages")
+    q.add_argument("--ie-formula", action="store_true", help="use Holtrop's formula for iE")
+    q.add_argument("--s-formula", action="store_true", help="use Holtrop's formula for S")
+    q.add_argument("--D", type=float, required=True, help="m, propeller diameter")
+    q.add_argument("--Z", type=int, default=4, help="number of blades")
+    q.add_argument("--screws", type=int, choices=[1, 2], default=1, help="1: single screw, 2: twin screw")
+    q.add_argument("--hub", type=float, help="m, shaft centre above the baseline (default D/2 + 0.2)")
+    q.add_argument("--ear", type=float, help="AE/A0 (default: Keller at the design speed)")
+    q.add_argument("--pd", type=float, help="P/D (default: from --rpm, or the highest open-water efficiency)")
+    q.add_argument("--rpm", type=float, help="propeller rpm at the design speed")
+    q.add_argument("--design-speed", type=float, help="kn, where the propeller is chosen (default: the fastest)")
+    q.add_argument("--keller-k", type=float, help="Keller's K (default 0.2 single, 0.1 twin screw)")
+    q.add_argument("--eta-s", type=float, default=0.99, help="shaft efficiency")
+    q.add_argument("--eta-g", type=float, default=1.0, help="gearbox or electric drive efficiency")
+    q.add_argument("--no-scale", action="store_true", help="no full-scale correction of KT and KQ")
+    q.add_argument("--fuel-mass", type=float, help="t, fuel on board (default: the fuel tanks of --condition)")
+    q.add_argument("--fuel-tanks", nargs="+", help="the fuel tanks (default: tanks named FO... or ...fuel...)")
+    q.add_argument("--sfc", type=float, default=210.0, help="g/kWh at the brake power")
+    q.add_argument("--reserve", type=float, default=10.0, help="%% of the fuel kept as reserve")
+    q.add_argument("--aux-kw", type=float, default=0.0, help="kW, other loads on the same fuel")
+    q.add_argument("--margin", type=float, default=15.0, help="%% sea margin on the brake power for the range")
+    q.set_defaults(fn=cmd_propulsion)
 
     q = sub.add_parser("assembly", help="weights and hull from the components of an assembly (AS-01 to AS-06, AS-11)")
     q.add_argument("design")

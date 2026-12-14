@@ -16,6 +16,7 @@ pub const HYDRO: &str = "Shipshape hydrostatics";
 pub const STAB: &str = "Shipshape stability";
 pub const KN: &str = "Shipshape KN";
 pub const RESISTANCE: &str = "Shipshape resistance";
+pub const PROPULSION: &str = "Shipshape propulsion";
 
 /// True when the check box `key` is on.
 pub fn on(p: &Value, key: &str) -> bool {
@@ -348,11 +349,61 @@ pub fn resistance(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
         ]);
     }
     let u = &out["used"];
-    let mut title = format!("Resistance: {hull}. Holtrop-Mennen (1982), ITTC-1957. L {:.2} m, T {:.3} m, ∇ {:.1} m³, S {:.1} m², iE {:.1}°, AT {:.2} m².",
-                            f(&u["L"]), f(&u["T"]), f(&u["volume"]), u["S"].as_f64().unwrap_or(f(&u["s_formula"])),
+    let mut title = format!("Resistance: {hull}. {}. L {:.2} m, T {:.3} m, ∇ {:.1} m³, S {:.1} m², iE {:.1}°, AT {:.2} m².",
+                            out["method"].as_str().unwrap_or("Holtrop-Mennen (1982), ITTC-1957"), f(&u["L"]), f(&u["T"]), f(&u["volume"]), u["S"].as_f64().unwrap_or(f(&u["s_formula"])),
                             u["ie"].as_f64().unwrap_or(f(&u["ie_formula"])), f(&u["at"]));
     if let Some(c) = out["condition"]["condition"].as_str() {
         title.push_str(&format!(" Condition {c}."));
     }
     draw::publish(RESISTANCE, &title, art).map(Some)
+}
+
+/// `propulsion`: the power chart (PE, PD and PB against speed), the range chart when there is
+/// fuel, and the table.
+pub fn propulsion(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginError> {
+    let (curves, tab) = (on(p, "draw_chart"), on(p, "draw_table"));
+    if !curves && !tab {
+        return Ok(None);
+    }
+    let res = &out["result"];
+    let pts = arr(&res["points"]);
+    let fuel = !out["fuel"].is_null();
+    let charts = curves && pts.len() >= 2;
+    let n = if charts { 1 + fuel as usize } else { 0 } + tab as usize;
+    let mut art = Art::default();
+    let mut slots = draw::panels(n).into_iter();
+    let xy = |k: &str| pts.iter().map(|q| [f(&q["speed"]), f(&q[k])]).collect::<Vec<_>>();
+    if charts {
+        let r = slots.next().unwrap();
+        let s = vec![Series { label: "PB".into(), points: xy("pb_kw"), kind: "visible", label_at: None },
+                     Series { label: "PD".into(), points: xy("pd_kw"), kind: "thin", label_at: None },
+                     Series { label: "PE".into(), points: xy("pe"), kind: "hidden", label_at: None }];
+        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Power", "Speed (kn)", "P (kW)", &s, None, None);
+        if fuel {
+            let r = slots.next().unwrap();
+            let s = vec![Series { label: "Range".into(), points: xy("range_nm"), kind: "visible", label_at: None }];
+            let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Range", "Speed (kn)", "Range (nm)", &s, None, None);
+        }
+    }
+    if tab {
+        let r = slots.next().unwrap();
+        let c = |h: &str, k: &str, dp: usize| (h.to_string(), col(&pts, k, dp));
+        let mut cols = vec![c("V (kn)", "speed", 2), c("w", "w", 3), c("t", "t", 3), c("J", "J", 3), c("η0", "eta0", 3),
+                            c("ηD", "etad", 3), c("rpm", "rpm", 1), c("PD (kW)", "pd_kw", 1), c("PB (kW)", "pb_kw", 1)];
+        if fuel {
+            cols.push(c("Fuel (kg/h)", "fuel_kg_h", 1));
+            cols.push(c("Range (nm)", "range_nm", 0));
+        }
+        table(&mut art, r, "Propulsion", &cols);
+    }
+    let screws = if f(&res["count"]) > 1.5 { "twin screw" } else { "single screw" };
+    let mut title = format!("Propulsion: {hull}. Holtrop-Mennen (1982), B-series, {screws}: D {:.3} m, Z {}, P/D {:.3}, AE/A0 {:.3}.",
+                            f(&res["D"]), f(&res["Z"]), f(&res["pd"]), f(&res["ear"]));
+    if let Some(c) = out["condition"]["condition"].as_str() {
+        title.push_str(&format!(" Condition {c}."));
+    }
+    if fuel {
+        title.push_str(&format!(" Fuel {:.2} t.", f(&out["fuel"]["mass"])));
+    }
+    draw::publish(PROPULSION, &title, art).map(Some)
 }

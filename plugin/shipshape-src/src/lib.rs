@@ -18,6 +18,7 @@
 //!   the section sketches (HF-09, HF-10).
 //! - `lines-drawing`, `arrangement-drawing`, `tank-table`: the drawing sheets of phase 4 (EX-01, EX-04,
 //!   EX-05, WT-05).
+//! - `propulsion`: propeller (B-series), delivered and brake power, fuel use and range (RP-05 to RP-08).
 //! - `resistance`: calm-water resistance and effective power at a range of speeds, Holtrop-Mennen
 //!   (1982) with the inputs measured on the B-rep, at a draft or a loading condition (RP-01 to RP-04).
 //! - `assembly-role`, `assembly-weights`: the roles of the components of an assembly, and the
@@ -47,6 +48,7 @@ pub mod loading;
 pub mod mesh;
 pub mod note;
 pub mod plots;
+pub mod propulsion;
 pub mod resistance;
 pub mod lightship;
 pub mod sheets;
@@ -75,6 +77,7 @@ impl Guest for Plugin {
             "stab-gz" => stab_gz(&p)?,
             "kn-table" => kn_table(&p)?,
             "resistance" => resistance_entry(&p)?,
+            "propulsion" => propulsion_entry(&p)?,
             "weight-item" => weight_item(&p)?,
             "tank" => tank(&p)?,
             "condition" => condition(&p)?,
@@ -357,6 +360,27 @@ fn kn_table(p: &Value) -> Result<Value, PluginError> {
 /// as `shipshape resistance`. With a loading condition, the hull is measured upright at the mean
 /// draft of the condition's floating position, and TF and TA are its drafts at FP and AP.
 fn resistance_entry(p: &Value) -> Result<Value, PluginError> {
+    let r = resistance_run(p)?;
+    let mut out = r.out;
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::RESISTANCE, &resistance::text(note::RESISTANCE, out["method"].as_str().unwrap_or_default(), &out["measured"], &r.rows, &out["condition"]), &r.whole)?;
+    }
+    out["drawing"] = json!(plots::resistance(p, &out, &r.hull.bodies.join(", "))?);
+    Ok(out)
+}
+
+/// What `resistance_run` gives: the reply of `resistance` and what `propulsion` needs.
+struct ResistanceRun {
+    hull: hydro::Hull,
+    whole: Vec<host::Body>,
+    used: resistance::Particulars,
+    rows: Vec<Value>,
+    /// The condition's tank lines (name, mass in t), when there is a condition.
+    lines: Vec<Value>,
+    out: Value,
+}
+
+fn resistance_run(p: &Value) -> Result<ResistanceRun, PluginError> {
     // An empty hull selection: the assembly's envelope is the hull, and its appendage bodies
     // give SAPP (unless the form gives appendages or SAPP).
     let mut asm_appendages = Vec::new();
@@ -392,9 +416,11 @@ fn resistance_entry(p: &Value) -> Result<Value, PluginError> {
     }
     let cond_name = p["condition"].as_str().map(str::trim).filter(|s| !s.is_empty());
     control::progress(0.0, "floating position");
+    let mut lines = Vec::new();
     let (t, afloat) = match cond_name {
         Some(name) => {
             let c = loading::evaluate(&loading::load()?, &hull, name)?;
+            lines = c["lines"].as_array().cloned().unwrap_or_default();
             let g = [host::num(&c["lcg"]), host::num(&c["tcg"]), host::num(&c["kg_fluid"])];
             let fl = stab::equilibrium(&hull, host::num(&c["displacement"]), g, None, false)?;
             let (ap, fp) = (host::num(&fl["draft_ap"]), host::num(&fl["draft_fp"]));
@@ -422,14 +448,60 @@ fn resistance_entry(p: &Value) -> Result<Value, PluginError> {
     if p["s_formula"].as_bool().unwrap_or(false) {
         used.s = None;
     }
-    let rows = resistance::holtrop_mennen(&used, &speeds)?;
+    let method = p["method"].as_str().unwrap_or("holtrop");
+    let rows = resistance::resistance(&used, &speeds, method)?;
     let measured = m.to_json();
-    let mut out = json!({"method": "Holtrop and Mennen (1982), ITTC-1957", "draft": t * 1e-3, "condition": afloat,
-                         "measured": measured, "used": used.to_json(), "rows": rows, "frame": hull.frame.to_json()});
-    if p["note"].as_bool().unwrap_or(true) {
-        show_note(note::RESISTANCE, &resistance::text(note::RESISTANCE, &out["measured"], &rows, &out["condition"]), &whole)?;
+    let out = json!({"method": resistance::method_name(method).unwrap_or_default(), "draft": t * 1e-3, "condition": afloat,
+                     "measured": measured, "used": used.to_json(), "rows": rows, "frame": hull.frame.to_json()});
+    Ok(ResistanceRun { hull, whole, used, rows, lines, out })
+}
+
+/// True for a tank named FO..., or with "fuel" in its name, as `cli.is_fuel_tank`.
+fn is_fuel_tank(name: &str) -> bool {
+    let n = name.trim().to_lowercase();
+    let b = n.as_bytes();
+    (n.starts_with("fo") && (b.len() == 2 || !b[2].is_ascii_alphabetic())) || n.contains("fuel")
+}
+
+/// `propulsion`: the resistance (as `resistance`), then the propellers, the delivered and brake
+/// power, and the fuel use and range (RP-05 to RP-08), as `shipshape propulsion`.
+fn propulsion_entry(p: &Value) -> Result<Value, PluginError> {
+    let d = p["diameter_mm"].as_f64().filter(|v| *v > 0.0).ok_or_else(|| invalid("diameter_mm", "give the propeller diameter"))? * 1e-3;
+    let opt = |k: &str| p[k].as_f64().filter(|v| *v > 0.0);
+    let prop = propulsion::Propeller {
+        d, z: p["blades"].as_u64().unwrap_or(4) as u32, count: if p["screws"].as_str() == Some("twin") { 2 } else { 1 },
+        hub: opt("hub_mm").map(|v| v * 1e-3), ear: opt("ear"), pd: opt("pitch_ratio"), rpm: opt("rpm"),
+        keller_k: p["keller_k"].as_f64().filter(|v| *v >= 0.0), eta_s: p["eta_s"].as_f64().unwrap_or(0.99),
+        eta_g: p["eta_g"].as_f64().unwrap_or(1.0), scale: p["scale"].as_bool().unwrap_or(true),
+    };
+    if !(prop.eta_s > 0.0 && prop.eta_s <= 1.0 && prop.eta_g > 0.0 && prop.eta_g <= 1.0) {
+        return Err(invalid("eta_g", "efficiencies are above 0 and not above 1"));
     }
-    out["drawing"] = json!(plots::resistance(p, &out, &hull.bodies.join(", "))?);
+    let r = resistance_run(p)?;
+    control::progress(0.8, "propellers");
+    let tanks: Vec<String> = p["fuel_tanks"].as_str().unwrap_or("").split(',').map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty()).collect();
+    let mut fuel_mass: f64 = r.lines.iter().filter(|l| l["group"].as_str() == Some("tank")).filter(|l| {
+        let n = l["name"].as_str().unwrap_or("");
+        if tanks.is_empty() { is_fuel_tank(n) } else { tanks.iter().any(|t| t == n) }
+    }).map(|l| host::num(&l["mass"])).sum();
+    if let Some(m) = p["fuel_t"].as_f64().filter(|v| *v > 0.0) {
+        fuel_mass = m;
+    }
+    let fuel = (fuel_mass > 0.0).then(|| propulsion::Fuel {
+        mass: fuel_mass, sfc: p["sfc"].as_f64().unwrap_or(210.0), reserve: p["reserve_pct"].as_f64().unwrap_or(10.0),
+        aux_kw: p["aux_kw"].as_f64().unwrap_or(0.0), margin: p["margin_pct"].as_f64().unwrap_or(15.0),
+    });
+    let res = propulsion::propulsion(&r.used, &r.rows, &prop, opt("design_speed_kn"), fuel.as_ref())?;
+    let mut out = json!({"method": "Holtrop and Mennen (1982) w, t, etaR; Wageningen B-series (Oosterveld and van Oossanen 1975); Keller",
+        "resistance_method": p["method"].as_str().unwrap_or("holtrop"),
+        "draft": r.out["draft"], "condition": r.out["condition"], "used": r.out["used"],
+        "fuel": fuel.as_ref().map(|f| f.to_json()), "propeller": prop.to_json(), "result": res,
+        "resistance": r.rows, "measured": r.out["measured"], "frame": r.out["frame"]});
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::PROPULSION, &propulsion::text(note::PROPULSION, &out["result"], &out["condition"], &out["fuel"]), &r.whole)?;
+    }
+    out["drawing"] = json!(plots::propulsion(p, &out, &r.hull.bodies.join(", "))?);
     Ok(out)
 }
 

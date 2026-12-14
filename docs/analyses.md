@@ -464,10 +464,11 @@ scantlings.
 ## 15. Resistance and effective power
 
 **Plugin:** `resistance`. **Python:** `shipshape resistance`, `resistance.holtrop_mennen`.
-**Spec:** RP-01 to RP-03. See [resistance.md](resistance.md).
+**Spec:** RP-01 to RP-04, RP-09, RP-10. See [resistance.md](resistance.md).
 
 | Input | Plugin field | Python option | Unit | Default |
 | --- | --- | --- | --- | --- |
+| Method | **Resistance method** | `--method` | - | holtrop. Also dsyhs (sailing yacht canoe body), oortmerssen (small ships) |
 | Draft at even keel | **Draft, even keel** | `--draft` | Plugin: mm. Python: m | Plugin: 1000 mm |
 | Loading condition (in place of the draft) | **Loading condition** | `--loading`, `--condition` | - | None |
 | Speeds | **First speed**, **Last speed**, **Speeds** | `--speeds a:b:step` | kn | 2 to 12 kn, 11 speeds |
@@ -499,7 +500,36 @@ CSV (the table) or JSON (the measured inputs, the inputs used and the table).
 - One 1+k2 for all appendages.
 - Holtrop's correlation allowance is for ships. It is large for a small craft.
 - A Cp of 0.95 or more (a box barge) stops the run.
-- Propulsion (step R3) is not done.
+
+### Propulsion, power and range
+
+**Plugin:** `propulsion`. **Python:** `shipshape propulsion`, `propulsion.propulsion`.
+**Spec:** RP-05 to RP-08. See [propulsion.md](propulsion.md). The resistance inputs are the
+same as above.
+
+| Input | Plugin field | Python option | Unit | Default |
+| --- | --- | --- | --- | --- |
+| Propeller diameter | **Propeller diameter** | `--D` | Plugin: mm. Python: m | Plugin: 900 mm. Python: necessary |
+| Blades | **Blades** | `--Z` | - | 4 |
+| Single or twin screw | **Propellers** | `--screws 1` or `2` | - | Single screw |
+| Shaft centre above the baseline | **Shaft centre above the baseline** | `--hub` | Plugin: mm. Python: m | D/2 + 0.2 m |
+| AE/A0 | **Blade area ratio AE/A0** | `--ear` | - | Keller at the design speed |
+| P/D | **Pitch ratio P/D** | `--pd` | - | From the rpm, or the highest η0 |
+| rpm at the design speed | **Propeller rpm at the design speed** | `--rpm` | rpm | Free |
+| Design speed | **Design speed** | `--design-speed` | kn | The last speed |
+| Keller K | **Keller K** | `--keller-k` | - | 0.2 single, 0.1 twin screw |
+| Shaft, gearbox or drive efficiency | **Shaft efficiency**, **Gearbox or electric drive efficiency** | `--eta-s`, `--eta-g` | - | 0.99, 1.0 |
+| Full-scale correction | **Full-scale correction of the propeller** | `--no-scale` (off) | - | On |
+| Fuel | **Fuel on board** or **Fuel tanks** | `--fuel-mass` or `--fuel-tanks` | t | Tanks named FO... or ...fuel... in the condition |
+| SFC, reserve, other loads, sea margin | **SFC**, **Fuel reserve**, **Other loads**, **Sea margin** | `--sfc`, `--reserve`, `--aux-kw`, `--margin` | g/kWh, %, kW, % | 210, 10, 0, 15 |
+| Drawings | **Drawing: power and range charts**, **Drawing: table** | - | - | Off |
+
+**Outputs:** the P/D and AE/A0 used, and for each speed: w, t, ηR, J, KT, KQ, η0, ηH, ηD, rpm,
+thrust and torque of one propeller, PD, PS and PB of all propellers, the Keller AE/A0, and with
+fuel: the fuel use, the endurance and the range.
+
+**Limits:** B-series range (Z 2 to 7, AE/A0 0.30 to 1.05, P/D 0.5 to 1.4); fixed pitch, open
+propellers; Holtrop's w and t are statistics of ships; one SFC for all loads.
 
 ## 16. Assembly analysis
 
