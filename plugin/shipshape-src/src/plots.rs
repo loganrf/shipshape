@@ -461,19 +461,27 @@ pub fn planing(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, Plug
     let pts = |k: &str| rows.iter().map(|r| [f(&r["speed"]), f(&r[k])]).collect::<Vec<_>>();
     if charts {
         let r = slots.next().unwrap();
-        let s = vec![Series { label: "RT".into(), points: pts("rt"), kind: "visible", label_at: None },
-                     Series { label: "Df".into(), points: pts("df"), kind: "thin", label_at: None }];
+        let some = |k: &str| rows.iter().filter(|r| r[k].is_number()).map(|r| [f(&r["speed"]), f(&r[k])]).collect::<Vec<_>>();
+        let mut s = vec![Series { label: "RT".into(), points: pts("rt"), kind: "visible", label_at: None },
+                         Series { label: "Df".into(), points: pts("df"), kind: "thin", label_at: None }];
+        if some("rt_bf").len() >= 2 {
+            s.push(Series { label: "RT Blount-Fox".into(), points: some("rt_bf"), kind: "hidden", label_at: None });
+        }
         let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Resistance", "Speed (kn)", "R (kN)", &s, None, None);
         let r = slots.next().unwrap();
-        let s = vec![Series { label: "Trim".into(), points: pts("tau"), kind: "visible", label_at: None }];
+        let mut s = vec![Series { label: "Trim".into(), points: pts("tau"), kind: "visible", label_at: None }];
+        if some("tau_crit").len() >= 2 {
+            s.push(Series { label: "Porpoising limit".into(), points: some("tau_crit"), kind: "hidden", label_at: None });
+        }
         let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Running trim", "Speed (kn)", "Trim (deg)", &s, None, None);
     }
     if tab {
         let r = slots.next().unwrap();
         let c = |h: &str, k: &str, dp: usize| (h.to_string(), col(&rows, k, dp));
         table(&mut art, r, "Planing", &[
-            c("V (kn)", "speed", 1), c("CV", "cv", 2), c("Trim (deg)", "tau", 2), c("Lambda", "lam", 2), c("LK (m)", "lk", 2),
-            c("LC (m)", "lc", 2), c("Df (kN)", "df", 2), c("RT (kN)", "rt", 2), c("PE (kW)", "pe", 1), c("RT/W", "rt_w", 3),
+            c("V (kn)", "speed", 1), c("CV", "cv", 2), c("Fn vol", "fnv", 2), c("Trim (deg)", "tau", 2),
+            c("Porp. limit (deg)", "tau_crit", 2), c("Lambda", "lam", 2), c("LK (m)", "lk", 2), c("Df (kN)", "df", 2),
+            c("RT (kN)", "rt", 2), c("RT B-F (kN)", "rt_bf", 2), c("PE (kW)", "pe", 1), c("RT/W", "rt_w", 3),
         ]);
     }
     let i = &out["inputs"];

@@ -540,10 +540,13 @@ propellers; Holtrop's w and t are statistics of ships; one SFC for all loads.
 for the inputs, the method, the limits and the published check.
 
 **Outputs:** for each speed, CV, the running trim τ, λ, the wetted keel and chine lengths, the
-transom draft, Df, RT, PE and RT/Δ.
+transom draft, Df, RT, PE and RT/Δ. Near the hump (Fn∇ 1 and more): the Blount-Fox factor M and
+RT B-F = M × RT. The porpoising limit trim (Day and Haag, in Savitsky 1964) and a note when the
+trim is above it.
 
 **Limits:** CV 0.6 to 13 (below 1.5: not planing yet), trim 2° to 15°, λ up to 4, deadrise 10° to
-30°. No hump-speed method, porpoising check, steps, flaps or waves in this version.
+30°. Porpoising data: √(CLβ/2) 0.13 to 0.30, deadrise 0° to 20°. No steps, flaps or waves in this
+version.
 
 ### CFD resistance with OpenFOAM
 

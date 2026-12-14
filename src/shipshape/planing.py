@@ -89,13 +89,45 @@ class Row:
     rt: float | None           # kN
     pe: float | None           # kW
     rt_w: float | None         # RT / Δ (weight)
+    fnv: float | None = None   # volume Froude number V / √(g ∇^(1/3))
+    m_bf: float | None = None  # Blount-Fox factor M (Fn∇ ≥ 1); None: not used
+    rt_bf: float | None = None  # kN, M × RT
+    pe_bf: float | None = None  # kW, M × PE
+    tau_crit: float | None = None  # degrees, the porpoising limit (Day and Haag, Savitsky 1964)
+    porpoising: bool | None = None  # trim above the limit
     notes: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return asdict(self)
 
 
-COLUMNS = ["speed", "cv", "tau", "lam", "lk", "lc", "draft", "s", "df", "rt", "pe", "rt_w"]
+COLUMNS = ["speed", "cv", "tau", "lam", "lk", "lc", "draft", "s", "df", "rt", "pe", "rt_w",
+           "fnv", "tau_crit", "porpoising", "m_bf", "rt_bf", "pe_bf"]
+
+#: Blount and Fox (1976): M is for Fn∇ from this value up.
+FNV_BF = 1.0
+#: The data range of the porpoising limit curves: √(CLβ/2) and β (degrees).
+PORPOISE_X = (0.13, 0.30)
+PORPOISE_BETA = 20.0
+
+
+def blount_fox(lcg_b: float, fnv: float) -> float:
+    """The factor M of Blount and Fox (1976), "Small-craft power prediction", Marine Technology
+    13(1), on the Savitsky resistance near and above the hump. ``lcg_b``: LCG / chine beam."""
+    return (0.98 + 2 * lcg_b ** 1.45 * math.exp(-2 * (fnv - 0.85))
+            - 3 * lcg_b * math.exp(-3 * (fnv - 0.85)))
+
+
+def tau_crit(clb: float, beta: float) -> float:
+    """Degrees: the trim above which a prismatic planing hull porpoises, from the limit curves of
+    Day and Haag (1952) in Savitsky (1964) for β 0°, 10° and 20°. The cubic fits of the curves
+    are from OpenPlaning (Castro-Feliciano, MIT licence); quadratic interpolation in β."""
+    x = math.sqrt(clb / 2)
+    t0 = -376.37 * x ** 3 + 329.74 * x ** 2 - 38.485 * x + 1.3415
+    t10 = -356.05 * x ** 3 + 314.36 * x ** 2 - 41.674 * x + 3.5786
+    t20 = -254.51 * x ** 3 + 239.65 * x ** 2 - 23.936 * x + 3.0195
+    b = beta
+    return (t0 * (b - 10) * (b - 20) / 200 - t10 * b * (b - 20) / 100 + t20 * b * (b - 10) / 200)
 
 
 def ittc(re: float) -> float:
@@ -191,6 +223,8 @@ def savitsky(p: Planing, speeds: list[float]) -> list[Row]:
     b, beta = p.beam, p.deadrise
     rows = []
     notes_beta = [] if RANGE["beta"][0] <= beta <= RANGE["beta"][1] else [f"deadrise {beta:g}° is outside 10° to 30°"]
+    if beta > PORPOISE_BETA:
+        notes_beta.append(f"deadrise {beta:g}° is above 20°: the porpoising limit is extrapolated")
     for kn in speeds:
         v = kn * KNOT
         cv = v / math.sqrt(G * b)
@@ -227,8 +261,31 @@ def savitsky(p: Planing, speeds: list[float]) -> list[Row]:
         row = Row(kn, cv, clb, cl0, tau, st["lam"], st["lp"], lk, lc, lk * math.sin(t), st["vm"], st["re"], st["cf"], st["s"],
                   st["df"] / 1000, rt / 1000, rt * v / 1000, rt / w)
         row.notes = notes_beta + range_notes(row, beta)
+        extra(p, row, v)
         rows.append(row)
     return rows
+
+
+def extra(p: Planing, row: Row, v: float) -> None:
+    """Fn∇, the Blount-Fox factor and the porpoising check of a row with a trim."""
+    vol = p.displacement * 1000 / p.rho
+    row.fnv = v / math.sqrt(G * vol ** (1 / 3))
+    kn = row.speed
+    if row.fnv >= FNV_BF:
+        row.m_bf = blount_fox(p.lcg / p.beam, row.fnv)
+        row.rt_bf, row.pe_bf = row.m_bf * row.rt, row.m_bf * row.pe
+    else:
+        row.notes.append(f"{kn:g} kn: Fn∇ {row.fnv:.2f} is below 1.0: no Blount-Fox factor")
+    x = math.sqrt(row.clb / 2)
+    if x > PORPOISE_X[1]:
+        row.notes.append(f"{kn:g} kn: √(CLβ/2) {x:.3f} is above 0.30: no porpoising check (too slow)")
+        return
+    row.tau_crit = tau_crit(row.clb, p.deadrise)
+    row.porpoising = row.tau > row.tau_crit
+    if row.porpoising:
+        row.notes.append(f"{kn:g} kn: trim {row.tau:.2f}° is above the porpoising limit {row.tau_crit:.2f}°")
+    if x < PORPOISE_X[0]:
+        row.notes.append(f"{kn:g} kn: √(CLβ/2) {x:.3f} is below 0.13: the porpoising limit is extrapolated")
 
 
 @dataclass

@@ -64,3 +64,41 @@ def test_cli(tmp_path, capsys):
     head, row = out.read_text().splitlines()[:2]
     assert head.startswith("speed,cv,tau")
     assert float(row.split(",")[2]) == pytest.approx(1.99, abs=0.01)
+
+
+def test_blount_fox_factor():
+    """M of Blount and Fox (1976) by hand: LCG/b 1.846, Fn∇ 1.28 and 3.0."""
+    from shipshape.planing import blount_fox
+
+    r = 14.4 / 7.8
+    hand = 0.98 + 2 * r ** 1.45 * math.exp(-2 * 0.43) - 3 * r * math.exp(-3 * 0.43)
+    assert blount_fox(r, 1.28) == pytest.approx(hand) == pytest.approx(1.514, abs=0.002)
+    assert blount_fox(r, 3.0) == pytest.approx(1.04, abs=0.01)      # goes to 0.98 at high speed
+
+
+def test_porpoising_limit():
+    """The limit curves at β 0°, 10° and 20° are the cubic fits; between them, quadratic."""
+    from shipshape.planing import tau_crit
+
+    x = 0.2
+    clb = 2 * x * x
+    assert tau_crit(clb, 0) == pytest.approx(-376.37 * x ** 3 + 329.74 * x ** 2 - 38.485 * x + 1.3415)
+    assert tau_crit(clb, 10) == pytest.approx(-356.05 * x ** 3 + 314.36 * x ** 2 - 41.674 * x + 3.5786)
+    assert tau_crit(clb, 20) == pytest.approx(-254.51 * x ** 3 + 239.65 * x ** 2 - 23.936 * x + 3.0195)
+    assert tau_crit(clb, 0) < tau_crit(clb, 12.5) < tau_crit(clb, 20)   # more deadrise, higher limit
+
+
+def test_hump_and_porpoising_rows():
+    """The published example: Fn∇, M, RT B-F and the porpoising check on the rows."""
+    p = Planing(displacement=10000 * LB, beam=7.8 * FT, deadrise=12.5, lcg=14.4 * FT, dcf=0.0)
+    slow, r20, r40, r60 = savitsky(p, [10, 20, 40, 60])
+    assert slow.m_bf == pytest.approx(1.52, abs=0.01) and slow.rt_bf == pytest.approx(slow.m_bf * slow.rt)
+    assert slow.tau_crit is None and any("no porpoising check" in n for n in slow.notes)
+    assert r20.fnv == pytest.approx(r20.speed * 1852 / 3600 / math.sqrt(9.81 * (p.displacement * 1000 / p.rho) ** (1 / 3)))
+    assert r20.porpoising is False and r40.porpoising is False
+    assert r60.tau_crit == pytest.approx(2.36, abs=0.02) and r60.porpoising is False
+    assert any("extrapolated" in n for n in r60.notes)
+    # Move G aft: the trim goes up and passes the limit.
+    aft = savitsky(Planing(displacement=10000 * LB, beam=7.8 * FT, deadrise=12.5, lcg=6.0 * FT, dcf=0.0), [40])[0]
+    assert aft.tau > r40.tau and aft.porpoising is True
+    assert any("porpoising limit" in n for n in aft.notes)
