@@ -87,8 +87,11 @@ impl Guest for Plugin {
             "resistance" => resistance_entry(&p)?,
             "propulsion" => propulsion_entry(&p)?,
             "planing" => planing_entry(&p)?,
-            "cfd-case" => cfd_case_entry(&p)?,
-            "cfd-import" => cfd_import_entry(&p)?,
+            "cfd" => match p["step"].as_str().unwrap_or("case") {
+                "case" => cfd_case_entry(&p)?,
+                "import" => cfd_import_entry(&p)?,
+                _ => return Err(invalid("step", "use case or import")),
+            },
             "weight-item" => weight_item(&p)?,
             "tank" => tank(&p)?,
             "compartment" => compartment(&p)?,
@@ -119,7 +122,13 @@ impl Guest for Plugin {
             "hull-loft" => hull::loft(&p, |f| control::progress(f as f32, "hull loft"))?,
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
         };
-        tables::keep(&entry, &p, &result)?;
+        // The tables of the CFD results are kept as those of the former entry `cfd-import`.
+        let key = match (entry.as_str(), p["step"].as_str()) {
+            ("cfd", Some("import")) => "cfd-import",
+            ("cfd", _) => "cfd-case",
+            (e, _) => e,
+        };
+        tables::keep(key, &p, &result)?;
         let end = limits::get();
         result["budget"] = json!({
             "host_calls": host::calls(),
@@ -620,7 +629,7 @@ fn cfd_case_entry(p: &Value) -> Result<Value, PluginError> {
         for r in &plan.runs {
             t.push_str(&format!("{}: {:.2} kn, Fn {:.3}\n", r["dir"].as_str().unwrap_or(""), host::num(&r["speed_kn"]), host::num(&r["Fn"])));
         }
-        t.push_str("Run ./Allrun in the case folder with openfoam.org 13, then the entry cfd-import.");
+        t.push_str("Run ./Allrun in the case folder with openfoam.org 13, then the entry cfd with step import.");
         show_note(note::CFD_CASE, &t, &r.whole)?;
     }
     Ok(out)
@@ -632,7 +641,7 @@ fn cfd_import_entry(p: &Value) -> Result<Value, PluginError> {
     let name = export::stem(p, "hull-openfoam")?;
     let read = |rel: &str| craft::plugin::files::read_file(export::GRANT, &format!("{name}/{rel}"));
     let bytes = read("shipshape-cfd.json")
-        .map_err(|_| invalid("name", format!("no case {name}/shipshape-cfd.json in the export folder: run cfd-case first")))?;
+        .map_err(|_| invalid("name", format!("no case {name}/shipshape-cfd.json in the export folder: run the cfd entry with step case first")))?;
     let desc: Value = serde_json::from_slice(&bytes).map_err(|e| invalid("name", e))?;
     if desc["format"] != cfd::FORMAT {
         return Err(invalid("name", "not a Shipshape OpenFOAM case"));

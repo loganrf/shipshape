@@ -549,7 +549,7 @@ transom draft, Df, RT, PE and RT/Δ.
 
 ### CFD resistance with OpenFOAM
 
-**Plugin:** `cfd-case` and `cfd-import`. **Python:** `shipshape cfd-case`, `shipshape cfd-import`,
+**Plugin:** `cfd` (**Step**: Make the OpenFOAM case, or Read the results). **Python:** `shipshape cfd-case`, `shipshape cfd-import`,
 `cfd.case_files`, `cfd.read_results`. **Spec:** CF-01 to CF-11. See [cfd.md](cfd.md).
 
 | Input | Plugin field | Python option | Unit | Default |

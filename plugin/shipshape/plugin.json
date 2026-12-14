@@ -1602,7 +1602,7 @@
     },
     "cf_hull_optional": {
       "type": "array",
-      "title": "Hull, for Holtrop at the same speeds (optional)",
+      "title": "Hull (Make the case: the hull to mesh; Read the results: optional, for Holtrop at the same speeds)",
       "description": "The closed hull body (or bodies). Leave it empty to use the bodies with the role envelope or appendage.",
       "minItems": 0,
       "maxItems": 8,
@@ -1782,6 +1782,21 @@
       "type": "boolean",
       "title": "Drawing: resistance and trim charts",
       "default": false
+    },
+    "cf_step": {
+      "type": "string",
+      "title": "Step",
+      "default": "case",
+      "oneOf": [
+        {
+          "const": "case",
+          "title": "Make the OpenFOAM case (meshes and runs)"
+        },
+        {
+          "const": "import",
+          "title": "Read the results of a case (RT, CT, mesh study)"
+        }
+      ]
     }
   },
   "runtime": {
@@ -2529,17 +2544,20 @@
         }
       },
       {
-        "name": "cfd-case",
+        "name": "cfd",
         "effect": "edit",
         "job": true,
         "input_schema": {
           "type": "object",
-          "title": "OpenFOAM resistance case",
+          "title": "OpenFOAM resistance (case and results)",
           "x-solidcraft-icon": "icons/cfd-case.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
+            "step": {
+              "$ref": "#/$defs/cf_step"
+            },
             "hull": {
-              "$ref": "#/$defs/hull"
+              "$ref": "#/$defs/cf_hull_optional"
             },
             "draft_mm": {
               "$ref": "#/$defs/rs_draft"
@@ -2582,52 +2600,6 @@
             },
             "write_files": {
               "$ref": "#/$defs/write_files"
-            },
-            "density": {
-              "$ref": "#/$defs/density"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
-        }
-      },
-      {
-        "name": "cfd-import",
-        "effect": "edit",
-        "job": true,
-        "input_schema": {
-          "type": "object",
-          "title": "CFD results (OpenFOAM import)",
-          "x-solidcraft-icon": "icons/cfd-import.svg",
-          "x-solidcraft-field-order": "declared",
-          "properties": {
-            "name": {
-              "$ref": "#/$defs/cf_name"
-            },
-            "hull": {
-              "$ref": "#/$defs/cf_hull_optional"
-            },
-            "draft_mm": {
-              "$ref": "#/$defs/rs_draft"
-            },
-            "condition": {
-              "$ref": "#/$defs/rs_condition"
             },
             "density": {
               "$ref": "#/$defs/density"

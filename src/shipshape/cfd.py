@@ -473,7 +473,7 @@ def readme(s: Setup, p: Plan) -> str:
     lines += ["", "To run all: ./Allrun (meshes, then each speed; a run writes log.* in its folder).",
               f"Each run does {s.iterations} LTS iterations. Check that the force in",
               "run-*/postProcessing/forces/0/forces.dat is steady at the end.",
-              "Then: shipshape cfd-import <this folder> (or the plugin entry cfd-import).", "",
+              "Then: shipshape cfd-import <this folder> (or the plugin entry cfd, step import).", "",
               "Results are not from approved software. Check them before design use.", ""]
     return "\n".join(lines)
 

@@ -278,10 +278,10 @@ the hull to measure them at the LCG.
 To check the resistance with CFD (OpenFOAM, see [cfd.md](cfd.md)):
 
 1. Install openfoam.org 13 ([cfd.md, section 1](cfd.md#1-install-openfoam)).
-2. Run **OpenFOAM resistance case** (`shipshape cfd-case`) with the draft or the loading
+2. Run **OpenFOAM resistance**, step **Make the OpenFOAM case** (`shipshape cfd-case`) with the draft or the loading
    condition and the speeds. It writes a case folder in the plugin's export folder.
 3. In that folder, run `./Allrun` with OpenFOAM. A run takes from minutes to hours.
-4. Run **CFD results** (`shipshape cfd-import`) with the folder name and the hull. The drawing
+4. Run **OpenFOAM resistance**, step **Read the results** (`shipshape cfd-import`) with the folder name and the hull. The drawing
    shows the CFD points and the Holtrop curve.
 
 ![Resistance sheet of the 100 ft hull at 1.2 m draft.](img/sheet-resistance.png)
