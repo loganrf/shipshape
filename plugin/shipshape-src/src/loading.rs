@@ -392,6 +392,18 @@ pub fn calibration(hull: &Hull, tank: &Value, n: usize) -> Result<Vec<Value>, Pl
 
 // -- conditions -----------------------------------------------------------------------------------
 
+/// The mass (t) and centre (m, ship frame) of a weight item: its numbers, or its body.
+pub fn item_mass(hull: &Hull, it: &Value) -> Result<(f64, V3), PluginError> {
+    Ok(match it["body"].as_str() {
+        Some(body) => {
+            let (mass_g, com, _) = host::inertia(&[body.to_string()])?.remove(0);
+            let c = scale(hull.frame.to_ship(com), 1e-3);
+            (it["mass"].as_f64().unwrap_or(mass_g * 1e-6), c)
+        }
+        None => (num(&it["mass"]), [num(&it["lcg"]), num(&it["tcg"]), num(&it["vcg"])]),
+    })
+}
+
 /// Displacement, centre of gravity and free-surface moment of a condition (WT-06): the keys of
 /// `loading.ConditionResult`.
 pub fn evaluate(doc: &Value, hull: &Hull, name: &str) -> Result<Value, PluginError> {
@@ -405,14 +417,7 @@ pub fn evaluate(doc: &Value, hull: &Hull, name: &str) -> Result<Value, PluginErr
     for i in cond["items"].as_array().into_iter().flatten() {
         let n = i.as_str().unwrap_or_default();
         let it = find("items", n).ok_or_else(|| crate::invalid("condition", format!("condition {name}: no item {n:?}")))?;
-        let (mass, c) = match it["body"].as_str() {
-            Some(body) => {
-                let (mass_g, com, _) = host::inertia(&[body.to_string()])?.remove(0);
-                let c = scale(hull.frame.to_ship(com), 1e-3);
-                (it["mass"].as_f64().unwrap_or(mass_g * 1e-6), c)
-            }
-            None => (num(&it["mass"]), [num(&it["lcg"]), num(&it["tcg"]), num(&it["vcg"])]),
-        };
+        let (mass, c) = item_mass(hull, &it)?;
         lines.push(json!({"name": n, "group": it["group"].as_str().unwrap_or("lightship"), "mass": mass,
                           "lcg": c[0], "tcg": c[1], "vcg": c[2], "fsm": 0.0}));
     }

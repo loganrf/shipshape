@@ -24,11 +24,14 @@
 //!   lightship weight groups and the hull from them, with an envelope made from plates (phase 6,
 //!   AS-01 to AS-06, AS-11). An empty hull selection in any entry takes the envelope and
 //!   appendage bodies of the assembly.
+//! - `baseline`, `baseline-compare`: keep the inputs and results of a design as a baseline, and
+//!   compare an assembly with it (phase 6, AS-08, AS-09).
 //! - `export-lines`: the lines plan and station sections as DXF, and the table of offsets (EX-01 to EX-04).
 
 wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
 
 pub mod assembly;
+pub mod compare;
 pub mod criteria;
 pub mod draw;
 pub mod export;
@@ -84,6 +87,8 @@ impl Guest for Plugin {
             "lightship-estimate" => lightship_estimate(&p)?,
             "assembly-role" => assembly_role(&p)?,
             "assembly-weights" => assembly_weights(&p)?,
+            "baseline" => baseline(&p)?,
+            "baseline-compare" => baseline_compare(&p)?,
             "hull-setup" => hull::setup(&p, |f| control::progress(f as f32, "hull setup"))?,
             "hull-loft" => hull::loft(&p, |f| control::progress(f as f32, "hull loft"))?,
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
@@ -115,6 +120,11 @@ fn hydro_table(p: &Value) -> Result<Value, PluginError> {
 /// `stab-gz`: the equilibrium, the GZ curve, the downflooding angles and the criteria for one
 /// loading, as `stability.condition_stability` (without the weather criterion).
 fn stab_gz(p: &Value) -> Result<Value, PluginError> {
+    stab_run(p, None)
+}
+
+/// `stab-gz` with the loading data `given` in place of the design's (for the compare).
+fn stab_run(p: &Value, given: Option<&Value>) -> Result<Value, PluginError> {
     let (hull, whole) = hull_input(p)?;
     let x_ref = p["x_ref_mm"].as_f64();
     // A loading condition from the design's loading data, else the numbers of the form.
@@ -124,10 +134,10 @@ fn stab_gz(p: &Value) -> Result<Value, PluginError> {
         return Err(PluginError::Unsupported(format!("the criteria set `{criteria}`: use is2008-2.2, is2008-general or none")));
     }
     let general = criteria == "is2008-general";
-    let doc = if general || cond_name.is_some() || p["downflooding_from_data"].as_bool().unwrap_or(true) {
-        Some(loading::load()?)
-    } else {
-        None
+    let doc = match given {
+        Some(d) => Some(d.clone()),
+        None if general || cond_name.is_some() || p["downflooding_from_data"].as_bool().unwrap_or(true) => Some(loading::load()?),
+        None => None,
     };
     let cond = match cond_name {
         Some(n) => Some(loading::evaluate(doc.as_ref().unwrap(), &hull, n)?),
@@ -798,6 +808,162 @@ fn assembly_weights(p: &Value) -> Result<Value, PluginError> {
               "kept_envelope": keep && envelope.is_some(), "saved": save, "frame": hull.frame.to_json()}))
 }
 
+/// The frame and selection fields that a run of `stab-gz` takes from another entry.
+fn stab_params(p: &Value, hull: &[String], condition: &str, criteria: &str, heels: &[f64]) -> Value {
+    let mut q = json!({"hull": hull.iter().map(|b| json!({"type": "body", "name": b})).collect::<Vec<_>>(),
+                       "condition": condition, "criteria": criteria, "heels": heels, "note": false});
+    for k in ["forward", "up", "origin_x_mm", "origin_y_mm", "origin_z_mm", "density", "x_ref_mm"] {
+        if !p[k].is_null() {
+            q[k] = p[k].clone();
+        }
+    }
+    q
+}
+
+/// `baseline`: save the design as a baseline (AS-08), import one (JSON text), export one to
+/// the export folder, remove one, or list them.
+fn baseline(p: &Value) -> Result<Value, PluginError> {
+    let action = p["action"].as_str().unwrap_or("save");
+    let name = match action {
+        "list" => String::new(),
+        _ => compare::check_name(p["name"].as_str().unwrap_or(""))?,
+    };
+    let base = match action {
+        "save" => {
+            let criteria = p["criteria"].as_str().unwrap_or("is2008-2.2");
+            if !matches!(criteria, "is2008-2.2" | "is2008-general") {
+                return Err(invalid("criteria", "use is2008-2.2 or is2008-general"));
+            }
+            let (hull, _) = hull_input(p)?;
+            let doc = loading::load()?;
+            let names = compare::condition_names(&doc, p["conditions"].as_str().unwrap_or(""))?;
+            let hs = heels(p)?;
+            let mut conds = Vec::new();
+            for (i, n) in names.iter().enumerate() {
+                control::progress((i as f64 / names.len() as f64) as f32, &format!("condition {n}"));
+                let out = stab_run(&stab_params(p, &hull.bodies, n, criteria, &hs), Some(&doc))?;
+                conds.push(compare::record(n, &out));
+            }
+            let mut data = doc.clone();
+            for k in ["hull", "drawing_units", "format"] {
+                if let Some(o) = data.as_object_mut() {
+                    o.remove(k);
+                }
+            }
+            let b = json!({"name": name, "date": compare::today(), "hull": compare::hull_signature(&hull)?,
+                           "criteria": criteria, "heels": hs, "loading": data,
+                           "groups": compare::groups(&doc, &hull, &names)?, "conditions": conds, "format": compare::FORMAT});
+            compare::put(&b)?;
+            Some(b)
+        }
+        "import" => {
+            let text = p["data"].as_str().unwrap_or("").trim();
+            let mut b: Value = serde_json::from_str(text).map_err(|e| invalid("data", format!("not JSON: {e}")))?;
+            compare::check(&b)?;
+            b["name"] = json!(name);
+            compare::put(&b)?;
+            Some(b)
+        }
+        "export" => {
+            let b = compare::get(&name)?;
+            let file = export::stem(&json!({"name": p["file"]}), &format!("baseline-{}", name.replace(|c: char| !c.is_ascii_alphanumeric() && c != '-', "_")))
+                .map_err(|_| invalid("file", "use at most 64 letters, digits, - and _ for the file name"))?;
+            export::write(&format!("{file}.json"), serde_json::to_string_pretty(&b).unwrap_or_default().as_bytes())?;
+            return Ok(json!({"done": "exported", "file": format!("{file}.json"), "baseline": b}));
+        }
+        "remove" => {
+            let done = compare::remove(&name)?;
+            return Ok(json!({"done": if done { "removed" } else { "none" }, "baselines": compare::names()?}));
+        }
+        "list" => None,
+        _ => return Err(invalid("action", "use save, import, export, remove or list")),
+    };
+    let all = compare::names()?;
+    if p["note"].as_bool().unwrap_or(true) {
+        let text = match &base {
+            Some(b) => compare::baseline_text(note::BASELINE, b, &all),
+            None => format!("{}s in the design: {}", note::BASELINE, if all.is_empty() { "none".into() } else { all.join(", ") }),
+        };
+        show_note(note::BASELINE, &text, &all_bodies()?)?;
+    }
+    Ok(json!({"done": action, "baseline": base, "baselines": all}))
+}
+
+/// `baseline-compare`: compare the assembly with a baseline (AS-09).
+fn baseline_compare(p: &Value) -> Result<Value, PluginError> {
+    use std::collections::BTreeMap;
+    let base = compare::get(p["baseline"].as_str().unwrap_or(""))?;
+    let limits = (
+        p["mass_pct"].as_f64().unwrap_or(compare::LIMITS.0),
+        p["draft_mm"].as_f64().map(|d| d * 1e-3).unwrap_or(compare::LIMITS.1),
+        p["gmt_pct"].as_f64().unwrap_or(compare::LIMITS.2),
+    );
+    if !(limits.0 >= 0.0 && limits.1 >= 0.0 && limits.2 >= 0.0) {
+        return Err(invalid("mass_pct", "give limits of 0 or more"));
+    }
+    let from: Vec<String> = p["envelope_from"].as_str().unwrap_or("").split(';').map(str::trim)
+        .filter(|s| !s.is_empty()).map(str::to_string).collect();
+    let cp = host::checkpoint()?;
+    let plain = Frame::new([0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]).map_err(|e| invalid("up", e))?;
+    control::progress(0.02, "components");
+    let pre = assembly::read(&plain, &BTreeMap::new())?;
+    let mut body_roles = BTreeMap::new();
+    let frame = if from.is_empty() {
+        let hull = pre.hull_bodies();
+        if hull.is_empty() {
+            return Err(invalid("envelope_from", "no body has the role envelope or appendage: give the components of the plates"));
+        }
+        ship_frame(p, &host::measure(&hull)?)?
+    } else {
+        let plates: Vec<String> = pre.bodies.iter()
+            .filter(|b| from.contains(&b.group) || from.contains(&pre.parts[&b.component].name))
+            .map(|b| b.name.clone()).collect();
+        if plates.is_empty() {
+            return Err(invalid("envelope_from", format!("no bodies in {}", from.join(", "))));
+        }
+        let frame = ship_frame(p, &host::measure(&plates)?)?;
+        control::progress(0.05, "envelope");
+        let env = assembly::make_envelope(&plates, &frame, p["cap_mm"].as_f64().filter(|c| *c > 0.0), "Envelope")?;
+        body_roles.insert(env["body"].as_str().unwrap_or("Envelope").to_string(), "envelope".to_string());
+        for b in pre.bodies.iter().filter(|b| b.roles.iter().any(|r| r == "envelope")) {
+            let rest: Vec<String> = b.roles.iter().filter(|r| *r != "envelope").cloned().collect();
+            body_roles.insert(b.name.clone(), if rest.is_empty() { "ignore".into() } else { rest.join(",") });
+        }
+        frame
+    };
+    let asm = assembly::read(&frame, &body_roles)?;
+    let groups = asm.groups();
+    let hull = hydro::Hull { bodies: asm.hull_bodies(), frame, density: p["density"].as_f64().unwrap_or(1.025),
+                             midship_x: None, lpp: None };
+    let (data, _, missing) = compare::assembly_loading(&base, &groups);
+    let hs: Vec<f64> = base["heels"].as_array().into_iter().flatten().filter_map(Value::as_f64).collect();
+    let criteria = base["criteria"].as_str().unwrap_or("is2008-2.2");
+    let names: Vec<String> = base["conditions"].as_array().into_iter().flatten()
+        .filter_map(|c| c["name"].as_str().map(str::to_string)).collect();
+    let mut now = Vec::new();
+    for (i, n) in names.iter().enumerate() {
+        control::progress((0.1 + 0.9 * i as f64 / names.len().max(1) as f64) as f32, &format!("condition {n}"));
+        let out = stab_run(&stab_params(p, &hull.bodies, n, criteria, &hs), Some(&data))?;
+        now.push(compare::record(n, &out));
+    }
+    let sig = compare::hull_signature(&hull)?;
+    let whole = host::measure(&hull.bodies)?;
+    host::restore(&cp, false)?;
+    let c = compare::compare(&base, &groups, &now, &sig, limits, &missing);
+    let mut files = Vec::new();
+    if p["write_report"].as_bool().unwrap_or(false) {
+        let stem = format!("compare-{}", base["name"].as_str().unwrap_or("baseline")
+                           .replace(|c: char| !c.is_ascii_alphanumeric() && c != '-', "_"));
+        export::write(&format!("{stem}.md"), compare::report(&c).as_bytes())?;
+        export::write(&format!("{stem}.json"), serde_json::to_string_pretty(&c).unwrap_or_default().as_bytes())?;
+        files = vec![format!("{stem}.md"), format!("{stem}.json")];
+    }
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::COMPARE, &compare::note_text(note::COMPARE, &c), &whole)?;
+    }
+    Ok(json!({"compare": c, "conditions": now, "hull": hull.bodies, "files": files, "frame": hull.frame.to_json()}))
+}
+
 /// All the bodies of the design, for the place of a note.
 fn all_bodies() -> Result<Vec<host::Body>, PluginError> {
     let r = host::call("inspect.measure", json!({}))?;
@@ -841,6 +1007,14 @@ fn show_note(title: &str, text: &str, whole: &[host::Body]) -> Result<(), Plugin
 
 /// Heels (degrees) from 0 to `heel_max_deg` in steps of `heel_step_deg`.
 fn heels(p: &Value) -> Result<Vec<f64>, PluginError> {
+    // A list (from a baseline) as it is.
+    if let Some(list) = p["heels"].as_array() {
+        let hs: Vec<f64> = list.iter().filter_map(Value::as_f64).collect();
+        if hs.len() < 2 || hs.len() != list.len() || hs.windows(2).any(|w| w[1] <= w[0]) {
+            return Err(invalid("heels", "give two or more heels, in increasing order"));
+        }
+        return Ok(hs);
+    }
     let max = p["heel_max_deg"].as_f64().unwrap_or(80.0);
     let step = p["heel_step_deg"].as_f64().unwrap_or(5.0);
     if !(step > 0.0 && step <= max && max <= 90.0) {

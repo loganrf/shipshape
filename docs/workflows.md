@@ -143,15 +143,16 @@ flowchart LR
 
 ### 3d. Compare the assembly with the abstract design (phase 6)
 
-1. Before you make the assembly, keep a baseline of the abstract design. In the loading data,
-   give each lightship item a `weight_group` with the name of its future sub-assembly. Then run
+1. In the loading data, give each lightship item a `weight_group` with the name of its future
+   top-level sub-assembly. An item named `Estimate: <group>` needs none.
+2. Before you make the assembly, keep a baseline of the abstract design. In the plugin, run
+   **Baseline (save, import, export)** with a name and the hull body. In Python, run
    `shipshape baseline design.sc --hull Hull --loading loading.json --name Concept --out baseline.json`.
-2. Make the assembly (section 3c, steps 1 to 3).
-3. Run `shipshape compare design.sc --baseline baseline.json --report compare.md`.
-4. Read the flags. A group that is "not modelled" keeps its baseline value. Set your own flag
-   limits with `--limits`: the defaults have no reference.
-
-The plugin entries for this come in a later step.
+3. Make the assembly (section 3c, steps 1 to 3).
+4. In the plugin, run **Compare with baseline**. In Python, run
+   `shipshape compare design.sc --baseline baseline.json --report compare.md`.
+5. Read the flags. A group that is "not modelled" keeps its baseline value. Set your own flag
+   limits: the defaults have no reference.
 
 ## 4. Check the hull form
 
@@ -273,7 +274,7 @@ CI does steps 1 to 3 on each push and each week against the latest SolidCraft.
 | Resistance | `resistance` | `shipshape resistance` |
 | Assembly roles | `assembly-role` | `--role`, or the component property |
 | Assembly weights and envelope | `assembly-weights` | `shipshape assembly` |
-| Baseline and compare | - | `shipshape baseline`, `shipshape compare` |
+| Baseline and compare | `baseline`, `baseline-compare` | `shipshape baseline`, `shipshape compare` |
 | Table of offsets | `export-lines`, `lines-drawing` | `shipshape offsets` |
 | Lines plan | `lines-drawing`, `export-lines` | - |
 | Arrangement drawing | `arrangement-drawing` | - |
