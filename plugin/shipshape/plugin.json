@@ -1,7 +1,7 @@
 {
   "id": "shipshape",
   "name": "Shipshape",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Marine architecture: upright hydrostatics, equilibrium, GZ, KN and IS Code 2.2 criteria of a hull body, and its calm-water resistance. Phase 3 of the Shipshape plugin.",
   "min_host_version": "0.62.0",
   "capabilities": [
