@@ -344,7 +344,7 @@ Units: t, m, m³, t/m³. Positions are in the ship frame.
 
 | Part | Rules |
 | --- | --- |
-| Weight item | `group` is `lightship` or `deadweight`. Give `mass`, `lcg`, `tcg` and `vcg`, or a `body`. A body gives its mass and centre from its material. A typed `mass` replaces the material mass and keeps the body's centre |
+| Weight item | `group` is `lightship` or `deadweight`. Give `mass`, `lcg`, `tcg` and `vcg`, or a `body`. A body gives its mass and centre from its material. A typed `mass` replaces the material mass and keeps the body's centre. `weight_group` (optional) is the sub-assembly that replaces the item in a compare (section 16) |
 | Tank | A closed `body`, or a `box` that cuts the inside of the hull. Leave out an axis of the box for no cut on that axis. Tanks are moulded: no plate thickness or structure is taken off |
 | Fill | A % of the tank volume, or `{"volume": m³}`. The fill plane is level, with the ship upright |
 | Free-surface moment | Density × the second moment of the fill plane about its own longitudinal axis (the largest value, as the IS Code takes for a tank that is not full). A full or empty tank has none |
@@ -455,7 +455,8 @@ CSV (the table) or JSON (the measured inputs, the inputs used and the table).
 ## 16. Assembly analysis
 
 **Plugin:** `assembly-role`, `assembly-weights`. **Python:** `shipshape assembly`,
-`assembly.read`, `assembly.make_envelope`. **Spec:** AS-01 to AS-06, AS-11. See
+`assembly.read`, `assembly.make_envelope`, `shipshape baseline`, `shipshape compare`.
+**Spec:** AS-01 to AS-06, AS-08, AS-09, AS-11. See
 [assembly.md](assembly.md).
 
 **Assembly role** sets the role of one component:
@@ -491,6 +492,35 @@ conditions, but stay in the item list.
 is then not in the envelope. A body with no material gets 1.29 g/cm³ from SolidCraft: a warning
 comes. The plugin does not keep the envelope unless you select it, so the other entries do not
 see it.
+
+### Baseline and compare
+
+**Python:** `shipshape baseline`, `shipshape compare`, `shipshape.compare`. **Spec:** AS-08,
+AS-09. **Plugin:** not yet. See [assembly.md](assembly.md#baseline-and-compare-as-08-as-09).
+
+| Input | Python option | Default |
+| --- | --- | --- |
+| Baseline name | `--name` | Necessary |
+| Hull of the abstract design | `--hull` | Necessary |
+| Loading data | `--loading` | Necessary. Give lightship items a `weight_group` |
+| Conditions | `--conditions` | All |
+| Criteria | `--criteria` | `is2008-2.2`. A criteria file is kept in the baseline |
+| Heel angles | `--heels` | 0:80:5 |
+| Baseline file, for the compare | `--baseline` | Necessary |
+| Hull of the assembly | `--role`, `--envelope-from`, `--cap` | The `envelope` and `appendage` bodies |
+| Flag limits | `--limits mass=5,draft=0.05,gmt=10` | No reference: set your own |
+
+**Outputs:** the baseline (JSON). The compare (JSON and a Markdown report): the weight groups
+(modelled, not modelled, new), the lightship, each condition (displacement, KG with free
+surface, draft, trim, heel, GMt, maximum GZ and its angle) and each criterion, with the change
+and the flags.
+
+**Method:** the compare takes the loading data of the baseline. In each condition that has
+lightship items, the weight groups of the assembly replace the items of the same group. Then it
+runs the same conditions, criteria and heel angles on the hull of the assembly.
+
+**Limits:** the compare does not compare the hydrostatic tables. A hull change gives a note
+only (volume and area).
 
 ## 17. Table of offsets and lines plan
 

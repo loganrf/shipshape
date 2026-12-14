@@ -1,7 +1,8 @@
 # Analysis of an assembly (phase 6)
 
-As of 13 Dec 2026. Phase 6 steps A1 (Python) and A2 (plugin entries `assembly-role` and
-`assembly-weights`) are done. The plan is in the
+As of 14 Dec 2026. Phase 6 steps A1 (Python) and A2 (plugin entries `assembly-role` and
+`assembly-weights`) are done. Step A3 (baseline and compare) is done in Python; the plugin
+entries come next. The plan is in the
 scope document "Shipshape: analysis of SolidCraft assemblies (scope)".
 
 A detailed design is an assembly: components (sub-assemblies) that hold bodies, and each
@@ -110,6 +111,46 @@ weight groups as lightship items (`Assembly: <group>`), takes the items of the l
 estimate out of each condition, and adds the condition "Lightship (assembly)". The run also
 gives the floating position of the lightship (draft, trim, heel, GMt), unless `--no-afloat`.
 
+## Baseline and compare (AS-08, AS-09)
+
+Use the compare to see how far the detailed assembly is from the abstract design.
+
+1. Make the abstract design: a hull body and loading data with an estimate of the lightship.
+   Give each lightship item a `weight_group` with the name of the top-level sub-assembly that
+   will replace it. An item with no `weight_group` uses its name, without the prefix
+   `Estimate: ` or `Assembly: `.
+2. Keep a baseline. It holds the inputs (the loading data and the criteria) and the result of
+   each condition (displacement, draft, trim, heel, GMt, KG, maximum GZ and its angle, and
+   each criterion).
+3. Make the assembly. Then compare the assembly with the baseline.
+
+```bash
+shipshape baseline design.sc --hull Hull --loading loading.json --name Concept --out baseline.json
+shipshape compare design.sc --baseline baseline.json --report compare.md --out compare.json
+```
+
+The compare runs the conditions of the baseline again on the hull of the assembly. In each
+condition, a weight group of the assembly replaces the baseline items of that group. The
+deadweight items and the tank fills do not change.
+
+- A baseline group with no sub-assembly of that name is "not modelled". Its baseline value
+  stays in the conditions. Thus you can compare before the assembly is complete.
+- A sub-assembly with no baseline group is "new". It is added to the lightship.
+- When the volume or the area of the hull changes, a note tells you.
+
+The report has three tables: weight groups, conditions and criteria. A change larger than a
+limit gets a flag:
+
+| Quantity | Default limit | Option |
+| --- | --- | --- |
+| Mass of a weight group, and of the lightship | 5 % of the baseline lightship mass | `--limits mass=5` |
+| Draft | 0.05 m | `--limits draft=0.05` |
+| GMt | 10 % of the baseline GMt | `--limits gmt=10` |
+| A criterion that passed and now fails | Always a flag | - |
+
+The default limits have no reference. Set your own limits. `shipshape compare` gives exit code 1
+when there is a flag.
+
 ## Plugin
 
 The plugin host allows the commands that A2 uses (`component.list`, `component.metadata`,
@@ -129,9 +170,18 @@ times.
 | Equilibrium draft against the closed form of a box | 1 mm | Pass |
 | The same with the envelope made from the plates (command line) | 1 mm | Pass |
 
+## Validation: V-11
+
+`tests/test_compare.py`: a baseline of the abstract box barge, with lightship items equal to the
+weight groups of the V-10 assembly. The compare of the assembly with that baseline gives zero
+change (1e-6) and no flag. The baseline is also written to JSON and read again first. Other
+tests check a group that is not modelled, the flags (mass, draft, GMt and a GM0 criterion that
+fails), a hull change, and the command line.
+
 ## Not done yet
 
 - A leak check that finds the position of a gap. A1 lists the compartments only.
 - A tolerance that closes small gaps (the `offset` option of `solid.combine`).
-- Baseline and compare (step A3), windage and inertia (step A4).
+- Plugin entries for baseline and compare (step A3, second part).
+- Windage and inertia from the assembly (step A4). Drawings of the compare (step A5).
 - A test on a curved hull of plates.

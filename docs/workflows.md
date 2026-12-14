@@ -93,6 +93,18 @@ not draw sections and it does not loft.
    body in the design** in step 4, and give the component of the envelope the role `envelope`
    (or select the body `Envelope` as the hull).
 
+### 3d. Compare the assembly with the abstract design (phase 6)
+
+1. Before you make the assembly, keep a baseline of the abstract design. In the loading data,
+   give each lightship item a `weight_group` with the name of its future sub-assembly. Then run
+   `shipshape baseline design.sc --hull Hull --loading loading.json --name Concept --out baseline.json`.
+2. Make the assembly (section 3c, steps 1 to 3).
+3. Run `shipshape compare design.sc --baseline baseline.json --report compare.md`.
+4. Read the flags. A group that is "not modelled" keeps its baseline value. Set your own flag
+   limits with `--limits`: the defaults have no reference.
+
+The plugin entries for this come in a later step.
+
 ## 4. Check the hull form
 
 Do this before the stability and resistance work.
@@ -196,6 +208,7 @@ CI does steps 1 to 3 on each push and each week against the latest SolidCraft.
 | Resistance | `resistance` | `shipshape resistance` |
 | Assembly roles | `assembly-role` | `--role`, or the component property |
 | Assembly weights and envelope | `assembly-weights` | `shipshape assembly` |
+| Baseline and compare | - | `shipshape baseline`, `shipshape compare` |
 | Table of offsets | `export-lines`, `lines-drawing` | `shipshape offsets` |
 | Lines plan | `lines-drawing`, `export-lines` | - |
 | Arrangement drawing | `arrangement-drawing` | - |

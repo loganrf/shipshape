@@ -402,7 +402,8 @@ def with_assembly(data: dict, asm: Assembly, replace_estimate: bool = True,
     out = dict(data)
     kept = [i for i in data.get("items", []) if not str(i.get("name", "")).startswith(PREFIX)]
     new = [{"name": i.name, "group": "lightship", "mass": round(i.mass, 6), "lcg": round(i.lcg, 6),
-            "tcg": round(i.tcg, 6), "vcg": round(i.vcg, 6)} for i in asm.items()]
+            "tcg": round(i.tcg, 6), "vcg": round(i.vcg, 6), "weight_group": i.name[len(PREFIX):]}
+           for i in asm.items()]
     out["items"] = kept + new
     names = [i["name"] for i in new]
     conds = [{**c, "items": [n for n in c.get("items", []) if not str(n).startswith(gone)] + names}
