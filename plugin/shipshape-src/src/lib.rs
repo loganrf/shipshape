@@ -58,6 +58,7 @@ pub mod plots;
 pub mod propulsion;
 pub mod resistance;
 pub mod lightship;
+pub mod planing;
 pub mod sheets;
 pub mod stab;
 pub mod tables;
@@ -85,6 +86,7 @@ impl Guest for Plugin {
             "kn-table" => kn_table(&p)?,
             "resistance" => resistance_entry(&p)?,
             "propulsion" => propulsion_entry(&p)?,
+            "planing" => planing_entry(&p)?,
             "cfd-case" => cfd_case_entry(&p)?,
             "cfd-import" => cfd_import_entry(&p)?,
             "weight-item" => weight_item(&p)?,
@@ -384,6 +386,74 @@ fn resistance_entry(p: &Value) -> Result<Value, PluginError> {
     Ok(out)
 }
 
+/// `planing`: planing hull resistance, Savitsky (1964), as `shipshape planing`. The weight and
+/// G come from a loading condition or the form; the chine beam and the deadrise are measured at
+/// the section at the LCG unless the form gives them.
+fn planing_entry(p: &Value) -> Result<Value, PluginError> {
+    let pos = |k: &str| p[k].as_f64().filter(|v| *v > 0.0);
+    let first = p["speed_first_kn"].as_f64().unwrap_or(10.0);
+    let last = p["speed_last_kn"].as_f64().unwrap_or(40.0);
+    let n = p["speed_count"].as_u64().unwrap_or(7).clamp(1, 100) as usize;
+    if !(first > 0.0 && last >= first && last <= 100.0) {
+        return Err(invalid("speed_last_kn", "give speeds from 0 to 100 kn, the last not below the first"));
+    }
+    let speeds: Vec<f64> = (0..n).map(|i| if n == 1 { first } else { first + (last - first) * i as f64 / (n - 1) as f64 }).collect();
+    let simple = p["simple"].as_bool().unwrap_or(false);
+    let has_hull = p["hull"].as_array().is_some_and(|a| !a.is_empty());
+    let cond_name = p["condition"].as_str().map(str::trim).filter(|s| !s.is_empty());
+    let (mut disp, mut lcg, mut vcg) = (pos("displacement_t"), p["lcg_m"].as_f64(), pos("vcg_m"));
+    let mut whole = Vec::new();
+    let mut measured = Value::Null;
+    let mut rho = p["density"].as_f64().unwrap_or(1.025) * 1000.0;
+    let mut condition = Value::Null;
+    let mut hull_names = String::new();
+    let (mut beam, mut beta, mut x_t) = (pos("beam_mm").map(|v| v * 1e-3), p["deadrise_deg"].as_f64().filter(|v| *v > 0.0), 0.0);
+    if has_hull {
+        let (hull, w) = hull_input(p)?;
+        rho = hull.density * 1000.0;
+        if let Some(name) = cond_name {
+            control::progress(0.1, "loading condition");
+            let c = loading::evaluate(&loading::load()?, &hull, name)?;
+            disp = Some(host::num(&c["displacement"]));
+            lcg = Some(host::num(&c["lcg"]));
+            if vcg.is_none() {
+                vcg = Some(host::num(&c["kg"]));
+            }
+            condition = json!(name);
+        }
+        let l = lcg.ok_or_else(|| invalid("lcg_m", "give the LCG, or a loading condition"))?;
+        control::progress(0.4, "measure the hull");
+        let m = planing::measure(&hull, l)?;
+        beam = beam.or(m["beam"].as_f64());
+        beta = beta.or(m["deadrise"].as_f64());
+        x_t = host::num(&m["x_transom"]);
+        measured = m;
+        whole = w;
+        hull_names = hull.bodies.join(", ");
+    } else if cond_name.is_some() {
+        return Err(invalid("hull", "pick the hull for a loading condition"));
+    }
+    let disp = disp.ok_or_else(|| invalid("displacement_t", "give the displacement, or a loading condition"))?;
+    let lcg = lcg.ok_or_else(|| invalid("lcg_m", "give the LCG, or a loading condition"))?;
+    let (Some(beam), Some(beta)) = (beam, beta) else {
+        return Err(invalid("beam_mm", "give the chine beam and the deadrise, or pick the hull to measure them"));
+    };
+    let inp = planing::Planing { displacement: disp, beam, deadrise: beta, lcg: lcg - x_t, vcg: if simple { None } else { vcg },
+                                 f: p["f_m"].as_f64().unwrap_or(0.0), epsilon: p["epsilon_deg"].as_f64().unwrap_or(0.0),
+                                 rho, nu: 1.1883e-6, dcf: p["dcf"].as_f64().unwrap_or(0.0004) };
+    if inp.lcg <= 0.0 || !(0.0..60.0).contains(&inp.deadrise) {
+        return Err(invalid("lcg_m", "the LCG must be forward of the transom, and the deadrise from 0 to 60 degrees"));
+    }
+    let rows = planing::savitsky(&inp, &speeds);
+    let mut out = json!({"method": "Savitsky (1964), planing hull", "condition": condition, "inputs": inp.to_json(),
+                         "measured": measured, "rows": rows});
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::PLANING, &planing::text(note::PLANING, &out), &whole)?;
+    }
+    out["drawing"] = json!(plots::planing(p, &out, if hull_names.is_empty() { "planing hull" } else { &hull_names })?);
+    Ok(out)
+}
+
 /// What `resistance_run` gives: the reply of `resistance` and what `propulsion` needs.
 struct ResistanceRun {
     hull: hydro::Hull,
@@ -463,11 +533,18 @@ fn resistance_run(p: &Value) -> Result<ResistanceRun, PluginError> {
     if p["s_formula"].as_bool().unwrap_or(false) {
         used.s = None;
     }
+    let mut speeds = speeds;
+    if p["hull_speed"].as_bool().unwrap_or(false) {
+        let (kept, note) = resistance::up_to_hull_speed(&speeds, used.l);
+        speeds = kept;
+        m.notes.extend(note);
+    }
     let method = p["method"].as_str().unwrap_or("holtrop");
     let rows = resistance::resistance(&used, &speeds, method)?;
     let measured = m.to_json();
     let out = json!({"method": resistance::method_name(method).unwrap_or_default(), "draft": t * 1e-3, "condition": afloat,
-                     "measured": measured, "used": used.to_json(), "rows": rows, "frame": hull.frame.to_json()});
+                     "measured": measured, "used": used.to_json(), "hull_speed_kn": resistance::hull_speed(used.l),
+                     "rows": rows, "frame": hull.frame.to_json()});
     Ok(ResistanceRun { hull, whole, used, rows, lines, out })
 }
 
@@ -529,7 +606,7 @@ fn cfd_case_entry(p: &Value) -> Result<Value, PluginError> {
         names.push(path);
     }
     let plan = cfd::plan(&setup);
-    let mut out = json!({"case": name, "files": names, "written": write_files, "setup": setup.to_json(), "meshes": plan.meshes,
+    let out = json!({"case": name, "files": names, "written": write_files, "setup": setup.to_json(), "meshes": plan.meshes,
                          "runs": plan.runs, "chord_mm": used_chord, "condition": c, "triangles": case.t.len()});
     if p["note"].as_bool().unwrap_or(true) {
         let mut t = format!("{}\nCase folder {name} in the plugin's export folder{}.\n", note::CFD_CASE,
@@ -673,7 +750,7 @@ fn propulsion_entry(p: &Value) -> Result<Value, PluginError> {
     let res = propulsion::propulsion(&r.used, &r.rows, &prop, opt("design_speed_kn"), fuel.as_ref())?;
     let mut out = json!({"method": "Holtrop and Mennen (1982) w, t, etaR; Wageningen B-series (Oosterveld and van Oossanen 1975); Keller",
         "resistance_method": p["method"].as_str().unwrap_or("holtrop"),
-        "draft": r.out["draft"], "condition": r.out["condition"], "used": r.out["used"],
+        "draft": r.out["draft"], "condition": r.out["condition"], "used": r.out["used"], "hull_speed_kn": r.out["hull_speed_kn"],
         "fuel": fuel.as_ref().map(|f| f.to_json()), "propeller": prop.to_json(), "result": res,
         "resistance": r.rows, "measured": r.out["measured"], "frame": r.out["frame"]});
     if p["note"].as_bool().unwrap_or(true) {

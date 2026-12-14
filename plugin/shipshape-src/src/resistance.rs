@@ -332,6 +332,28 @@ pub fn method_name(method: &str) -> Option<&'static str> {
     }
 }
 
+/// kn per √(LWL in ft): the classic hull speed, Fn 0.40.
+pub const HULL_SPEED_RATIO: f64 = 1.34;
+
+/// kn, the hull speed 1.34 √LWL (LWL in ft) of the waterline length `lwl` (m), to 0.01 kn.
+pub fn hull_speed(lwl: f64) -> f64 {
+    (HULL_SPEED_RATIO * (lwl / 0.3048).sqrt() * 100.0).round() / 100.0
+}
+
+/// The speeds not above the hull speed. When speeds are left out, the hull speed becomes the
+/// last speed. Also gives a note when speeds are left out (as Python `up_to_hull_speed`).
+pub fn up_to_hull_speed(speeds_kn: &[f64], lwl: f64) -> (Vec<f64>, Option<String>) {
+    let vh = hull_speed(lwl);
+    let mut kept: Vec<f64> = speeds_kn.iter().copied().filter(|v| *v <= vh + 1e-9).collect();
+    if kept.len() == speeds_kn.len() {
+        return (kept, None);
+    }
+    if kept.iter().copied().fold(f64::NEG_INFINITY, f64::max) < vh - 1e-6 {
+        kept.push(vh);
+    }
+    (kept, Some(format!("speeds above the hull speed {vh:.2} kn (1.34 √LWL ft) are left out")))
+}
+
 pub fn resistance(p: &Particulars, speeds_kn: &[f64], method: &str) -> Result<Vec<Value>, PluginError> {
     match method {
         "holtrop" => holtrop_mennen(p, speeds_kn),
@@ -393,7 +415,7 @@ fn below(hull: &Hull, names: &[String], t: f64, xm: Option<f64>) -> Result<Vec<B
 
 /// Half-breadths (mm) at the points (x, z) in mm, by bisection with `inspect.classify_points`,
 /// as `offsets.offsets`.
-fn half_breadths(hull: &Hull, whole: &[Body], pts: &[(f64, f64)]) -> Result<Vec<f64>, PluginError> {
+pub fn half_breadths(hull: &Hull, whole: &[Body], pts: &[(f64, f64)]) -> Result<Vec<f64>, PluginError> {
     let fr = hull.frame;
     let y_out = whole.iter().map(|b| { let y = fr.extent(b.lo, b.hi, 1); y.0.abs().max(y.1.abs()) })
         .fold(0.0, f64::max) * 1.01 + 1.0;

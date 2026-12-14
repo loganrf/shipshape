@@ -1088,6 +1088,11 @@
       "minimum": 1,
       "maximum": 100
     },
+    "rs_hull_speed": {
+      "type": "boolean",
+      "title": "Stop at the hull speed (1.34 √LWL ft, about Fn 0.40)",
+      "default": false
+    },
     "rs_stern": {
       "type": "string",
       "title": "Stern shape",
@@ -1682,6 +1687,101 @@
           "title": "Floodable length curve"
         }
       ]
+    },
+    "pl_hull": {
+      "type": "array",
+      "title": "Hull bodies (optional: to measure the beam and deadrise, and for a condition)",
+      "description": "The closed hull body (or bodies). Leave it empty to use the bodies with the role envelope or appendage.",
+      "minItems": 0,
+      "maxItems": 8,
+      "x-solidcraft-selection": {
+        "version": 1,
+        "accept": [
+          "body"
+        ]
+      }
+    },
+    "pl_condition": {
+      "type": "string",
+      "title": "Loading condition (blank: the weight and G below)",
+      "default": ""
+    },
+    "pl_disp": {
+      "type": "number",
+      "title": "Displacement (when no loading condition)",
+      "default": 0,
+      "minimum": 0,
+      "unit": "t"
+    },
+    "pl_lcg": {
+      "type": "number",
+      "title": "LCG from AP (no hull: from the transom), m",
+      "default": 0
+    },
+    "pl_vcg": {
+      "type": "number",
+      "title": "VCG above the keel, m (0: the KG of the condition, or the simple case)",
+      "default": 0,
+      "minimum": 0
+    },
+    "pl_simple": {
+      "type": "boolean",
+      "title": "Simple case: all forces through G, thrust horizontal",
+      "default": false
+    },
+    "pl_f": {
+      "type": "number",
+      "title": "Thrust line below G, m (general case)",
+      "default": 0
+    },
+    "pl_eps": {
+      "type": "number",
+      "title": "Thrust line angle to the keel, degrees (general case)",
+      "default": 0
+    },
+    "pl_beam": {
+      "type": "number",
+      "title": "Chine beam (0: measure at the LCG)",
+      "default": 0,
+      "minimum": 0,
+      "unit": "mm"
+    },
+    "pl_beta": {
+      "type": "number",
+      "title": "Deadrise, degrees (0: measure at the LCG)",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 60
+    },
+    "pl_dcf": {
+      "type": "number",
+      "title": "Roughness allowance ΔCF",
+      "default": 0.0004,
+      "minimum": 0
+    },
+    "pl_first": {
+      "type": "number",
+      "title": "First speed (kn)",
+      "default": 10,
+      "minimum": 0
+    },
+    "pl_last": {
+      "type": "number",
+      "title": "Last speed (kn)",
+      "default": 40,
+      "minimum": 0
+    },
+    "pl_count": {
+      "type": "integer",
+      "title": "Number of speeds",
+      "default": 7,
+      "minimum": 1,
+      "maximum": 100
+    },
+    "draw_pl_chart": {
+      "type": "boolean",
+      "title": "Drawing: resistance and trim charts",
+      "default": false
     }
   },
   "runtime": {
@@ -2159,6 +2259,9 @@
             "speed_count": {
               "$ref": "#/$defs/rs_count"
             },
+            "hull_speed": {
+              "$ref": "#/$defs/rs_hull_speed"
+            },
             "stern": {
               "$ref": "#/$defs/rs_stern"
             },
@@ -2237,6 +2340,9 @@
             },
             "speed_count": {
               "$ref": "#/$defs/rs_count"
+            },
+            "hull_speed": {
+              "$ref": "#/$defs/rs_hull_speed"
             },
             "stern": {
               "$ref": "#/$defs/rs_stern"
@@ -2318,6 +2424,88 @@
             },
             "draw_chart": {
               "$ref": "#/$defs/draw_pr_chart"
+            },
+            "draw_table": {
+              "$ref": "#/$defs/draw_table"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            }
+          }
+        }
+      },
+      {
+        "name": "planing",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Planing hull resistance (Savitsky)",
+          "x-solidcraft-icon": "icons/planing.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/pl_hull"
+            },
+            "condition": {
+              "$ref": "#/$defs/pl_condition"
+            },
+            "displacement_t": {
+              "$ref": "#/$defs/pl_disp"
+            },
+            "lcg_m": {
+              "$ref": "#/$defs/pl_lcg"
+            },
+            "vcg_m": {
+              "$ref": "#/$defs/pl_vcg"
+            },
+            "simple": {
+              "$ref": "#/$defs/pl_simple"
+            },
+            "f_m": {
+              "$ref": "#/$defs/pl_f"
+            },
+            "epsilon_deg": {
+              "$ref": "#/$defs/pl_eps"
+            },
+            "beam_mm": {
+              "$ref": "#/$defs/pl_beam"
+            },
+            "deadrise_deg": {
+              "$ref": "#/$defs/pl_beta"
+            },
+            "dcf": {
+              "$ref": "#/$defs/pl_dcf"
+            },
+            "speed_first_kn": {
+              "$ref": "#/$defs/pl_first"
+            },
+            "speed_last_kn": {
+              "$ref": "#/$defs/pl_last"
+            },
+            "speed_count": {
+              "$ref": "#/$defs/pl_count"
+            },
+            "density": {
+              "$ref": "#/$defs/density"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            },
+            "draw_chart": {
+              "$ref": "#/$defs/draw_pl_chart"
             },
             "draw_table": {
               "$ref": "#/$defs/draw_table"

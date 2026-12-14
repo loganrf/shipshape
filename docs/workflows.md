@@ -270,6 +270,10 @@ See [analyses.md, section 24](analyses.md#24-iso-12217-1) and [iso12217.md](iso1
 For the propeller, the engine power and the range, run **Propulsion, power and range**
 (`shipshape propulsion`, see [propulsion.md](propulsion.md)).
 
+For a planing hull (CV = V / √(g b) above 1.5), run **Planing hull resistance (Savitsky)**
+(`shipshape planing`, see [planing.md](planing.md)). Give the deadrise and the chine beam, or pick
+the hull to measure them at the LCG.
+
 To check the resistance with CFD (OpenFOAM, see [cfd.md](cfd.md)):
 
 1. Install openfoam.org 13 ([cfd.md, section 1](cfd.md#1-install-openfoam)).

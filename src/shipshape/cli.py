@@ -27,6 +27,9 @@
                               [--appendages Rudder Skeg | --sapp 4.5] [--k2 1.5] [--ie-formula] [--s-formula]
                               [--out resistance.json|.csv]
     shipshape propulsion design.sc --hull Hull (--draft 1.2 | --loading l.json --condition C) --D 0.9 [--screws 2] [--rpm 600]
+    shipshape planing [design.sc --hull Hull] (--loading l.json --condition C | --displacement 4.5 --lcg 4.4)
+                              [--vcg 0.6 --f 0 --epsilon 0] [--beam 2.4] [--deadrise 12.5] --speeds 20:60:5
+                              [--dcf 0.0004] [--out planing.json|.csv]
     shipshape cfd-case design.sc --hull Hull (--draft 1.2 | --loading l.json --condition C) --speeds 8,9,10
                               --out case-folder [--cells 16] [--hull-level 4] [--layers 3] [--iterations 2000]
                               [--np 4] [--full] [--mesh-study] [--design-speed 9]
@@ -434,8 +437,14 @@ def _resistance(args, fuel_tanks=None):
             m = measure(cad, hull, args.draft, **kw)
         took = time.perf_counter() - t
     p = with_formulas(m.particulars, ie=args.ie_formula, s=args.s_formula)
+    speeds = _range(args.speeds)
+    if getattr(args, "hull_speed", False):
+        from .resistance import up_to_hull_speed
+
+        speeds, _, extra = up_to_hull_speed(speeds, p.L)
+        m.notes.extend(extra)
     try:
-        rows = resistance(p, _range(args.speeds), args.method)
+        rows = resistance(p, speeds, args.method)
     except ValueError as e:
         raise SystemExit(str(e))
     return m, p, rows, fl, fuel, took
@@ -447,16 +456,64 @@ def is_fuel_tank(name: str) -> bool:
 
 
 def cmd_resistance(args) -> int:
-    from .resistance import COLUMNS as RCOLS, METHOD_NAMES
+    from .resistance import COLUMNS as RCOLS, METHOD_NAMES, hull_speed
 
     m, p, rows, fl, _, took = _resistance(args, fuel_tanks=False)
     if args.out and args.out.endswith(".csv"):
         _write_table(args.out, RCOLS, [[getattr(r, c) for c in RCOLS] for r in rows])
     else:
         _dump(args.out, {"method": METHOD_NAMES[args.method], "draft": args.draft,
-                         "condition": fl.as_dict() if fl else None, "measured": m.as_dict(), "used": p.as_dict(), "rows": [r.as_dict() for r in rows]})
+                         "condition": fl.as_dict() if fl else None, "measured": m.as_dict(), "used": p.as_dict(),
+                         "hull_speed_kn": round(hull_speed(p.L), 2), "rows": [r.as_dict() for r in rows]})
     notes = list(dict.fromkeys(m.notes + [n for r in rows for n in r.notes]))
     print(f"measured in {took:.1f} s" + (f"; {len(notes)} notes: " + "; ".join(notes) if notes else ""), file=sys.stderr)
+    return 0
+
+
+def cmd_planing(args) -> int:
+    """Planing hull resistance, Savitsky (1964)."""
+    from .loading import Loading
+    from .planing import COLUMNS as PCOLS, Planing, measure, savitsky
+
+    disp, lcg, vcg, cond = args.displacement, args.lcg, args.vcg, None
+    measured = None
+    if args.condition and not (args.loading and args.design):
+        raise SystemExit("--condition needs the design and --loading")
+    if not args.condition and (disp is None or lcg is None):
+        raise SystemExit("give --displacement and --lcg, or --loading and --condition")
+    beam, beta, x_t = args.beam, args.deadrise, args.transom
+    if args.design:
+        if not args.hull:
+            raise SystemExit("give --hull with the design")
+        with _open(args.design, [args.out, args.loading]) as cad:
+            hull = _hull(args)
+            if args.condition:
+                c = Loading.from_json(json.loads(Path(args.loading).read_text())).evaluate(cad, hull, args.condition)
+                disp, lcg = c.displacement, c.lcg
+                vcg = c.kg if vcg is None and not args.simple else vcg
+                cond = args.condition
+            measured = measure(cad, hull, lcg)
+        beam = beam if beam is not None else measured.beam
+        beta = beta if beta is not None else measured.deadrise
+        x_t = x_t if x_t is not None else measured.x_transom
+    if beam is None or beta is None:
+        raise SystemExit("give --beam and --deadrise (or the design and --hull, to measure them)")
+    x_t = x_t or 0.0
+    try:
+        p = Planing(displacement=disp, beam=beam, deadrise=beta, lcg=lcg - x_t, vcg=None if args.simple else vcg,
+                    f=args.f, epsilon=args.epsilon, rho=density(args.density) * 1000, dcf=args.dcf)
+    except ValueError as e:
+        raise SystemExit(str(e))
+    rows = savitsky(p, _range(args.speeds))
+    if args.out and args.out.endswith(".csv"):
+        _write_table(args.out, PCOLS, [[getattr(r, c) for c in PCOLS] for r in rows])
+    else:
+        _dump(args.out, {"method": "Savitsky (1964), planing hull", "condition": cond, "inputs": p.as_dict(),
+                         "measured": measured.as_dict() if measured else None, "rows": [r.as_dict() for r in rows]})
+    notes = list(dict.fromkeys((measured.notes if measured and (args.beam is None or args.deadrise is None) else [])
+                               + [n for r in rows for n in r.notes]))
+    if notes:
+        print(f"{len(notes)} notes: " + "; ".join(notes), file=sys.stderr)
     return 0
 
 
@@ -541,6 +598,7 @@ def cmd_cfd_import(args) -> int:
 
 def cmd_propulsion(args) -> int:
     from .propulsion import COLUMNS as PCOLS, Fuel, Propeller, propulsion
+    from .resistance import hull_speed
 
     m, p, rows, fl, fuel_mass, took = _resistance(args, fuel_tanks=args.fuel_tanks)
     if args.fuel_mass is not None:
@@ -560,7 +618,7 @@ def cmd_propulsion(args) -> int:
         _dump(args.out, {"method": "Holtrop and Mennen (1982) w, t, etaR; Wageningen B-series (Oosterveld and "
                                    "van Oossanen 1975); Keller", "resistance_method": args.method, "draft": args.draft,
                          "condition": fl.as_dict() if fl else None, "used": p.as_dict(),
-                         "fuel": fuel.__dict__ if fuel else None, "propeller": prop.__dict__,
+                         "hull_speed_kn": round(hull_speed(p.L), 2), "fuel": fuel.__dict__ if fuel else None, "propeller": prop.__dict__,
                          "result": res.as_dict(), "resistance": [r.as_dict() for r in rows]})
     notes = list(dict.fromkeys(m.notes + res.notes + [n for q in res.points for n in q.notes]))
     print(f"measured in {took:.1f} s; P/D {res.pd:.3f}, AE/A0 {res.ear:.3f}"
@@ -863,6 +921,8 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--loading", help="loading JSON file, for --condition")
     q.add_argument("--condition", help="a loading condition: its floating position gives the drafts at AP and FP")
     q.add_argument("--speeds", default="2:12:1", help="kn: a,b,c or a:b:step")
+    q.add_argument("--hull-speed", action="store_true",
+                   help="stop at the hull speed 1.34 √LWL (LWL in ft, about Fn 0.40): faster speeds are left out")
     q.add_argument("--method", choices=["holtrop", "dsyhs", "oortmerssen"], default="holtrop",
                    help="holtrop (ships), dsyhs (sailing yacht canoe body), oortmerssen (small ships)")
     q.add_argument("--stern", choices=["pram", "v", "normal", "u"], default="normal", help="stern shape (Cstern)")
@@ -880,6 +940,8 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--loading", help="loading JSON file, for --condition")
     q.add_argument("--condition", help="a loading condition: drafts at AP and FP, and the fuel on board")
     q.add_argument("--speeds", default="2:12:1", help="kn: a,b,c or a:b:step")
+    q.add_argument("--hull-speed", action="store_true",
+                   help="stop at the hull speed 1.34 √LWL (LWL in ft, about Fn 0.40): faster speeds are left out")
     q.add_argument("--method", choices=["holtrop", "dsyhs", "oortmerssen"], default="holtrop",
                    help="holtrop (ships), dsyhs (sailing yacht canoe body), oortmerssen (small ships)")
     q.add_argument("--stern", choices=["pram", "v", "normal", "u"], default="normal", help="stern shape (Cstern)")
@@ -907,6 +969,27 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--aux-kw", type=float, default=0.0, help="kW, other loads on the same fuel")
     q.add_argument("--margin", type=float, default=15.0, help="%% sea margin on the brake power for the range")
     q.set_defaults(fn=cmd_propulsion)
+
+    q = sub.add_parser("planing", help="planing hull resistance and effective power, Savitsky 1964")
+    q.add_argument("design", nargs="?", help="the design (to measure the beam and deadrise, and for --condition)")
+    q.add_argument("--hull", nargs="+", help="hull body name(s)")
+    q.add_argument("--density", default="seawater")
+    q.add_argument("--out")
+    frame_args(q)
+    q.add_argument("--loading", help="loading JSON file, for --condition")
+    q.add_argument("--condition", help="a loading condition: its displacement, LCG and KG")
+    q.add_argument("--displacement", type=float, help="t")
+    q.add_argument("--lcg", type=float, help="m, ship frame (from AP), or from the transom with no design")
+    q.add_argument("--vcg", type=float, help="m above the keel (general case; default with --condition: KG)")
+    q.add_argument("--simple", action="store_true", help="the simple case: all forces through G, thrust horizontal")
+    q.add_argument("--f", type=float, default=0.0, help="m, thrust line below G (general case)")
+    q.add_argument("--epsilon", type=float, default=0.0, help="degrees, thrust line to the keel (general case)")
+    q.add_argument("--beam", type=float, help="m, chine beam (default: measured at the LCG)")
+    q.add_argument("--deadrise", type=float, help="degrees (default: measured at the LCG)")
+    q.add_argument("--transom", type=float, help="m, ship frame x of the transom (default: the aft end of the hull)")
+    q.add_argument("--dcf", type=float, default=0.0004, help="roughness allowance ΔCF")
+    q.add_argument("--speeds", default="10:40:5", help="kn: a,b,c or a:b:step")
+    q.set_defaults(fn=cmd_planing)
 
     q = sub.add_parser("cfd-case", help="an OpenFOAM resistance case at the draft or condition (CF-01 to CF-09, CF-11)")
     hull_args(q, lpp=False, required=False)

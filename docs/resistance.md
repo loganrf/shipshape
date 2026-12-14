@@ -21,7 +21,9 @@ shipshape resistance tests/data/hull-100ft.sc --hull Hull --forward +Y --draft 1
 
 Options: `--stern pram|v|normal|u` (Cstern), `--appendages` (bodies) or `--sapp` (m²),
 `--k2` (1+k2 of the appendages), `--ie-formula` and `--s-formula` (use Holtrop's formulas
-in place of the measured iE and S). An output file that ends in `.csv` gets the table only.
+in place of the measured iE and S), `--hull-speed` (stop at the hull speed 1.34 √LWL, LWL
+in ft, about Fn 0.40: faster speeds are left out, the hull speed becomes the last speed and a
+note tells you; the JSON always gives `hull_speed_kn`). An output file that ends in `.csv` gets the table only.
 A `.json` file gets the measured inputs, the inputs used and the table.
 
 ## Measured inputs

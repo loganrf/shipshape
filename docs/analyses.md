@@ -476,6 +476,7 @@ scantlings.
 | Draft at even keel | **Draft, even keel** | `--draft` | Plugin: mm. Python: m | Plugin: 1000 mm |
 | Loading condition (in place of the draft) | **Loading condition** | `--loading`, `--condition` | - | None |
 | Speeds | **First speed**, **Last speed**, **Speeds** | `--speeds a:b:step` | kn | 2 to 12 kn, 11 speeds |
+| Stop at the hull speed | **Stop at the hull speed** | `--hull-speed` | - | Off. On: speeds above 1.34 √LWL (LWL in ft, about Fn 0.40) are left out, and the hull speed is the last speed |
 | Stern shape (Cstern) | **Stern shape** | `--stern` | - | normal. Also u, v, pram |
 | Appendages | **Appendage bodies** or **Appendage wetted area** | `--appendages` or `--sapp` | m² | None. With no hull bodies: the bodies with the role `appendage` |
 | Appendage form factor 1+k2 | **Appendage form factor 1+k2** | `--k2` | - | 1.5 |
@@ -534,6 +535,17 @@ fuel: the fuel use, the endurance and the range.
 
 **Limits:** B-series range (Z 2 to 7, AE/A0 0.30 to 1.05, P/D 0.5 to 1.4); fixed pitch, open
 propellers; Holtrop's w and t are statistics of ships; one SFC for all loads.
+
+### Planing hull resistance
+
+**Plugin:** `planing`. **Python:** `shipshape planing`, `planing.savitsky`. See [planing.md](planing.md)
+for the inputs, the method, the limits and the published check.
+
+**Outputs:** for each speed, CV, the running trim τ, λ, the wetted keel and chine lengths, the
+transom draft, Df, RT, PE and RT/Δ.
+
+**Limits:** CV 0.6 to 13 (below 1.5: not planing yet), trim 2° to 15°, λ up to 4, deadrise 10° to
+30°. No hump-speed method, porpoising check, steps, flaps or waves in this version.
 
 ### CFD resistance with OpenFOAM
 

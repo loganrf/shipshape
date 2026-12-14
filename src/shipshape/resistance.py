@@ -393,6 +393,26 @@ METHOD_NAMES = {"holtrop": "Holtrop and Mennen (1982), ITTC-1957",
                 "oortmerssen": "van Oortmerssen (1971), ITTC-1957 + 0.00035"}
 
 
+HULL_SPEED_RATIO = 1.34  # kn per √(LWL in ft): the classic hull speed, Fn 0.40
+
+
+def hull_speed(lwl: float) -> float:
+    """kn, the hull speed 1.34 √LWL (LWL in ft) of the waterline length ``lwl`` (m)."""
+    return HULL_SPEED_RATIO * math.sqrt(lwl / 0.3048)
+
+
+def up_to_hull_speed(speeds_kn: Sequence[float], lwl: float) -> tuple[list[float], float, list[str]]:
+    """The speeds not above the hull speed. When speeds are left out, the hull speed becomes the
+    last speed. Also gives the hull speed (kn) and a note when speeds are left out."""
+    vh = round(hull_speed(lwl), 2)
+    kept = [v for v in speeds_kn if v <= vh + 1e-9]
+    gone = [v for v in speeds_kn if v > vh + 1e-9]
+    if gone and (not kept or max(kept) < vh - 1e-6):
+        kept.append(vh)
+    notes = [f"speeds above the hull speed {vh:.2f} kn (1.34 √LWL ft) are left out"] if gone else []
+    return kept, vh, notes
+
+
 def resistance(p: Particulars, speeds_kn: Sequence[float], method: str = "holtrop") -> list[Row]:
     if method not in METHODS:
         raise ValueError(f"method: one of {', '.join(METHODS)}")
