@@ -23,6 +23,8 @@ pub const LIGHTSHIP: &str = "Shipshape: lightship estimate";
 pub const RESISTANCE: &str = "Shipshape: resistance";
 /// The first words of the propulsion note.
 pub const PROPULSION: &str = "Shipshape: propulsion";
+/// The first words of the planing note.
+pub const PLANING: &str = "Shipshape: planing";
 /// The first words of the assembly weights note.
 pub const ASSEMBLY: &str = "Shipshape: assembly weights";
 /// The first words of the baseline and compare notes.

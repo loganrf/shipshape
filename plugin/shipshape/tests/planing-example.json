@@ -1,0 +1,11 @@
+{
+  "entry": "planing",
+  "design": "barge-design.json",
+  "params": {"displacement_t": 4.5359237, "lcg_m": 4.38912, "beam_mm": 2377.44, "deadrise_deg": 12.5, "dcf": 0.0,
+             "simple": true, "speed_first_kn": 20, "speed_last_kn": 60, "speed_count": 3, "note": true,
+             "draw_chart": true, "draw_table": true},
+  "expect": {
+    "reply": {"result": {"method": "Savitsky (1964), planing hull", "drawing": {"name": "Shipshape planing"}}},
+    "model": {"body_count": 1}
+  }
+}

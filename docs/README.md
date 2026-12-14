@@ -25,6 +25,7 @@ Details and history of each phase:
 | [lightship.md](lightship.md) | Lightship and KG estimate |
 | [resistance.md](resistance.md) | Phase 5: resistance (Holtrop-Mennen, DSYHS, van Oortmerssen), V-06, V-08 |
 | [propulsion.md](propulsion.md) | Phase 5, step R3: propulsion (B-series, Holtrop w, t, ηR), power and range, V-06 |
+| [planing.md](planing.md) | v0.5.0: planing hull resistance (Savitsky 1964), the published check |
 | [cfd.md](cfd.md) | Phase 5, step R5: OpenFOAM resistance case and import, install notes, V-09 |
 | [assembly.md](assembly.md) | Phase 6: analysis of an assembly, envelope from plates, V-10 |
 
