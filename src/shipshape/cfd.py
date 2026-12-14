@@ -305,7 +305,7 @@ def run_control(s: Setup) -> str:
 def fields(s: Setup, v: float) -> dict[str, str]:
     """The files in 0/ for a speed v (m/s)."""
     k = 1.5 * (0.01 * v) ** 2
-    om = k / (10 * s.nu)
+    om = k / (50 * s.nu)
     hull_u = "    hull\n    {\n        type            movingWallVelocity;\n        value           uniform (0 0 0);\n    }\n"
     cons = "    #includeEtc \"caseDicts/setConstraintTypes\"\n"
 
@@ -347,7 +347,7 @@ def fields(s: Setup, v: float) -> dict[str, str]:
                  "    inlet\n    {\n        type            calculated;\n        value           uniform 0;\n    }\n"
                  "    outlet\n    {\n        type            calculated;\n        value           uniform 0;\n    }\n"
                  "    atmosphere\n    {\n        type            calculated;\n        value           uniform 0;\n    }\n"
-                 "    hull\n    {\n        type            nutkWallFunction;\n        value           uniform 0;\n    }\n"),
+                 "    hull\n    {\n        type            nutUSpaldingWallFunction;\n        value           uniform 0;\n    }\n"),
     }
 
 

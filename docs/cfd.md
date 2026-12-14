@@ -109,7 +109,7 @@ S is the wetted area of the hull at rest (from the hydrostatics), the same S as 
 | Item | Value |
 | --- | --- |
 | Solver | `foamRun`, solver module `incompressibleVoF`; `localEuler` time scheme (LTS), maxCo 10 |
-| Turbulence | k-ω SST; wall functions (`nutkWallFunction`, `kqRWallFunction`, `omegaWallFunction`) |
+| Turbulence | k-ω SST; wall functions (`nutUSpaldingWallFunction`, `kqRWallFunction`, `omegaWallFunction`); inlet turbulence 1 %, νt/ν = 50 |
 | Frame | x forward, y to port, z up. Origin: AP on the waterplane. The free surface is z = 0 |
 | Hull | Fixed at the draft and trim of the condition (no free sinkage and trim in this version) |
 | Domain | x from 2.5 LWL aft of the waterline to 1 LWL ahead, y to 1.5 LWL, z from −1.5 LWL to +0.5 LWL |
@@ -127,14 +127,29 @@ V-09 asks for the Wigley hull: CT within 5 % of the test data at Fn 0.25 to 0.40
 that converges. We ran the Wigley hull (L 2.5 m, B 0.25 m, T 0.156 m, fixed, fresh water 20.9 °C)
 in OpenFOAM 11 (Docker, 4 cores) with the default case settings.
 
-RESULTS_TABLE
+Fn 0.289 (2.782 kn), base mesh (h0 = L/16, hull level 4, 250 000 cells, port half), 1500
+iterations (about 13 minutes on 4 cores). Mean of the last 150 iterations (RT spread 1.2 %):
+
+| Case settings | CP × 1000 (pressure) | CV × 1000 (friction) | CT × 1000 |
+| --- | --- | --- | --- |
+| No prism layers, `nutkWallFunction` | 0.89 | 2.22 | 3.10 |
+| 3 prism layers, `nutkWallFunction` | 0.77 (not steady) | 2.91 | 3.68 |
+| **3 prism layers, `nutUSpaldingWallFunction` (the default)** | **1.38** | **3.17** | **4.55** |
+| Test data, fixed model (Kajitani 1983) | 1.22 | | |
+| ITTC-1957 CF; (1+k) CF with k = 0.1 (estimate) | | 3.60; 3.96 | 5.18 (estimate) |
 
 The test data: the University of Tokyo 2.5 m model, fixed, from Kajitani et al. (1983), "The
 summary of the cooperative experiment on Wigley parabolic model in Japan" (DTIC ADP003037). The
 paper gives the pressure resistance coefficient CP = RP / (½ ρ V² S) of the fixed model. We use
 CP for the wave part and ITTC-1957 CF with a form factor for the friction part.
 
-STATUS_TEXT
+**Status: V-09 is not met yet.** The case runs from end to end in OpenFOAM, and `cfd-import`
+reads it. On the base mesh, CP is 13 % above the test data and the friction part is 20 % below
+(1+k) CF, so CT is about 12 % below the estimate. The first two rows show why the default has
+prism layers and the Spalding wall function: without them the friction was 40 % too low. The next
+step for V-09 is the mesh study (`--mesh-study`) and the speeds Fn 0.25 to 0.40. A fine mesh
+(h0 = L/22.6) has about 3 times the cells and takes some hours on 4 cores, so we did not run it
+in the build container. Run it on your computer, and use CFD results only with a mesh study.
 
 ## 7. Limits
 

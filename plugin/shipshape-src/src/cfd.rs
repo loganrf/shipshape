@@ -253,7 +253,7 @@ alpha           alpha.water;\n        writeControl    timeStep;\n        writeIn
 
 fn fields(s: &Setup, v: f64) -> Vec<(&'static str, String)> {
     let k = 1.5 * (0.01 * v).powi(2);
-    let om = k / (10.0 * s.nu);
+    let om = k / (50.0 * s.nu);
     let hull_u = "    hull\n    {\n        type            movingWallVelocity;\n        value           uniform (0 0 0);\n    }\n";
     let f = |cls: &str, obj: &str, dims: &str, internal: &str, body: &str| {
         format!("{}dimensions      {dims};\n\ninternalField   uniform {internal};\n\nboundaryField\n{{\n    #includeEtc \"caseDicts/setConstraintTypes\"\n\n{body}}}\n",
@@ -287,7 +287,7 @@ hull\n    {\n        type            zeroGradient;\n    }\n")),
             "    inlet\n    {\n        type            calculated;\n        value           uniform 0;\n    }\n    \
 outlet\n    {\n        type            calculated;\n        value           uniform 0;\n    }\n    \
 atmosphere\n    {\n        type            calculated;\n        value           uniform 0;\n    }\n    \
-hull\n    {\n        type            nutkWallFunction;\n        value           uniform 0;\n    }\n")),
+hull\n    {\n        type            nutUSpaldingWallFunction;\n        value           uniform 0;\n    }\n")),
     ]
 }
 
