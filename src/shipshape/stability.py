@@ -75,24 +75,45 @@ class Floater:
     """A hull in a design, ready for inclined cuts. Each :meth:`immerse` undoes the cuts of the
     one before (``Scratch.restore``), so use it inside ``cad.scratch()``."""
 
-    def __init__(self, cad: Cad, hull: Hull, scratch, x_ref: float | None = None) -> None:
+    def __init__(self, cad: Cad, hull: Hull, scratch, x_ref: float | None = None,
+                 weights: dict[str, float] | None = None) -> None:
+        """``weights`` (body name → weight) give each body's share of the buoyancy. Default: 1
+        for each hull body. A damaged hull (DS-03, :mod:`shipshape.damage`) has pieces with
+        1 − μ (in a flooded box) and compartment bodies with −μ. With weights, the design at the
+        time of the call is the base that each cut goes back to (a checkpoint); call
+        :meth:`release` before the scratch ends."""
         self.cad, self.hull, self.s = cad, hull, scratch
         self.frame: AxisMap = hull.frame
-        self.whole = cad.measure(hull.bodies)
+        self.weight: dict[str, float] = dict(weights) if weights is not None else {b: 1.0 for b in hull.bodies}
+        self._base = cad.call("edit.checkpoint")["checkpoint"] if weights is not None else None
+        self._pieces: dict[str, float] = {}
+        self.whole = cad.measure(list(self.weight))
         self.x0, self.x1 = _ship_extent(self.frame, list(self.whole.values()), 0)
         self.y0, self.y1 = _ship_extent(self.frame, list(self.whole.values()), 1)
         self.z0 = min(_ship_z_range(self.frame, b)[0] for b in self.whole.values())
         self.z1 = max(_ship_z_range(self.frame, b)[1] for b in self.whole.values())
         self.x_ref = (self.x0 + self.x1) / 2 if x_ref is None else x_ref
-        self.total = sum(b.volume for b in self.whole.values())
+        self.total = sum(self.weight[n] * b.volume for n, b in self.whole.items())
         self.evaluations = 0
         self._dirty = False
+
+    def _restore(self) -> None:
+        if self._base is None:
+            self.s.restore()
+        else:
+            self.cad.call("edit.restore_checkpoint", checkpoint=self._base, keep=True)
+
+    def release(self) -> None:
+        """Forget the base checkpoint of a weighted floater (SolidCraft keeps 16 checkpoints)."""
+        if self._base is not None:
+            self.cad.call("edit.restore_checkpoint", checkpoint=self._base, forget=True)
+            self._base = None
 
     def immerse(self, level: float, trim: float = 0.0, heel: float = 0.0) -> Immersion:
         """Cut at the waterplane (level in mm, trim and heel in degrees) and measure what is below.
         Upright, the level is the draft."""
         if self._dirty:
-            self.s.restore()
+            self._restore()
         self.evaluations += 1
         frame = self.frame
         u = up_vector(trim, heel)
@@ -101,23 +122,26 @@ class Floater:
         n_model = frame.dir_to_model(u)
         o_model = frame.to_model(origin)
         notes: list[str] = []
-        below: list[str] = []
+        below: dict[str, float] = {}   # piece → weight
         for name, b in self.whole.items():
             d = (_box_corners(b) - o_model) @ n_model
             if d.max() <= ON_PLANE:
-                below.append(name)  # the whole body is under water
+                below[name] = self.weight[name]  # the whole body is under water
             elif d.min() < -ON_PLANE:
                 self._dirty = True
-                below += _split_at(self.cad, frame, name, o_model, n_model, notes)
+                for piece in _split_at(self.cad, frame, name, o_model, n_model, notes):
+                    below[piece] = self.weight[name]
+        self._pieces = below
         vol, moment = 0.0, np.zeros(3)
         if below:
-            for b in self.cad.measure(below).values():
+            for name, b in self.cad.measure(list(below)).items():
                 if b.volume <= 0:
                     continue
                 # A piece on one side of the plane has its centroid on that side.
                 if (b.center - o_model) @ n_model < 0:
-                    vol += b.volume
-                    moment += b.volume * frame.to_ship(b.center)
+                    w = below[name]
+                    vol += w * b.volume
+                    moment += w * b.volume * frame.to_ship(b.center)
         cob = moment / vol if vol > 0 else np.full(3, np.nan)
         return Immersion(level=level, T=T, trim=trim, heel=heel, volume=vol, cob=cob, u=u, origin=origin, notes=notes)
 
@@ -134,7 +158,8 @@ class Floater:
         n_model = self.frame.dir_to_model(im.u)
         o_model = self.frame.to_model(im.origin)
         faces = []
-        for name in self.cad.body_names():
+        names = self.cad.body_names() if self._base is None else list(self._pieces)
+        for name in names:
             b = self.cad.measure([name])[name]
             if (b.center - o_model) @ n_model >= 0:
                 continue
@@ -157,11 +182,12 @@ class Floater:
             raise CadError("no waterplane face")
         moments, centroids, _ = _area_moments(self.cad, frame, faces, self.s, slab)
         a, h = earth_axes(im.u)
-        area = sum(f.area for _, f in faces)
-        cf = sum(f.area * c for (_, f), c in zip(faces, centroids)) / area
+        w = [self._pieces.get(n, 1.0) if self._base is not None else 1.0 for n, _ in faces]
+        area = sum(wk * f.area for wk, (_, f) in zip(w, faces))
+        cf = sum(wk * f.area * c for wk, (_, f), c in zip(w, faces, centroids)) / area
         it = 0.0
-        for (_, f), m, c in zip(faces, moments, centroids):
-            it += float(h @ m @ h) + f.area * float(((c - cf) @ h) ** 2)
+        for wk, (_, f), m, c in zip(w, faces, moments, centroids):
+            it += wk * (float(h @ m @ h) + f.area * float(((c - cf) @ h) ** 2))
         return it
 
 
@@ -290,12 +316,13 @@ def upright_draft(fl: Floater, volume: float, trim: float = 0.0, heel: float = 0
 
 @with_openings
 def equilibrium(cad: Cad, hull: Hull, displacement: float, lcg: float, tcg: float, vcg: float,
-                x_ref: float | None = None, gm: bool = True) -> Floating:
+                x_ref: float | None = None, gm: bool = True, flood: Callable | None = None) -> Floating:
     """Free-floating equilibrium (HS-05): draft, trim and heel for a displacement (t) and a
-    centre of gravity (m, ship frame)."""
+    centre of gravity (m, ship frame). ``flood(cad, hull)``, when given, makes the flooded
+    compartments in the scratch and gives the buoyancy weights (DS-03, :mod:`shipshape.damage`)."""
     G = np.array([lcg, tcg, vcg]) / MM
     with cad.scratch() as s:
-        fl = Floater(cad, hull, s, x_ref)
+        fl = Floater(cad, hull, s, x_ref, weights=flood(cad, hull) if flood else None)
         V0 = _target_volume(hull, displacement)
         start = upright_draft(fl, V0)
 
@@ -312,6 +339,7 @@ def equilibrium(cad: Cad, hull: Hull, displacement: float, lcg: float, tcg: floa
         if gm:
             it = fl.waterplane_it(im)
             gmt = (it / im.volume + float((im.cob - G) @ im.u)) * MM
+        fl.release()
         return _floating(fl, hull, im, fl.evaluations, gmt)
 
 
@@ -410,11 +438,11 @@ def _first_under(points: Sequence["GzPoint"], x_ref: float, p: np.ndarray) -> fl
 @with_openings
 def gz_curve(cad: Cad, hull: Hull, displacement: float, lcg: float, tcg: float, kg: float,
              heels: Sequence[float] = tuple(range(0, 85, 5)), points: dict[str, Sequence[float]] | None = None,
-             x_ref: float | None = None, free_trim: bool = True) -> GzCurve:
+             x_ref: float | None = None, free_trim: bool = True, flood: Callable | None = None) -> GzCurve:
     """The GZ curve (ST-01) for a displacement (t) and a centre of gravity (m), at each heel
     (degrees, to starboard), with free trim. ``points`` are named ship-frame points (m), for
     example downflooding openings and deck edges (ST-03): the curve gives the heel at which
-    each goes under."""
+    each goes under. ``flood``: as :func:`equilibrium` (a damaged GZ curve, DS-04)."""
     import time
 
     t0 = time.perf_counter()
@@ -422,9 +450,9 @@ def gz_curve(cad: Cad, hull: Hull, displacement: float, lcg: float, tcg: float, 
     pts = {k: np.asarray(v, dtype=float) / MM for k, v in (points or {}).items()}
     out: list[GzPoint] = []
     with cad.scratch() as s:
-        fl = Floater(cad, hull, s, x_ref)
+        fl = Floater(cad, hull, s, x_ref, weights=flood(cad, hull) if flood else None)
         V0 = _target_volume(hull, displacement)
-        start = upright_draft(fl, V0)
+        start = upright_draft(fl, V0, heel=float(heels[0]) if len(heels) else 0.0)
         x = np.array([start.level, 0.0])
         J = None
         prev: list[np.ndarray] = []
@@ -454,6 +482,7 @@ def gz_curve(cad: Cad, hull: Hull, displacement: float, lcg: float, tcg: float, 
                                vcb=im.cob[2] * MM, heights=heights, notes=list(im.notes)))
         evaluations = fl.evaluations
         x_ref_used = fl.x_ref
+        fl.release()
     curve = GzCurve(displacement=displacement, lcg=lcg, tcg=tcg, kg=kg, points=out, evaluations=evaluations,
                     seconds=time.perf_counter() - t0, x_ref=x_ref_used * MM)
     for k in pts:

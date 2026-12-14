@@ -27,6 +27,8 @@ Details and history of each phase:
 | [propulsion.md](propulsion.md) | Phase 5, step R3: propulsion (B-series, Holtrop w, t, ηR), power and range, V-06 |
 | [cfd.md](cfd.md) | Phase 5, step R5: OpenFOAM resistance case and import, install notes, V-09 |
 | [assembly.md](assembly.md) | Phase 6: analysis of an assembly, envelope from plates, V-10 |
+| [stability-plan.md](stability-plan.md) | v0.5.0 plan: damaged stability, floodable length, ISO 12217, stability booklet |
+| [damage.md](damage.md) | v0.5.0, step D1: damaged stability by lost buoyancy, damage criteria, V-20 |
 
 Pictures: the diagrams and sheet images are in [img/](img/).
 [img/make_diagrams.py](img/make_diagrams.py) makes the diagrams (matplotlib).

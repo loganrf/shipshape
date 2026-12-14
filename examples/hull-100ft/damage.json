@@ -1,0 +1,20 @@
+{
+ "_note": "ASSUMED compartments for a test of damaged stability (DS-01 to DS-05). Bulkheads at 3, 8, 14 and 26 m from the transom; the deck is at 3.048 m.",
+ "compartments": [
+  {"name": "Lazarette", "box": {"x": [0.0, 3.0]}, "permeability": 0.95},
+  {"name": "Engine room", "box": {"x": [8.0, 14.0]}, "permeability": 0.85},
+  {"name": "Fore peak", "box": {"x": [26.0, 31.0]}, "permeability": 0.95},
+  {"name": "Void 3S", "box": {"x": [14.0, 19.0], "y": [-3.5, -1.5], "z": [0.0, 2.0]}, "permeability": 0.95}
+ ],
+ "damage_cases": [
+  {"name": "Lazarette", "compartments": ["Lazarette"]},
+  {"name": "Engine room", "compartments": ["Engine room"]},
+  {"name": "Fore peak", "compartments": ["Fore peak"]},
+  {"name": "Void 3S", "compartments": ["Void 3S"]}
+ ],
+ "downflooding": {
+  "ER vent P": [12.5, 2.0, 4.0],
+  "ER vent S": [12.5, -2.0, 4.0],
+  "Aft door": [5.0, 0.0, 3.6]
+ }
+}

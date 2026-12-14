@@ -12,6 +12,9 @@
     shipshape tanks design.sc --hull Hull --loading loading.json [--tank "FO 1P"] [--steps 10] [--out tanks.csv]
     shipshape condition design.sc --hull Hull --loading loading.json --condition "Full load departure"
                               [--criteria is2008-2.2|criteria.json] [--heels 0:80:5] [--out result.json]
+    shipshape damage design.sc --hull Hull --loading loading.json [--damage damage.json] --condition "Full load departure"
+                              --case "Engine room" [--criteria cfr42-damage|criteria.json] [--heels 0:60:5]
+                              [--out result.json]
     shipshape offsets design.sc --hull Hull --stations 20 --dz 0.05 --top 2.0 [--out offsets.csv]
     shipshape lightship design.sc --hull Hull [--material-density 7.85 --shell-mm 7 --deck-mm 6 --bulkhead-mm 5]
                               [--bulkheads 3,8,13 --inner-decks 1.0 --house House --house-mm 4]
@@ -259,6 +262,31 @@ def cmd_condition(args) -> int:
     if a.note:
         print(f"  Note: {a.note}", file=sys.stderr)
     return 0 if a.passed else 1
+
+
+def cmd_damage(args) -> int:
+    from .damage import Damage, damage_stability
+    from .loading import Loading
+
+    ld, dm = Loading.load(args.loading), Damage.load(args.damage or args.loading)
+    cases = [c.name for c in dm.cases] if args.case == ["all"] else args.case
+    out, ok = [], True
+    with _open(args.design, [args.out]) as cad:
+        for case in cases:
+            r = damage_stability(cad, _hull(args), ld, dm, args.condition, case, args.criteria, _range(args.heels))
+            out.append(r.as_dict())
+            a, f = r.assessment, r.floating
+            ok = ok and a.passed
+            print(f"{case}: {'PASS' if a.passed else 'FAIL'} ({a.set_name})", file=sys.stderr)
+            print(f"  T {f.draft:.3f} m, T AP {f.draft_ap:.3f} m, T FP {f.draft_fp:.3f} m, heel {f.heel:+.2f}°, "
+                  f"GM {f.gmt:.3f} m, GM upright {r.gm_upright:.3f} m", file=sys.stderr)
+            for c in a.checks:
+                lim = f"max {c.limit:g}" if c.text == "Angle of heel" else f"min {c.limit:g}"
+                print(f"  {c.id:6} {c.text:36} {c.value:9.4f} {c.unit:6} {lim:9} {'pass' if c.passed else 'FAIL'} "
+                      f"{c.detail}", file=sys.stderr)
+    _dump(args.out, {"condition": args.condition, "cases": out,
+                     "limit": "Results support design work. They are not from approved software (spec R-09)."})
+    return 0 if ok else 1
 
 
 def cmd_offsets(args) -> int:
@@ -699,6 +727,16 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--criteria", default="is2008-2.2", help="is2008-2.2, is2008-general (2.2 and 2.3) or a criteria JSON file")
     q.add_argument("--heels", default="0:80:5")
     q.set_defaults(fn=cmd_condition)
+
+    q = sub.add_parser("damage", help="a damage case: damaged equilibrium, GZ and damage criteria (DS-01 to DS-05)")
+    hull_args(q)
+    q.add_argument("--loading", required=True, help="loading JSON file")
+    q.add_argument("--damage", help="JSON file with compartments, damage_cases and downflooding (default: the loading file)")
+    q.add_argument("--condition", required=True)
+    q.add_argument("--case", nargs="+", required=True, help="damage case name(s), or all")
+    q.add_argument("--criteria", default="cfr42-damage", help="cfr42-damage or a damage criteria JSON file")
+    q.add_argument("--heels", default="0:60:5", help="heels to the side of the list, from 0")
+    q.set_defaults(fn=cmd_damage)
 
     q = sub.add_parser("offsets", help="table of offsets: half-breadths at stations and waterlines (EX-04)")
     hull_args(q, lpp=False)
