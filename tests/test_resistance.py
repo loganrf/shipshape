@@ -163,6 +163,23 @@ def test_hull100_command_hull_speed(tmp_path):
     assert [r["speed"] for r in d["rows"]] == [10, 12, vh]
 
 
+def test_hull100_command_speed_marks(tmp_path):
+    """--cruise-speed and --top-speed: added to the speeds and given in "marked"."""
+    import json
+    from pathlib import Path
+
+    from shipshape.cli import main
+
+    design = Path(__file__).parent / "data" / "hull-100ft.sc"
+    out = tmp_path / "r.json"
+    assert main(["resistance", str(design), "--hull", "Hull", "--forward", "+Y", "--draft", "1.2",
+                 "--speeds", "8,10", "--cruise-speed", "9", "--top-speed", "10", "--out", str(out)]) == 0
+    d = json.loads(out.read_text())
+    assert [r["speed"] for r in d["rows"]] == [8, 9, 10]
+    assert [m["name"] for m in d["marked"]] == ["Cruise", "Top"]
+    assert d["marked"][0]["rt"] == d["rows"][1]["rt"] == pytest.approx(7.60, abs=0.05)
+
+
 # -- phase 5, step R4: DSYHS and van Oortmerssen (RP-09, RP-10, V-08) -------------------------------
 
 YACHT = Particulars(L=10.0, B=3.0, TF=0.5, TA=0.5, volume=5.6, lcb=-2.0, lcf=-6.0, cm=0.70, cwp=0.6,

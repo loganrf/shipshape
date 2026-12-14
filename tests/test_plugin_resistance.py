@@ -72,6 +72,22 @@ def test_100ft_hull_speed(hull100):
     same(res, m.particulars, res["rows"], holtrop_mennen(m.particulars, speeds))
 
 
+def test_100ft_speed_marks_and_hull_speed(hull100):
+    """Cruise and top speed marks, as `shipshape resistance --cruise-speed --top-speed`; a top
+    speed above the hull speed is left out with a note."""
+    res = entry(hull100, "resistance", hull=[{"type": "body", "name": "Hull"}], forward="+Y", draft_mm=1200.0,
+                speed_first_kn=6, speed_last_kn=12, speed_count=4, cruise_speed_kn=9, top_speed_kn=11.5,
+                draw_chart=True)
+    assert [r["speed"] for r in res["rows"]] == pytest.approx([6, 8, 9, 10, 11.5, 12])
+    cruise, top = res["marked"]
+    assert cruise == {"name": "Cruise", "speed": 9, "rt": res["rows"][2]["rt"], "pe": res["rows"][2]["pe"]}
+    assert top["speed"] == 11.5 and top["pe"] == res["rows"][4]["pe"]
+    cut = entry(hull100, "resistance", hull=[{"type": "body", "name": "Hull"}], forward="+Y", draft_mm=1200.0,
+                speed_first_kn=6, speed_last_kn=12, speed_count=4, top_speed_kn=15, hull_speed=True)
+    assert cut["marked"] == []
+    assert "the top speed 15 kn has no result" in cut["measured"]["notes"]
+
+
 @pytest.fixture(scope="module")
 def wigley(cad, workdir):
     (name,) = cad.insert_step(WIGLEY.write_step(workdir / "wigley-r.step"))
