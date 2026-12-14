@@ -79,3 +79,14 @@ def test_weeks():
     have, missing = hosts.weeks(hs, dt.date(2026, 12, 14))
     assert have == [dt.date(2026, 12, 7), dt.date(2026, 12, 14)]
     assert missing == [dt.date(2026, 11, 30)]
+
+
+def test_readme_names_the_supported_versions():
+    """The note near the top of the README must name the versions of hosts.json."""
+    text = (ROOT / "README.md").read_text()
+    m = re.search(r"\*\*Supported SolidCraft versions:\*\* ([0-9., and]+?) \(Shipshape ([0-9.]+)\)", text)
+    assert m, "README.md must have the line '**Supported SolidCraft versions:** ... (Shipshape x.y.z)'"
+    named = re.findall(r"\d+\.\d+", m[1])
+    assert named == [hosts.minor(x["solidcraft"]) for x in hosts.load()]
+    plugin = __import__("json").loads((ROOT / "plugin" / "shipshape" / "plugin.json").read_text())
+    assert m[2] == plugin["version"]

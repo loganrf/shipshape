@@ -15,7 +15,8 @@ versions. For each supported version, the release has one plugin package.
    and 3 and the file format. `tests/test_hosts.py` does the same checks in pytest.
 4. The Python package (`pyproject.toml`) allows each supported version:
    `solidcraft>=<oldest minor>,<<newest minor + 1>`. `SOLIDCRAFT_VERSIONS` in
-   `src/shipshape/cad.py` lists the same versions. `tests/test_hosts.py` checks both.
+   `src/shipshape/cad.py` lists the same versions. The note near the top of the README names
+   them. `tests/test_hosts.py` checks all three.
 
 Rule 1 starts with 0.4.1. For 0.4.1 there are only 2 versions: 0.62 (week of 7 Dec) and 0.64
 (week of 14 Dec). No version from the week of 30 Nov was tested, so that week has none.
@@ -68,7 +69,8 @@ Do these steps each week, after the first SolidCraft release of the week:
    first. If the fix is not the same for all versions, put it behind a Cargo feature (see above).
 2. Add the new version to the end of `plugin/hosts.json`, with its PyPI release date.
 3. If `hosts.json` now has 4 versions, remove the first (oldest) one.
-4. Change the pin in `pyproject.toml` and `SOLIDCRAFT_VERSIONS` in `src/shipshape/cad.py`.
+4. Change the pin in `pyproject.toml`, `SOLIDCRAFT_VERSIONS` in `src/shipshape/cad.py`, and the
+   "Supported SolidCraft versions" note near the top of the README.
 5. Remove the Cargo features and the code of a removed version.
 6. Run `python3 plugin/hosts.py check` and `python -m pytest -q tests/test_hosts.py`.
 7. Make a pull request. CI tests each version. Then make a patch release.
