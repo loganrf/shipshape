@@ -116,5 +116,5 @@ def test_bad_inputs(cad, design):
         entry(cad, "lightship-estimate", hull=HULL, forward="+X", inner_decks="9")
     with pytest.raises(Exception, match="`x` is not a number"):
         entry(cad, "lightship-estimate", hull=HULL, forward="+X", bulkheads="3 x")
-    with pytest.raises(Exception, match="0 % to 300 %"):
+    with pytest.raises(Exception, match="0 % to 300 %|at most 300"):
         entry(cad, "lightship-estimate", hull=HULL, forward="+X", framing_percent=400.0)

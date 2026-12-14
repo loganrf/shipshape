@@ -45,6 +45,7 @@ pub mod cfd;
 pub mod compare;
 pub mod criteria;
 pub mod damage;
+pub mod dialog;
 pub mod draw;
 pub mod export;
 pub mod fonts;
@@ -83,7 +84,9 @@ impl Guest for Plugin {
     fn execute(entry: String, params: String) -> Result<String, PluginError> {
         host::reset_calls();
         let start = limits::get();
-        let p: Value = serde_json::from_str(&params).map_err(|e| invalid("params", e))?;
+        let mut p: Value = serde_json::from_str(&params).map_err(|e| invalid("params", e))?;
+        dialog::normalize(&entry, &mut p)?;
+        let p = p;
         let mut result = match entry.as_str() {
             "hydro-table" => hydro_table(&p)?,
             "stab-gz" => stab_gz(&p)?,
@@ -134,6 +137,7 @@ impl Guest for Plugin {
             (e, _) => e,
         };
         tables::keep(key, &p, &result)?;
+        dialog::remember(&entry, &p, &result)?;
         let end = limits::get();
         result["budget"] = json!({
             "host_calls": host::calls(),
@@ -1148,10 +1152,23 @@ fn drawing_units(p: &Value) -> Result<Value, PluginError> {
     let u = units::Units::from_json(p)?;
     let mut doc = loading::load()?;
     doc["drawing_units"] = u.to_json();
+    let remember = p["remember_inputs"].as_bool().unwrap_or(true);
+    doc["remember_inputs"] = json!(remember);
     doc["format"] = json!(1);
     loading::save(&doc)?;
+    // The design units of SolidCraft: the model, its dialogs and the mm fields of the Shipshape dialogs.
+    let design = match p["design_units"].as_str().unwrap_or("lengths") {
+        "lengths" => Some(u.length),
+        "keep" => None,
+        d @ ("mm" | "cm" | "m" | "in" | "ft") => Some(d),
+        d => return Err(invalid("design_units", format!("no design unit `{d}`: use lengths, mm, cm, m, in, ft or keep"))),
+    };
+    let design_units = match design {
+        Some(d) => host::call("document.units", json!({"units": d}))?["units"].clone(),
+        None => Value::Null,
+    };
     let q = units::Q::Immersion;
-    Ok(json!({"done": "drawing units", "drawing_units": u.to_json(),
+    Ok(json!({"done": "drawing units", "drawing_units": u.to_json(), "design_units": design_units, "remember_inputs": remember,
               "examples": {"length": u.name(units::Q::Len), "mass": u.name(units::Q::Mass), "small_length": u.name(units::Q::Small),
                            "area": u.name(units::Q::Area), "volume": u.name(units::Q::Volume), "immersion": u.name(q),
                            "mct": u.name(units::Q::Mct), "moment": u.name(units::Q::Moment)}}))
@@ -1195,7 +1212,7 @@ fn loading_data(p: &Value) -> Result<Value, PluginError> {
         let add: Value = serde_json::from_str(text).map_err(|e| invalid("data", format!("not JSON: {e}")))?;
         if mode == "replace" {
             // The hull setup data and the drawing units are not loading data: they stay.
-            let (hull, units) = (doc["hull"].take(), doc["drawing_units"].take());
+            let (hull, units, remember) = (doc["hull"].take(), doc["drawing_units"].take(), doc["remember_inputs"].take());
             doc = json!({"items": [], "tanks": [], "conditions": [], "compartments": [], "damage_cases": [],
                          "downflooding": {}, "weather": {}});
             if !hull.is_null() {
@@ -1203,6 +1220,9 @@ fn loading_data(p: &Value) -> Result<Value, PluginError> {
             }
             if !units.is_null() {
                 doc["drawing_units"] = units;
+            }
+            if !remember.is_null() {
+                doc["remember_inputs"] = remember;
             }
         }
         loading::merge(&mut doc, &add).map_err(|e| invalid("data", e))?;
@@ -1489,7 +1509,7 @@ fn baseline(p: &Value) -> Result<Value, PluginError> {
                 conds.push(compare::record(n, &out));
             }
             let mut data = doc.clone();
-            for k in ["hull", "drawing_units", "format"] {
+            for k in ["hull", "drawing_units", "remember_inputs", "format"] {
                 if let Some(o) = data.as_object_mut() {
                     o.remove(k);
                 }
@@ -1751,6 +1771,12 @@ fn drafts(p: &Value) -> Result<Vec<f64>, PluginError> {
 
 pub fn invalid(field: &str, reason: impl ToString) -> PluginError {
     PluginError::InvalidInput(FieldFailure { field: field.into(), reason: reason.to_string() })
+}
+
+impl exports::craft::plugin::dialog_provider::Guest for Plugin {
+    fn update_fields(entry: String, values: String) -> Result<String, PluginError> {
+        dialog::update_fields(&entry, &values)
+    }
 }
 
 export!(Plugin);

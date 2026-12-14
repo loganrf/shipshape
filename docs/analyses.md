@@ -761,9 +761,12 @@ Each analysis entry has drawing boxes. A new run replaces the drawing of the sam
 | **Lengths, heights and centres** | m (default), ft |
 | **Masses and displacement** | t (default), kg, LT |
 | **Offsets and plate thickness** | mm (default), cm, m, in, ft |
+| **Design units** | Same as Lengths (default), mm, cm, m, in, ft, Do not change: the SolidCraft design units |
+| **Dialogs remember the inputs of the last run** | On (default): each dialog opens with the inputs of its last run in this design ([dialogs.md](dialogs.md#the-dialogs-remember-the-last-inputs)) |
 
-With ft, the drawings show TPI and MCT per inch. The calculations, the reply and the notes stay
-in SI. See [phase4.md](phase4.md) and [plugin/README.md](../plugin/README.md#drawings).
+With ft, the drawings show TPI and MCT per inch. The entry dialogs use the same units for their
+numbers in m, t and m² ([dialogs.md](dialogs.md#units)). The calculations, the reply and the
+notes stay in SI. See [phase4.md](phase4.md) and [plugin/README.md](../plugin/README.md#drawings).
 
 ## 20. Validation
 

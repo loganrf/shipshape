@@ -155,9 +155,9 @@ def test_drawing_units(cad, design):
     # The sheet texts are outlines in an export, so the test cannot read them: the sheets in
     # imperial units were checked by eye (PR 23).
     assert len(tanks["drawing"]["sheets"]) == 1
-    with pytest.raises(Exception, match="use one of"):
+    with pytest.raises(Exception, match="use one of|must be one of"):
         entry(cad, "drawing-units", length="furlong")
-    back = entry(cad, "drawing-units", length="m", mass="t", small_length="mm")
+    back = entry(cad, "drawing-units", length="m", mass="t", small_length="mm", design_units="mm")
     assert back["drawing_units"] == {"length": "m", "mass": "t", "small_length": "mm"}
 
 

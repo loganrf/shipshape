@@ -290,8 +290,9 @@ To check the resistance with CFD (OpenFOAM, see [cfd.md](cfd.md)):
 
 ## 8. Make drawings and export files
 
-1. Run **Drawing units** first if you want ft, kg, LT, cm or in on the drawings. The reply
-   and the notes stay in SI.
+1. Run **Drawing units** first if you want ft, kg, LT, cm or in on the drawings. The entry
+   dialogs then use these units too ([dialogs.md](dialogs.md#units)). The reply and the notes
+   stay in SI.
 2. Run the drawing entries: **Lines plan drawing**, **Arrangement drawing**, and the drawing
    boxes of Hydrostatics, Stability, KN, Loading report, Tank tables, Lightship and Resistance.
    A new run replaces the drawing of the same name.
