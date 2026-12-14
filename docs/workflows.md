@@ -233,6 +233,8 @@ and [section 8](analyses.md#8-stability-criteria).
 2. Run `shipshape damage` with the condition and `--case all`.
 3. Read the result of each check (46 CFR 42.20-12, or your set with `--criteria`).
 4. Do steps 2 and 3 again for each loading condition.
+5. For the bulkhead positions, run `shipshape floodable` (floodable length curve). A
+   compartment must not be longer than the floodable length at its centre.
 
 See [analyses.md, section 22](analyses.md#22-damaged-stability) and [damage.md](damage.md).
 
@@ -303,6 +305,7 @@ CI does steps 1 to 3 on each push and each week against the latest SolidCraft.
 | GZ curve and criteria | `stab-gz` | `shipshape gz`, `shipshape condition` |
 | KN cross curves | `kn-table` | `shipshape kn` |
 | Damaged stability | - (step D3) | `shipshape damage` |
+| Floodable length | - (step D3) | `shipshape floodable` |
 | Weight items, tanks, conditions | `weight-item`, `tank`, `condition`, `loading-data` | the loading JSON file |
 | Weather criterion inputs | `windage-item`, `weather-inputs` | `weather` in the loading JSON file |
 | Loading report | `loading-report` | `shipshape condition` (one at a time) |

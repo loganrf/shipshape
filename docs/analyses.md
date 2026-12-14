@@ -31,6 +31,7 @@ Contents:
 20. [Validation](#20-validation)
 21. [Tables as CSV and JSON](#21-tables-as-csv-and-json)
 22. [Damaged stability](#22-damaged-stability)
+23. [Floodable length](#23-floodable-length)
 
 ## 1. Common inputs
 
@@ -748,6 +749,7 @@ in SI. See [phase4.md](phase4.md) and [plugin/README.md](../plugin/README.md#dra
 | V-10 | `pytest tests/test_assembly.py` | Assembly of a box barge | [assembly.md](assembly.md) |
 | V-11 | `pytest tests/test_compare.py` | A compare of the V-10 assembly with an equal baseline gives zero change | [assembly.md](assembly.md) |
 | V-20 | `pytest tests/test_damage.py` | Box barge with flooded compartments: closed form and a direct calculation | [damage.md](damage.md) |
+| V-21 | `pytest tests/test_damage.py -k v21` | Floodable length of the box barge: closed form and a direct calculation | [damage.md](damage.md) |
 
 The plugin tests compare each plugin entry with the Python result.
 
@@ -793,4 +795,22 @@ compartment body. Then the intact solver finds the equilibrium and the GZ curve.
 
 **Limits:** the contents of a tank in a flooded compartment stay on board. No intermediate
 stages of flooding, cross-flooding or progressive flooding. See [damage.md](damage.md).
+
+## 23. Floodable length
+
+**Plugin:** none yet (step D3). **Python:** `shipshape floodable`. **Spec:** DS-06.
+
+| Input | Python | Default |
+| --- | --- | --- |
+| Condition | `--loading` and `--condition`, or `--displacement` and `--g` | - |
+| Compartment centres | `--centres` (m) | 9 equal steps along the margin line |
+| Permeability μ | `--permeability` (one curve for each value) | 0.95 |
+| Margin | `--margin` (m below the deck edge) | 0.076 |
+
+**Outputs:** for each μ, the floodable length at each centre, and whether the compartment
+reached an end of the hull first. CSV: one column for each μ.
+
+**Method:** the compartment is the full breadth and depth, x ± l/2. An Illinois search on
+the least height of the margin line above the damaged waterline (lost buoyancy, free trim, no
+heel) finds l to 0.01 m. See [damage.md](damage.md#floodable-length-step-d2-ds-06).
 

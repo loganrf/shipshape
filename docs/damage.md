@@ -1,8 +1,9 @@
-# Damaged stability (v0.5.0, step D1)
+# Damaged stability and floodable length (v0.5.0, steps D1 and D2)
 
-As of 14 Dec 2026. This is step D1 of the plan in [stability-plan.md](stability-plan.md):
+As of 14 Dec 2026. This is steps D1 and D2 of the plan in [stability-plan.md](stability-plan.md):
 compartments, damage cases, the damaged equilibrium, the damaged GZ curve and the damage
-criteria, in Python (DS-01 to DS-05). The plugin entries are step D3.
+criteria (DS-01 to DS-05), and the margin line and floodable length (DS-06), in Python. The
+plugin entries are step D3.
 
 ## What it does
 
@@ -155,3 +156,64 @@ condition is "Full load departure" (Δ 110.7 t; intact T AP 1.227 m, T FP 1.116 
 In all cases GZ is still positive at 60°, so the range is more than the 55.6° to 60° that the
 results give. The lowest downflooding point is the aft door (2.03 m above the final waterline
 in the engine room case).
+
+## Floodable length (step D2, DS-06)
+
+```bash
+shipshape floodable tests/data/hull-100ft.sc --hull Hull --forward +Y \
+    --loading examples/hull-100ft/loading.json --condition "Full load departure" \
+    --centres 4:28:4 --permeability 0.95 0.85 --out floodable.csv
+```
+
+Options: `--loading` and `--condition`, or `--displacement` and `--g`; `--centres` (m,
+default 9 equal steps along the margin line); `--permeability` (one curve for each value);
+`--margin` (m below the deck edge, default 0.076).
+
+**Margin line:** 76 mm below the bulkhead deck at the side. The deck edge comes from
+`deck_edge` (ST-03) at 21 stations. Between the stations, the line is straight.
+
+**Floodable length:** at each centre x, the compartment is x ± l/2 (cut at the ends of the
+hull), with the full breadth and depth and the permeability μ. The clearance c(l) is the
+least height of the margin line above the damaged waterline (free trim, no heel; TCG is not
+used). c falls as l grows. An Illinois search finds the l where c = 0, to 0.01 m. When the
+compartment reaches an end of the hull and c is still more than 0, the result is the length
+to that end (`limited` in the JSON output). A compartment that sinks the ship counts as c < 0.
+
+Limits: the bulkhead deck is the top of the hull (the deck edge of ST-03). A deck with a
+step needs its own margin line (`margin=` in Python). The permissible length (floodable
+length times a factor of subdivision) is not calculated.
+
+### V-21: floodable length of the box barge
+
+`pytest tests/test_damage.py -k v21`. The barge at 1.5 m draft, G at (10, 0, 2.0) m. The
+margin line is at Dm = 3.000 − 0.076 = 2.924 m. At the middle, the closed form is
+l = L (1 − T / Dm) / μ. Off the middle, the reference is the direct calculation of V-20 and a
+bisection on l.
+
+| Centre x, m | μ | Reference, m | shipshape, m | Tries |
+| --- | --- | --- | --- | --- |
+| 10 | 1.00 | 9.7401 | 9.7398 | 7 |
+| 10 | 0.95 | 10.2527 | 10.2529 | 8 |
+| 7 | 0.95 | 6.3374 | 6.3376 | 7 |
+| 14 | 0.85 | 6.0863 | 6.0881 | 9 |
+
+The limit is 0.02 m. Gate V-21 passes.
+
+### The 100 ft hull
+
+Condition "Full load departure" (Δ 110.7 t), μ 0.95, margin line 76 mm below the deck
+edge. SolidCraft 0.64, headless: 43 min for the 7 centres (about 50 equilibrium solutions,
+each with new cuts of the hull).
+
+| Centre x, m | Floodable length, m |
+| --- | --- |
+| 4 | 8.00 (to the transom) |
+| 8 | 10.88 |
+| 12 | 15.81 |
+| 16 | 13.07 |
+| 20 | 9.33 |
+| 24 | 9.97 |
+| 28 | 4.96 (to the bow) |
+
+Of the ASSUMED compartments in damage.json, the engine room (6 m, centre x 11 m) and the
+fore peak (4.5 m, centre x 28.2 m) are shorter than the floodable length near their centres.
