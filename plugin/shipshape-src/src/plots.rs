@@ -326,6 +326,8 @@ pub fn resistance(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
         return Ok(None);
     }
     let rows = arr(&out["rows"]);
+    let (k, fu, pu) = crate::resistance::units_for(rows.iter().map(|r| f(&r["rt"])).fold(0.0, f64::max));
+    let rows = crate::resistance::scaled(&rows, &crate::resistance::FORCE_KEYS, k);
     let mut art = Art::default();
     let charts = curves && rows.len() >= 2;
     let mut slots = draw::panels(2 * charts as usize + tab as usize).into_iter();
@@ -337,23 +339,25 @@ pub fn resistance(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
                       Series { label: "RF (1+k1)".into(), points: rows.iter().map(|r| [f(&r["speed"]), f(&r["rf"]) * f(&r["k1"])]).collect(),
                                kind: "thin", label_at: None },
                       Series { label: "RW".into(), points: pts("rw"), kind: "hidden", label_at: None }];
-        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Resistance", "Speed (kn)", "R (kN)", &rt, None, None);
+        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Resistance", "Speed (kn)", &format!("R ({fu})"), &rt, None, None);
         let r = slots.next().unwrap();
         let pe = vec![Series { label: "PE".into(), points: pts("pe"), kind: "visible", label_at: None }];
-        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Effective power", "Speed (kn)", "PE (kW)", &pe, None, None);
+        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Effective power", "Speed (kn)", &format!("PE ({pu})"), &pe, None, None);
     }
     if tab {
         let r = slots.next().unwrap();
         let c = |h: &str, k: &str, dp: usize| (h.to_string(), col(&rows, k, dp));
         table(&mut art, r, "Resistance", &[
-            c("V (kn)", "speed", 2), c("Fn", "fn", 3), c("RF (kN)", "rf", 2), c("RW (kN)", "rw", 2),
-            c("RTR (kN)", "rtr", 2), c("RA (kN)", "ra", 2), c("RT (kN)", "rt", 2), c("PE (kW)", "pe", 1),
+            c("V (kn)", "speed", 2), c("Fn", "fn", 3), c(&format!("RF ({fu})"), "rf", 2), c(&format!("RW ({fu})"), "rw", 2),
+            c(&format!("RTR ({fu})"), "rtr", 2), c(&format!("RA ({fu})"), "ra", 2), c(&format!("RT ({fu})"), "rt", 2),
+            c(&format!("PE ({pu})"), "pe", 1),
         ]);
     }
     let u = &out["used"];
-    let mut title = format!("Resistance: {hull}. {}. L {:.2} m, T {:.3} m, ∇ {:.1} m³, S {:.1} m², iE {:.1}°, AT {:.2} m².",
-                            out["method"].as_str().unwrap_or("Holtrop-Mennen (1982), ITTC-1957"), f(&u["L"]), f(&u["T"]), f(&u["volume"]), u["S"].as_f64().unwrap_or(f(&u["s_formula"])),
-                            u["ie"].as_f64().unwrap_or(f(&u["ie_formula"])), f(&u["at"]));
+    let sig = crate::resistance::sig;
+    let mut title = format!("Resistance: {hull}. {}. L {:.2} m, T {:.3} m, ∇ {} m³, S {} m², iE {:.1}°, AT {} m².",
+                            out["method"].as_str().unwrap_or("Holtrop-Mennen (1982), ITTC-1957"), f(&u["L"]), f(&u["T"]), sig(f(&u["volume"]), 4),
+                            sig(u["S"].as_f64().unwrap_or(f(&u["s_formula"])), 4), u["ie"].as_f64().unwrap_or(f(&u["ie_formula"])), sig(f(&u["at"]), 3));
     if let Some(c) = out["condition"]["condition"].as_str() {
         title.push_str(&format!(" Condition {c}."));
     }
@@ -369,6 +373,9 @@ pub fn propulsion(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
     }
     let res = &out["result"];
     let pts = arr(&res["points"]);
+    // Small craft: W (PB below 1 kW at all speeds).
+    let (k, pu) = if pts.iter().map(|q| f(&q["pb_kw"])).fold(0.0, f64::max) < 1.0 { (1e3, "W") } else { (1.0, "kW") };
+    let pts = crate::resistance::scaled(&pts, &["pe", "pd_kw", "ps_kw", "pb_kw"], k);
     let fuel = !out["fuel"].is_null();
     let charts = curves && pts.len() >= 2;
     let n = if charts { 1 + fuel as usize } else { 0 } + tab as usize;
@@ -380,7 +387,7 @@ pub fn propulsion(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
         let s = vec![Series { label: "PB".into(), points: xy("pb_kw"), kind: "visible", label_at: None },
                      Series { label: "PD".into(), points: xy("pd_kw"), kind: "thin", label_at: None },
                      Series { label: "PE".into(), points: xy("pe"), kind: "hidden", label_at: None }];
-        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Power", "Speed (kn)", "P (kW)", &s, None, None);
+        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Power", "Speed (kn)", &format!("P ({pu})"), &s, None, None);
         if fuel {
             let r = slots.next().unwrap();
             let s = vec![Series { label: "Range".into(), points: xy("range_nm"), kind: "visible", label_at: None }];
@@ -391,7 +398,8 @@ pub fn propulsion(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
         let r = slots.next().unwrap();
         let c = |h: &str, k: &str, dp: usize| (h.to_string(), col(&pts, k, dp));
         let mut cols = vec![c("V (kn)", "speed", 2), c("w", "w", 3), c("t", "t", 3), c("J", "J", 3), c("η0", "eta0", 3),
-                            c("ηD", "etad", 3), c("rpm", "rpm", 1), c("PD (kW)", "pd_kw", 1), c("PB (kW)", "pb_kw", 1)];
+                            c("ηD", "etad", 3), c("rpm", "rpm", 1), c(&format!("PD ({pu})"), "pd_kw", 1),
+                            c(&format!("PB ({pu})"), "pb_kw", 1)];
         if fuel {
             cols.push(c("Fuel (kg/h)", "fuel_kg_h", 1));
             cols.push(c("Range (nm)", "range_nm", 0));

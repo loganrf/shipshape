@@ -535,7 +535,7 @@ def cmd_propulsion(args) -> int:
     prop = Propeller(D=args.D, Z=args.Z, count=args.screws, hub=args.hub, ear=args.ear, pd=args.pd, rpm=args.rpm,
                      keller_k=args.keller_k, eta_s=args.eta_s, eta_g=args.eta_g, scale=not args.no_scale)
     try:
-        res = propulsion(p, rows, prop, design_speed=args.design_speed, fuel=fuel)
+        res = propulsion(p, rows, prop, design_speed=args.design_speed, fuel=fuel, max_power_kw=args.max_power)
     except ValueError as e:
         raise SystemExit(str(e))
     if args.out and args.out.endswith(".csv"):
@@ -870,6 +870,8 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--eta-s", type=float, default=0.99, help="shaft efficiency")
     q.add_argument("--eta-g", type=float, default=1.0, help="gearbox or electric drive efficiency")
     q.add_argument("--no-scale", action="store_true", help="no full-scale correction of KT and KQ")
+    q.add_argument("--max-power", type=float, help="kW, installed brake power of all engines or motors: a note "
+                   "at each speed that needs more")
     q.add_argument("--fuel-mass", type=float, help="t, fuel on board (default: the fuel tanks of --condition)")
     q.add_argument("--fuel-tanks", nargs="+", help="the fuel tanks (default: tanks named FO... or ...fuel...)")
     q.add_argument("--sfc", type=float, default=210.0, help="g/kWh at the brake power")

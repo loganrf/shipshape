@@ -1475,6 +1475,11 @@
       "minimum": 0.5,
       "maximum": 1
     },
+    "pr_max_power": {
+      "type": "number",
+      "title": "Installed brake power of all engines or motors, kW (blank: no check)",
+      "exclusiveMinimum": 0
+    },
     "pr_scale": {
       "type": "boolean",
       "title": "Full-scale correction of the propeller (1982 paper)",
@@ -2327,6 +2332,9 @@
             },
             "scale": {
               "$ref": "#/$defs/pr_scale"
+            },
+            "max_power_kw": {
+              "$ref": "#/$defs/pr_max_power"
             },
             "fuel_t": {
               "$ref": "#/$defs/pr_fuel"
