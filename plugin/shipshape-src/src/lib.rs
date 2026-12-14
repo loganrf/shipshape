@@ -739,7 +739,11 @@ fn propulsion_entry(p: &Value) -> Result<Value, PluginError> {
         mass: fuel_mass, sfc: p["sfc"].as_f64().unwrap_or(210.0), reserve: p["reserve_pct"].as_f64().unwrap_or(10.0),
         aux_kw: p["aux_kw"].as_f64().unwrap_or(0.0), margin: p["margin_pct"].as_f64().unwrap_or(15.0),
     });
-    let res = propulsion::propulsion(&r.used, &r.rows, &prop, opt("design_speed_kn"), fuel.as_ref())?;
+    let max_power = match &p["max_power_kw"] {
+        Value::Null => None,
+        v => Some(v.as_f64().ok_or_else(|| invalid("max_power_kw", "give a number of kW"))?),
+    };
+    let res = propulsion::propulsion(&r.used, &r.rows, &prop, opt("design_speed_kn"), fuel.as_ref(), max_power)?;
     let mut out = json!({"method": "Holtrop and Mennen (1982) w, t, etaR; Wageningen B-series (Oosterveld and van Oossanen 1975); Keller",
         "resistance_method": p["method"].as_str().unwrap_or("holtrop"),
         "draft": r.out["draft"], "condition": r.out["condition"], "used": r.out["used"], "hull_speed_kn": r.out["hull_speed_kn"],

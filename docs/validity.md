@@ -1,0 +1,111 @@
+# Validity checks of the resistance and propulsion inputs
+
+As of 14 Dec 2026. The resistance methods are regressions on ship data. Before this change, a
+run outside that data gave a smooth curve and few notes. An example: a 0.58 m drone hull with
+two small thrusters, Holtrop-Mennen at 2 to 12 kn. The run gave these problems, and only the
+first had a note:
+
+1. All speeds were above Fn 0.45, the top of the 1982 data. The curve had no hump.
+2. 1+k1 was approximately 2.5 to 3.3 (ships: approximately 1.1 to 1.5), because T/L was 0.17.
+3. The header showed ∇ 0.00 m³ and the table showed 0.00 kN: the numbers were too small for
+   the format.
+4. Rn was approximately 5 × 10⁵ at 1 m/s. The flow can be laminar, and ITTC-1957 is for
+   turbulent flow.
+5. The run had no appendage drag. The thruster bodies were approximately equal to the hull drag.
+6. The effective power at 12 kn was more than the electrical power of the thrusters.
+
+The checks below find these problems. The Python package and the plugin give the same notes
+(`plugin/shipshape-src/src/resistance.rs` has a unit test with the Python strings).
+
+## Errors: the run stops
+
+All three methods (`holtrop`, `dsyhs`, `oortmerssen`) stop with a message when:
+
+| Input | Rule |
+| --- | --- |
+| L, B, T, ∇ | Above 0. Message: "volume is 0 m³: it must be above 0; check the draft and the hull bodies" |
+| S (when given) | Above 0 |
+| Cm, Cwp, Cb | Above 0 and not above 1 |
+| TF, TA | Not below 0 |
+| AT, ABT, SAPP | Not below 0 |
+
+`propulsion` stops when the installed power is 0 or less.
+
+## Notes: the run continues
+
+### Holtrop-Mennen, the hull form (on each row)
+
+| Check | Limit | Source |
+| --- | --- | --- |
+| Cp | 0.55 to 0.85 | Envelope of the "limits of the method" table, see below |
+| L/B | 3.9 to 9.5 | Same |
+| B/T | 2.1 to 4.0 | Same |
+| 1+k1 | Not above 1.5 | Usual ship values. The note gives T/L, the usual cause |
+
+The limits are the envelope of all the ship types of this table:
+
+| Ship type | Fn max | Cp | L/B | B/T |
+| --- | --- | --- | --- | --- |
+| Tankers, bulk carriers | 0.24 | 0.73 to 0.85 | 5.1 to 7.1 | 2.4 to 3.2 |
+| Trawlers, coasters, tugs | 0.38 | 0.55 to 0.65 | 3.9 to 6.3 | 2.1 to 3.0 |
+| Container ships, destroyers | 0.45 | 0.55 to 0.67 | 6.0 to 9.5 | 3.0 to 4.0 |
+| Cargo liners | 0.30 | 0.56 to 0.75 | 5.3 to 8.0 | 2.4 to 4.0 |
+| Ro-ro ships, car ferries | 0.35 | 0.55 to 0.67 | 5.3 to 8.0 | 3.2 to 4.0 |
+
+**Source status: partly verified.** The table is attributed to Holtrop and Mennen, but it is
+not in the copy of the 1982 paper (International Shipbuilding Progress 29, pp. 166 to 170)
+that we read. The values come from two reproductions that agree with each other, and neither
+gives the original source:
+
+- Jurnal Teknik Perkapalan 12 (4), October 2024, Tables 2.1 and 2.2 (Cp and L/B, B/T ranges;
+  tanker, trawler and cargo liner rows read):
+  <https://ejournal3.undip.ac.id/index.php/naval/article/download/48540/33142>
+- The "Limits of the method" table of an open-source Holtrop-Mennen calculator:
+  <https://github.com/Playtozon/holtrop-mennen-calculator>
+
+Check the table against the original paper before a release. A hull inside the envelope can
+still be outside the data for its ship type.
+
+The Fn 0.5 note has a direct source. The re-analysis paper (Holtrop 1984, printed with the
+1982 paper in the same copy) says that for high-speed craft "at Froude numbers above 0.5 the
+power predictions were often wrong".
+
+### Holtrop-Mennen, the speed (on each row)
+
+| Check | Note |
+| --- | --- |
+| Fn above 0.45 | The old note, and a new note with the speed of Fn 0.45 in knots at this LWL |
+| Fn above 0.5 | The hump, trim and sinkage are not in the method. Use `planing` for a planing form, else a tow test or CFD (`cfd-case`) |
+
+### All methods
+
+| Check | Note |
+| --- | --- |
+| Rn below 1 × 10⁶ | The flow can be laminar on a large part of the hull, and ITTC-1957 is for turbulent flow |
+
+The 1 × 10⁶ limit is an engineering choice: a smooth flat plate in calm water can stay laminar
+to Rn approximately 5 × 10⁵ to 3 × 10⁶. Below 1 × 10⁶, a large laminar part is probable.
+
+### Propulsion
+
+| Check | Note |
+| --- | --- |
+| SAPP is 0 | RT has no drag of shafts, struts, rudders or thruster bodies. Give the appendages |
+| PB above the installed power | At each speed: "the ship cannot make V kn". Python: `--max-power` (kW). Plugin: **Installed brake power of all engines or motors** (`max_power_kw`) |
+
+## Small craft: the units
+
+In the plugin, the note and the drawing of `resistance` use N and W when RT is below 1 kN at
+all speeds, else kN and kW. The note and the drawing of `propulsion` use W when PB is below
+1 kW at all speeds. The note gives ∇ with 4 significant digits and the mass in kg, and S, AT,
+ABT and SAPP with 3 or 4 significant digits. The JSON results do not change: they are always
+kN and kW.
+
+## Not checked
+
+- The thrust of a thruster against the weight of the craft (too much thrust can trim the craft
+  bow-up). The `propulsion` entry has B-series propellers only, with no thruster data.
+- Ventilation of a propeller or thruster near the surface. `propulsion` has a note only when
+  the propeller tip comes above the waterline at AP.
+
+Tests: `tests/test_validity.py` (Python) and `cargo test --lib` in `plugin/shipshape-src`.

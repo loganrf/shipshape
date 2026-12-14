@@ -22,6 +22,14 @@ pub const NU_SEAWATER_15C: f64 = 1.18831e-6;
 pub const NU_FRESHWATER_15C: f64 = 1.13902e-6;
 /// Above this Froude number the 1982 wave resistance formula is outside its data.
 pub const FN_MAX: f64 = 0.45;
+/// Above this Froude number a hull is near the resistance hump (`resistance.FN_HUMP`).
+pub const FN_HUMP: f64 = 0.5;
+/// The envelope of the Holtrop-Mennen limits table (`resistance.HOLTROP_RANGE`, docs/validity.md).
+const HOLTROP_RANGE: [(&str, f64, f64); 3] = [("Cp", 0.55, 0.85), ("L/B", 3.9, 9.5), ("B/T", 2.1, 4.0)];
+/// The usual highest 1+k1 of ships (`resistance.K1_MAX`).
+pub const K1_MAX: f64 = 1.5;
+/// Below this Reynolds number the flow can be laminar (`resistance.RN_LAMINAR`).
+pub const RN_LAMINAR: f64 = 1e6;
 /// The iE fit: half-breadths at these parts of LWL aft of FP.
 pub const IE_FIT: [f64; 5] = [0.01, 0.02, 0.03, 0.04, 0.05];
 /// Bisection tolerance (mm) of the half-breadths, as `offsets.offsets`.
@@ -44,6 +52,71 @@ pub fn viscosity(density_t_m3: f64) -> f64 {
 
 pub fn cf_ittc57(rn: f64) -> f64 {
     0.075 / (rn.log10() - 2.0).powi(2)
+}
+
+/// Python's `{:.6g}`, for the messages of `check`.
+fn g6(x: f64) -> String {
+    if x == 0.0 || !x.is_finite() {
+        return if x == 0.0 { "0".into() } else { format!("{x}") };
+    }
+    let e = x.abs().log10().floor() as i32;
+    let t = if (-5..6).contains(&e) {
+        let d = (5 - e).max(0) as usize;
+        let t = format!("{x:.d$}");
+        if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.').to_string() } else { t }
+    } else {
+        format!("{x:.5e}")
+    };
+    t
+}
+
+/// Stop with a clear message when an input cannot give a valid resistance, as `resistance.check`.
+pub fn check(p: &Particulars) -> Result<(), PluginError> {
+    for (name, value, unit) in [("L", p.l, "m"), ("B", p.b, "m"), ("T", p.t(), "m"), ("volume", p.volume, "m³")] {
+        if !(value > 0.0) {
+            return Err(crate::invalid("hull", format!("{name} is {} {unit}: it must be above 0; check the draft and the hull bodies", g6(value))));
+        }
+    }
+    if let Some(s) = p.s {
+        if !(s > 0.0) {
+            return Err(crate::invalid("hull", format!("S is {} m²: it must be above 0", g6(s))));
+        }
+    }
+    for (name, value) in [("Cm", p.cm), ("Cwp", p.cwp), ("Cb", p.cb())] {
+        if !(value > 0.0 && value <= 1.0 + 1e-9) {
+            return Err(crate::invalid("hull", format!("{name} is {value:.4}: it must be above 0 and not above 1; check the hull and the draft")));
+        }
+    }
+    if p.tf < 0.0 || p.ta < 0.0 {
+        return Err(crate::invalid("hull", format!("the drafts at FP and AP ({:.4} m, {:.4} m) must not be below 0", p.tf, p.ta)));
+    }
+    if p.at < 0.0 || p.abt < 0.0 || p.sapp < 0.0 {
+        return Err(crate::invalid("hull", "AT, ABT and SAPP must not be below 0"));
+    }
+    Ok(())
+}
+
+/// The speed (kn) at a Froude number for a waterline length L (m).
+pub fn speed_at_fn(l: f64, fnum: f64) -> f64 {
+    fnum * (G * l).sqrt() / KNOT
+}
+
+/// A note when Rn is below `RN_LAMINAR`, as `resistance.laminar_note`.
+pub fn laminar_note(rn: f64) -> Option<String> {
+    (rn > 0.0 && rn < RN_LAMINAR).then(|| format!(
+        "Rn {:.2}·10⁶ is below {}·10⁶: the flow can be laminar on a large part of the hull, and ITTC-1957 is for turbulent flow",
+        rn / 1e6, RN_LAMINAR / 1e6))
+}
+
+/// The notes on the hull form for Holtrop-Mennen, as `resistance.holtrop_hull_notes`.
+pub fn holtrop_hull_notes(p: &Particulars) -> Vec<String> {
+    let mut notes = range_notes(&[p.cp(), p.l / p.b, p.b / p.t()], &HOLTROP_RANGE, "Holtrop-Mennen");
+    let k1 = p.k1();
+    if k1 > K1_MAX {
+        notes.push(format!("1+k1 = {k1:.3} is above {K1_MAX}, the usual value of ships (T/L = {:.3}): RF(1+k1) is probably too high",
+                           p.t() / p.l));
+    }
+    notes
 }
 
 /// The inputs of the method (m, m², m³, degrees, kg/m³), with the keys of `resistance.Particulars`.
@@ -129,9 +202,11 @@ pub const CP_MAX: f64 = 0.95;
 
 /// The resistance at each speed (kn), with the keys of `resistance.Row` (forces kN, power kW).
 pub fn holtrop_mennen(p: &Particulars, speeds_kn: &[f64]) -> Result<Vec<Value>, PluginError> {
+    check(p)?;
     if !(p.cp() < CP_MAX) {
         return Err(crate::invalid("hull", format!("Cp is {:.3}: Holtrop-Mennen is for ship forms with Cp below {CP_MAX}", p.cp())));
     }
+    let hull_notes = holtrop_hull_notes(p);
     let (l, b, t, tf, v) = (p.l, p.b, p.t(), p.tf, p.volume);
     let (cp, cb, cm) = (p.cp(), p.cb(), p.cm);
     let s = p.s.unwrap_or_else(|| p.s_formula());
@@ -157,7 +232,7 @@ pub fn holtrop_mennen(p: &Particulars, speeds_kn: &[f64]) -> Result<Vec<Value>, 
         let vs = kn * KNOT;
         if !(vs > 0.0) {
             return json!({"speed": kn, "v": vs, "fn": 0.0, "rn": 0.0, "cf": 0.0, "k1": k1, "rf": 0.0, "rapp": 0.0,
-                          "rw": 0.0, "rb": 0.0, "rtr": 0.0, "ra": 0.0, "rt": 0.0, "pe": 0.0, "ct": 0.0, "notes": []});
+                          "rw": 0.0, "rb": 0.0, "rtr": 0.0, "ra": 0.0, "rt": 0.0, "pe": 0.0, "ct": 0.0, "notes": hull_notes});
         }
         let q = 0.5 * rho * vs * vs;
         let fnum = vs / (G * l).sqrt();
@@ -182,10 +257,16 @@ pub fn holtrop_mennen(p: &Particulars, speeds_kn: &[f64]) -> Result<Vec<Value>, 
         };
         let ra = q * s * ca;
         let rt = rf * k1 + rapp + rw + rb + rtr + ra;
-        let mut notes = Vec::new();
+        let mut notes = hull_notes.clone();
         if fnum > FN_MAX {
             notes.push(format!("Fn {fnum:.3} is above {FN_MAX}: the 1982 wave resistance formula is outside its data"));
+            notes.push(format!("Fn {FN_MAX} is {:.2} kn at this LWL: speeds above it are extrapolated", speed_at_fn(l, FN_MAX)));
         }
+        if fnum > FN_HUMP {
+            notes.push(format!("Fn {fnum:.3} is above {FN_HUMP}: the resistance hump, trim and sinkage are not in the method; \
+                                use planing for a planing form, else a tow test or CFD"));
+        }
+        notes.extend(laminar_note(rn));
         json!({"speed": kn, "v": vs, "fn": fnum, "rn": rn, "cf": cf, "k1": k1, "rf": rf / 1e3, "rapp": rapp / 1e3,
                "rw": rw / 1e3, "rb": rb / 1e3, "rtr": rtr / 1e3, "ra": ra / 1e3, "rt": rt / 1e3, "pe": rt * vs / 1e3,
                "ct": rt / (q * s), "notes": notes})
@@ -271,11 +352,12 @@ pub fn dsyhs_rr(p: &Particulars, fnum: f64) -> (f64, Vec<String>) {
     (r * p.rho * G * v, notes)
 }
 
-pub fn dsyhs(p: &Particulars, speeds_kn: &[f64]) -> Vec<Value> {
+pub fn dsyhs(p: &Particulars, speeds_kn: &[f64]) -> Result<Vec<Value>, PluginError> {
+    check(p)?;
     let s = p.s.unwrap_or_else(|| p.s_formula());
     let hull_notes = range_notes(&[p.cp(), p.cm, p.l / p.b, p.b / p.t(), p.l / p.volume.cbrt(), 0.5 - p.lcb / 100.0],
                                  &DSYHS_RANGE, "DSYHS");
-    speeds_kn.iter().map(|&kn| {
+    Ok(speeds_kn.iter().map(|&kn| {
         let vs = kn * KNOT;
         if !(vs > 0.0) {
             return row_json(kn, vs, 0.0, 0.0, 0.0, 1.0, [0.0; 6], s, p.rho, hull_notes.clone());
@@ -288,11 +370,13 @@ pub fn dsyhs(p: &Particulars, speeds_kn: &[f64]) -> Vec<Value> {
         let (rr, n) = dsyhs_rr(p, fnum);
         let mut notes = hull_notes.clone();
         notes.extend(n);
+        notes.extend(laminar_note(rn));
         row_json(kn, vs, fnum, rn, cf, 1.0, [rf, rapp, rr, 0.0, 0.0, rf + rapp + rr], s, p.rho, notes)
-    }).collect()
+    }).collect())
 }
 
-pub fn oortmerssen(p: &Particulars, speeds_kn: &[f64]) -> Vec<Value> {
+pub fn oortmerssen(p: &Particulars, speeds_kn: &[f64]) -> Result<Vec<Value>, PluginError> {
+    check(p)?;
     let s = p.s.unwrap_or_else(|| p.s_formula());
     let ie = p.ie.unwrap_or_else(|| p.ie_formula());
     let (l, b, t, cp) = (p.l, p.b, p.t(), p.cp());
@@ -301,7 +385,7 @@ pub fn oortmerssen(p: &Particulars, speeds_kn: &[f64]) -> Vec<Value> {
     let c: Vec<f64> = (0..4).map(|i| (0..12).map(|k| OORTMERSSEN_D[k][i] * x[k]).sum::<f64>() * 1e-3).collect();
     let m = 0.14347 * cp.powf(-2.1976);
     let hull_notes = range_notes(&[l, p.volume, l / b, b / t, cp, p.cm, p.lcb, ie], &OORTMERSSEN_RANGE, "van Oortmerssen");
-    speeds_kn.iter().map(|&kn| {
+    Ok(speeds_kn.iter().map(|&kn| {
         let vs = kn * KNOT;
         if !(vs > 0.0) {
             return row_json(kn, vs, 0.0, 0.0, 0.0, 1.0, [0.0; 6], s, p.rho, hull_notes.clone());
@@ -318,8 +402,9 @@ pub fn oortmerssen(p: &Particulars, speeds_kn: &[f64]) -> Vec<Value> {
         if fnum > OORTMERSSEN_FN_MAX {
             notes.push(format!("Fn {fnum:.3} is above {OORTMERSSEN_FN_MAX}: outside the van Oortmerssen data"));
         }
+        notes.extend(laminar_note(rn));
         row_json(kn, vs, fnum, rn, cf, 1.0, [rf, rapp, rr, 0.0, ra, rf + rapp + rr + ra], s, p.rho, notes)
-    }).collect()
+    }).collect())
 }
 
 /// The method's name in replies, as `resistance.METHOD_NAMES`.
@@ -394,8 +479,8 @@ pub fn up_to_hull_speed(speeds_kn: &[f64], lwl: f64) -> (Vec<f64>, Option<String
 pub fn resistance(p: &Particulars, speeds_kn: &[f64], method: &str) -> Result<Vec<Value>, PluginError> {
     match method {
         "holtrop" => holtrop_mennen(p, speeds_kn),
-        "dsyhs" => Ok(dsyhs(p, speeds_kn)),
-        "oortmerssen" => Ok(oortmerssen(p, speeds_kn)),
+        "dsyhs" => dsyhs(p, speeds_kn),
+        "oortmerssen" => oortmerssen(p, speeds_kn),
         _ => Err(crate::invalid("method", "use holtrop, dsyhs or oortmerssen")),
     }
 }
@@ -584,6 +669,38 @@ pub fn measure(hull: &Hull, t: f64, cstern: f64, appendages: &[String], k2: f64,
     Ok(Measured { particulars: p, x_ap: x_ap * 1e-3, x_fp: x_fp * 1e-3, notes })
 }
 
+/// The units of a table of forces (kN) and powers (kW): N and W when the largest force is below
+/// 1 kN (a small craft), else kN and kW. Gives the factor on the kN and kW values and the names.
+pub fn units_for(largest_kn: f64) -> (f64, &'static str, &'static str) {
+    if largest_kn < 1.0 { (1e3, "N", "W") } else { (1.0, "kN", "kW") }
+}
+
+/// The rows with the forces and powers of `keys` times `k` (for `units_for`).
+pub fn scaled(rows: &[Value], keys: &[&str], k: f64) -> Vec<Value> {
+    rows.iter().map(|r| {
+        let mut r = r.clone();
+        for key in keys {
+            if let Some(v) = r[*key].as_f64() {
+                r[*key] = json!(v * k);
+            }
+        }
+        r
+    }).collect()
+}
+
+/// The force and power keys of a resistance row.
+pub const FORCE_KEYS: [&str; 8] = ["rf", "rapp", "rw", "rb", "rtr", "ra", "rt", "pe"];
+
+/// A number with `n` significant digits and no exponent (a small volume is not 0.00).
+pub fn sig(x: f64, n: usize) -> String {
+    if x == 0.0 || !x.is_finite() {
+        return format!("{x}");
+    }
+    let e = x.abs().log10().floor() as i64;
+    let d = (n as i64 - 1 - e).max(0) as usize;
+    format!("{x:.d$}")
+}
+
 /// The resistance result as text for a note.
 pub fn text(title: &str, method: &str, m: &Value, rows: &[Value], cond: &Value) -> String {
     let p = &m["particulars"];
@@ -593,12 +710,15 @@ pub fn text(title: &str, method: &str, m: &Value, rows: &[Value], cond: &Value) 
         out.push_str(&format!("Condition {c}: T AP {:.3} m, T FP {:.3} m\n", n(&cond["draft_ap"]), n(&cond["draft_fp"])));
     }
     out.push_str(&format!(
-        "L {:.3} m  B {:.3} m  T {:.3} m  ∇ {:.2} m³  LCB {:+.2} %L  Cp {:.3}  Cm {:.3}\nS {:.2} m²  AT {:.3} m²  ABT {:.3} m²  iE {:.1}°  SAPP {:.2} m²  1+k1 {:.3}\n",
-        n(&p["L"]), n(&p["B"]), n(&p["T"]), n(&p["volume"]), n(&p["lcb"]), n(&p["cp"]), n(&p["cm"]),
-        p["S"].as_f64().unwrap_or(n(&p["s_formula"])), n(&p["at"]), n(&p["abt"]),
-        p["ie"].as_f64().unwrap_or(n(&p["ie_formula"])), n(&p["sapp"]), n(&p["k1"])));
-    out.push_str(if method.starts_with("Holtrop") { "V (kn)  Fn     RF (kN)  RW (kN)  RTR (kN)" } else { "V (kn)  Fn     RF (kN)  RR (kN)  RTR (kN)" });
-    out.push_str("  RA (kN)  RT (kN)  PE (kW)\n");
+        "L {:.3} m  B {:.3} m  T {:.3} m  ∇ {} m³ ({} kg)  LCB {:+.2} %L  Cp {:.3}  Cm {:.3}\nS {} m²  AT {} m²  ABT {} m²  iE {:.1}°  SAPP {} m²  1+k1 {:.3}\n",
+        n(&p["L"]), n(&p["B"]), n(&p["T"]), sig(n(&p["volume"]), 4), sig(n(&p["volume"]) * n(&p["rho"]), 4),
+        n(&p["lcb"]), n(&p["cp"]), n(&p["cm"]),
+        sig(p["S"].as_f64().unwrap_or(n(&p["s_formula"])), 4), sig(n(&p["at"]), 3), sig(n(&p["abt"]), 3),
+        p["ie"].as_f64().unwrap_or(n(&p["ie_formula"])), sig(n(&p["sapp"]), 3), n(&p["k1"])));
+    let (k, fu, pu) = units_for(rows.iter().map(|r| n(&r["rt"])).fold(0.0, f64::max));
+    let rows = &scaled(rows, &FORCE_KEYS, k);
+    let rr = if method.starts_with("Holtrop") { "RW" } else { "RR" };
+    out.push_str(&format!("V (kn)  Fn     RF ({fu})  {rr} ({fu})  RTR ({fu})  RA ({fu})  RT ({fu})  PE ({pu})\n"));
     for r in rows {
         out.push_str(&format!("{:6.2}  {:.3}  {:7.2}  {:7.2}  {:8.2}  {:7.2}  {:7.2}  {:7.1}\n",
             n(&r["speed"]), n(&r["fn"]), n(&r["rf"]), n(&r["rw"]), n(&r["rtr"]), n(&r["ra"]), n(&r["rt"]), n(&r["pe"])));
@@ -612,4 +732,60 @@ pub fn text(title: &str, method: &str, m: &Value, rows: &[Value], cond: &Value) 
         out.push_str(&format!("Notes: {}\n", notes.join("; ")));
     }
     out.trim_end().to_string()
+}
+
+
+#[cfg(test)]
+mod tests {
+    //! The notes of `resistance` for the small hull of `tests/test_validity.py` (the strings
+    //! that Python gives), and the messages of `check`.
+    use super::*;
+
+    fn small() -> Particulars {
+        Particulars { l: 0.58, b: 0.20, tf: 0.10, ta: 0.10, volume: 0.0077, lcb: 0.0, cm: 0.85, cwp: 0.80, s: Some(0.20),
+                      abt: 0.0, hb: 0.0, at: 0.0, sapp: 0.0, k2: 1.5, cstern: 0.0, ie: None, rho: 1025.0,
+                      nu: NU_SEAWATER_15C, lcf: 0.0 }
+    }
+
+    fn notes(rows: &[Value]) -> Value {
+        Value::Array(rows.iter().map(|r| r["notes"].clone()).collect())
+    }
+
+    #[test]
+    fn notes_are_the_python_notes() {
+        let speeds = [1.0, 2.2, 12.0];
+        for method in ["holtrop", "dsyhs", "oortmerssen"] {
+            let want: Value = serde_json::from_str(match method {
+                "holtrop" => HOLTROP,
+                "dsyhs" => DSYHS,
+                _ => OORTMERSSEN,
+            }).unwrap();
+            assert_eq!(notes(&resistance(&small(), &speeds, method).unwrap()), want, "{method}");
+        }
+    }
+
+    #[test]
+    fn bad_inputs_stop() {
+        for (p, want) in [(Particulars { volume: 0.0, ..small() }, "volume is 0 m³: it must be above 0; check the draft and the hull bodies"),
+                          (Particulars { volume: -0.0012, ..small() }, "volume is -0.0012 m³: it must be above 0; check the draft and the hull bodies"),
+                          (Particulars { volume: 0.02, ..small() }, "Cb is 1.7241: it must be above 0 and not above 1; check the hull and the draft")] {
+            match check(&p) {
+                Err(PluginError::InvalidInput(f)) => assert_eq!(f.reason, want),
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn small_numbers() {
+        assert_eq!(sig(0.0077, 4), "0.007700");
+        assert_eq!(sig(7.8925, 4), "7.893");
+        assert_eq!(sig(1234.6, 4), "1235");
+        assert_eq!(units_for(0.14), (1e3, "N", "W"));
+        assert_eq!(units_for(7.4), (1.0, "kN", "kW"));
+    }
+
+    const HOLTROP: &str = "[[\"L/B = 2.900 is outside the Holtrop-Mennen data (3.9 to 9.5)\", \"B/T = 2.000 is outside the Holtrop-Mennen data (2.1 to 4)\", \"1+k1 = 1.840 is above 1.5, the usual value of ships (T/L = 0.172): RF(1+k1) is probably too high\", \"Rn 0.25·10⁶ is below 1·10⁶: the flow can be laminar on a large part of the hull, and ITTC-1957 is for turbulent flow\"], [\"L/B = 2.900 is outside the Holtrop-Mennen data (3.9 to 9.5)\", \"B/T = 2.000 is outside the Holtrop-Mennen data (2.1 to 4)\", \"1+k1 = 1.840 is above 1.5, the usual value of ships (T/L = 0.172): RF(1+k1) is probably too high\", \"Fn 0.474 is above 0.45: the 1982 wave resistance formula is outside its data\", \"Fn 0.45 is 2.09 kn at this LWL: speeds above it are extrapolated\", \"Rn 0.55·10⁶ is below 1·10⁶: the flow can be laminar on a large part of the hull, and ITTC-1957 is for turbulent flow\"], [\"L/B = 2.900 is outside the Holtrop-Mennen data (3.9 to 9.5)\", \"B/T = 2.000 is outside the Holtrop-Mennen data (2.1 to 4)\", \"1+k1 = 1.840 is above 1.5, the usual value of ships (T/L = 0.172): RF(1+k1) is probably too high\", \"Fn 2.588 is above 0.45: the 1982 wave resistance formula is outside its data\", \"Fn 0.45 is 2.09 kn at this LWL: speeds above it are extrapolated\", \"Fn 2.588 is above 0.5: the resistance hump, trim and sinkage are not in the method; use planing for a planing form, else a tow test or CFD\"]]";
+    const DSYHS: &str = "[[\"Cp = 0.781 is outside the DSYHS data (0.52 to 0.6)\", \"Cm = 0.850 is outside the DSYHS data (0.65 to 0.78)\", \"B/Tc = 2.000 is outside the DSYHS data (2.46 to 19.38)\", \"L/vol^(1/3) = 2.937 is outside the DSYHS data (4.34 to 8.5)\", \"Rn 0.18·10⁶ is below 1·10⁶: the flow can be laminar on a large part of the hull, and ITTC-1957 is for turbulent flow\"], [\"Cp = 0.781 is outside the DSYHS data (0.52 to 0.6)\", \"Cm = 0.850 is outside the DSYHS data (0.65 to 0.78)\", \"B/Tc = 2.000 is outside the DSYHS data (2.46 to 19.38)\", \"L/vol^(1/3) = 2.937 is outside the DSYHS data (4.34 to 8.5)\", \"Rn 0.39·10⁶ is below 1·10⁶: the flow can be laminar on a large part of the hull, and ITTC-1957 is for turbulent flow\"], [\"Cp = 0.781 is outside the DSYHS data (0.52 to 0.6)\", \"Cm = 0.850 is outside the DSYHS data (0.65 to 0.78)\", \"B/Tc = 2.000 is outside the DSYHS data (2.46 to 19.38)\", \"L/vol^(1/3) = 2.937 is outside the DSYHS data (4.34 to 8.5)\", \"Fn 2.588 is above 0.75: RR of Fn 0.75 is used\"]]";
+    const OORTMERSSEN: &str = "[[\"L = 0.580 is outside the van Oortmerssen data (8 to 80)\", \"volume = 0.008 is outside the van Oortmerssen data (5 to 3000)\", \"L/B = 2.900 is outside the van Oortmerssen data (3 to 6.2)\", \"Cp = 0.781 is outside the van Oortmerssen data (0.5 to 0.73)\", \"iE = 50.391 is outside the van Oortmerssen data (10 to 46)\", \"Rn 0.25·10⁶ is below 1·10⁶: the flow can be laminar on a large part of the hull, and ITTC-1957 is for turbulent flow\"], [\"L = 0.580 is outside the van Oortmerssen data (8 to 80)\", \"volume = 0.008 is outside the van Oortmerssen data (5 to 3000)\", \"L/B = 2.900 is outside the van Oortmerssen data (3 to 6.2)\", \"Cp = 0.781 is outside the van Oortmerssen data (0.5 to 0.73)\", \"iE = 50.391 is outside the van Oortmerssen data (10 to 46)\", \"Rn 0.55·10⁶ is below 1·10⁶: the flow can be laminar on a large part of the hull, and ITTC-1957 is for turbulent flow\"], [\"L = 0.580 is outside the van Oortmerssen data (8 to 80)\", \"volume = 0.008 is outside the van Oortmerssen data (5 to 3000)\", \"L/B = 2.900 is outside the van Oortmerssen data (3 to 6.2)\", \"Cp = 0.781 is outside the van Oortmerssen data (0.5 to 0.73)\", \"iE = 50.391 is outside the van Oortmerssen data (10 to 46)\", \"Fn 2.588 is above 0.5: outside the van Oortmerssen data\"]]";
 }

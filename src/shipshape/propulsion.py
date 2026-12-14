@@ -259,9 +259,13 @@ def _requirement(p: Particulars, row: Row, f: Factors, prop: Propeller) -> tuple
 
 
 def propulsion(p: Particulars, rows: Sequence[Row], prop: Propeller, *, design_speed: float | None = None,
-               fuel: Fuel | None = None) -> Result:
+               fuel: Fuel | None = None, max_power_kw: float | None = None) -> Result:
     """The operating point at each row of a resistance table. ``design_speed`` (kn): where the
-    propeller is chosen (P/D from rpm or the highest η0, AE/A0 by Keller); default: the fastest row."""
+    propeller is chosen (P/D from rpm or the highest η0, AE/A0 by Keller); default: the fastest row.
+    ``max_power_kw``: the installed brake power of all the engines or motors; a speed that needs
+    more gets a note."""
+    if max_power_kw is not None and not max_power_kw > 0:
+        raise ValueError("the installed power must be above 0")
     rows = [r for r in rows if r.v > 0]
     if not rows:
         raise ValueError("no speed above 0")
@@ -272,6 +276,9 @@ def propulsion(p: Particulars, rows: Sequence[Row], prop: Propeller, *, design_s
         raise ValueError(f"the shaft centre ({prop.hub_height:.3f} m) is above the waterline at AP ({p.TA:.3f} m)")
     if prop.hub_height + D / 2 > p.TA:
         notes.append("the propeller tip comes above the waterline at AP")
+    if p.sapp <= 0:
+        notes.append("SAPP is 0: RT has no drag of shafts, struts, rudders or thruster bodies; "
+                     "give the appendages, they can be a large part of RT on a small craft")
     dspeed = design_speed if design_speed is not None else max(r.speed for r in rows)
     drow = min(rows, key=lambda r: abs(r.speed - dspeed))
     if abs(drow.speed - dspeed) > 1e-9:
@@ -333,6 +340,9 @@ def propulsion(p: Particulars, rows: Sequence[Row], prop: Propeller, *, design_s
             pn.append(f"AE/A0 {ear:.3f} is below Keller's {kel:.3f}: risk of cavitation")
         if J > 1.6 or J < 0.05:
             pn.append(f"J = {J:.3f} is near the end of the B-series data")
+        if max_power_kw is not None and pb > max_power_kw:
+            pn.append(f"PB {pb:.3f} kW is above the installed power {max_power_kw:.3f} kW: "
+                      f"the ship cannot make {r.speed:.2f} kn")
         q = Point(speed=r.speed, rt=r.rt, pe=r.pe, w=f.w, t=f.t, etar=f.etar, J=J, kt=kt, kq=kq, eta0=eta0,
                   etah=etah, etad=etad, rpm=n * 60, thrust=thrust / 1e3, torque=kq * rho * n * n * D ** 5 / 1e3,
                   pd_kw=pd_kw, ps_kw=ps, pb_kw=pb, keller=kel, notes=pn)
