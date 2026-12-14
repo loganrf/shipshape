@@ -56,7 +56,9 @@ symbols from the sheet. It puts them back after the export. `plugin/shipshape-sr
   math signs), at the same place, height and alignment as on the sheet. You can search and
   select this text. Text in the title block stays as outlines.
 
-The 8-page barge booklet is 80 kB.
+The 8-page barge booklet is 80 kB. The booklet of the 100 ft hull (`examples/hull-100ft`, 3
+conditions, 4 damage cases) is 9 pages and 98 kB. It took 37 minutes in the test container
+(with other tests running at the same time); the damage cases use most of this time.
 
 ## Check (step B1)
 
