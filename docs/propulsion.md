@@ -18,7 +18,9 @@ shipshape propulsion tests/data/hull-100ft.sc --hull Hull --forward +Y \
     --speeds 6:11:1 --D 0.9 --hub 0.55 --screws 2 --rpm 300 --design-speed 9 --eta-g 0.92 --out p.json
 ```
 
-The resistance options are the same as for `shipshape resistance`, also `--method`. The propeller options:
+The resistance options are the same as for `shipshape resistance`, also `--method` and
+`--hull-speed` (stop at the hull speed 1.34 √LWL ft; plugin: **Stop at the hull speed**).
+With `--hull-speed`, a design speed above the hull speed uses the hull speed row (with a note). The propeller options:
 
 - `--D` the diameter (m), `--Z` the number of blades (default 4), `--screws 1` or `2`.
 - `--hub` the height of the shaft centre above the baseline (m). The default is D/2 + 0.2 m.

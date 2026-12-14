@@ -363,8 +363,14 @@ def _resistance(args, fuel_tanks=None):
             m = measure(cad, hull, args.draft, **kw)
         took = time.perf_counter() - t
     p = with_formulas(m.particulars, ie=args.ie_formula, s=args.s_formula)
+    speeds = _range(args.speeds)
+    if getattr(args, "hull_speed", False):
+        from .resistance import up_to_hull_speed
+
+        speeds, _, extra = up_to_hull_speed(speeds, p.L)
+        m.notes.extend(extra)
     try:
-        rows = resistance(p, _range(args.speeds), args.method)
+        rows = resistance(p, speeds, args.method)
     except ValueError as e:
         raise SystemExit(str(e))
     return m, p, rows, fl, fuel, took
@@ -376,14 +382,15 @@ def is_fuel_tank(name: str) -> bool:
 
 
 def cmd_resistance(args) -> int:
-    from .resistance import COLUMNS as RCOLS, METHOD_NAMES
+    from .resistance import COLUMNS as RCOLS, METHOD_NAMES, hull_speed
 
     m, p, rows, fl, _, took = _resistance(args, fuel_tanks=False)
     if args.out and args.out.endswith(".csv"):
         _write_table(args.out, RCOLS, [[getattr(r, c) for c in RCOLS] for r in rows])
     else:
         _dump(args.out, {"method": METHOD_NAMES[args.method], "draft": args.draft,
-                         "condition": fl.as_dict() if fl else None, "measured": m.as_dict(), "used": p.as_dict(), "rows": [r.as_dict() for r in rows]})
+                         "condition": fl.as_dict() if fl else None, "measured": m.as_dict(), "used": p.as_dict(),
+                         "hull_speed_kn": round(hull_speed(p.L), 2), "rows": [r.as_dict() for r in rows]})
     notes = list(dict.fromkeys(m.notes + [n for r in rows for n in r.notes]))
     print(f"measured in {took:.1f} s" + (f"; {len(notes)} notes: " + "; ".join(notes) if notes else ""), file=sys.stderr)
     return 0
@@ -517,6 +524,7 @@ def cmd_cfd_import(args) -> int:
 
 def cmd_propulsion(args) -> int:
     from .propulsion import COLUMNS as PCOLS, Fuel, Propeller, propulsion
+    from .resistance import hull_speed
 
     m, p, rows, fl, fuel_mass, took = _resistance(args, fuel_tanks=args.fuel_tanks)
     if args.fuel_mass is not None:
@@ -536,7 +544,7 @@ def cmd_propulsion(args) -> int:
         _dump(args.out, {"method": "Holtrop and Mennen (1982) w, t, etaR; Wageningen B-series (Oosterveld and "
                                    "van Oossanen 1975); Keller", "resistance_method": args.method, "draft": args.draft,
                          "condition": fl.as_dict() if fl else None, "used": p.as_dict(),
-                         "fuel": fuel.__dict__ if fuel else None, "propeller": prop.__dict__,
+                         "hull_speed_kn": round(hull_speed(p.L), 2), "fuel": fuel.__dict__ if fuel else None, "propeller": prop.__dict__,
                          "result": res.as_dict(), "resistance": [r.as_dict() for r in rows]})
     notes = list(dict.fromkeys(m.notes + res.notes + [n for q in res.points for n in q.notes]))
     print(f"measured in {took:.1f} s; P/D {res.pd:.3f}, AE/A0 {res.ear:.3f}"
@@ -821,6 +829,8 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--loading", help="loading JSON file, for --condition")
     q.add_argument("--condition", help="a loading condition: its floating position gives the drafts at AP and FP")
     q.add_argument("--speeds", default="2:12:1", help="kn: a,b,c or a:b:step")
+    q.add_argument("--hull-speed", action="store_true",
+                   help="stop at the hull speed 1.34 √LWL (LWL in ft, about Fn 0.40): faster speeds are left out")
     q.add_argument("--method", choices=["holtrop", "dsyhs", "oortmerssen"], default="holtrop",
                    help="holtrop (ships), dsyhs (sailing yacht canoe body), oortmerssen (small ships)")
     q.add_argument("--stern", choices=["pram", "v", "normal", "u"], default="normal", help="stern shape (Cstern)")
@@ -838,6 +848,8 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--loading", help="loading JSON file, for --condition")
     q.add_argument("--condition", help="a loading condition: drafts at AP and FP, and the fuel on board")
     q.add_argument("--speeds", default="2:12:1", help="kn: a,b,c or a:b:step")
+    q.add_argument("--hull-speed", action="store_true",
+                   help="stop at the hull speed 1.34 √LWL (LWL in ft, about Fn 0.40): faster speeds are left out")
     q.add_argument("--method", choices=["holtrop", "dsyhs", "oortmerssen"], default="holtrop",
                    help="holtrop (ships), dsyhs (sailing yacht canoe body), oortmerssen (small ships)")
     q.add_argument("--stern", choices=["pram", "v", "normal", "u"], default="normal", help="stern shape (Cstern)")

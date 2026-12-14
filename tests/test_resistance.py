@@ -132,6 +132,37 @@ def test_hull100_command(tmp_path):
     assert r["rt"] == pytest.approx(7.60, abs=0.05)
 
 
+def test_up_to_hull_speed():
+    """--hull-speed: the classic hull speed 1.34 √LWL (ft) is the last speed."""
+    from shipshape.resistance import hull_speed, up_to_hull_speed
+
+    assert hull_speed(30.48) == pytest.approx(13.4)                  # 100 ft
+    assert hull_speed(30.48) * 0.514444 / (9.80665 * 30.48) ** 0.5 == pytest.approx(0.399, abs=0.001)
+    kept, vh, notes = up_to_hull_speed([2, 4, 6, 8, 10, 12, 14, 16], 30.48)
+    assert (kept, vh) == ([2, 4, 6, 8, 10, 12, 13.4], 13.4) and len(notes) == 1
+    assert up_to_hull_speed([2, 4, 13.4, 20], 30.48)[0] == [2, 4, 13.4]
+    assert up_to_hull_speed([2, 4, 6], 30.48) == ([2, 4, 6], 13.4, [])   # nothing above: no change
+    assert up_to_hull_speed([20], 30.48)[0] == [13.4]
+
+
+def test_hull100_command_hull_speed(tmp_path):
+    """The 100 ft hull with --hull-speed: LWL 29.4 m gives 13.16 kn as the last speed."""
+    import json
+    from pathlib import Path
+
+    from shipshape.cli import main
+    from shipshape.resistance import hull_speed
+
+    design = Path(__file__).parent / "data" / "hull-100ft.sc"
+    out = tmp_path / "r.json"
+    assert main(["resistance", str(design), "--hull", "Hull", "--forward", "+Y", "--draft", "1.2",
+                 "--speeds", "10:16:2", "--hull-speed", "--out", str(out)]) == 0
+    d = json.loads(out.read_text())
+    vh = round(hull_speed(d["used"]["L"]), 2)
+    assert d["hull_speed_kn"] == vh
+    assert [r["speed"] for r in d["rows"]] == [10, 12, vh]
+
+
 # -- phase 5, step R4: DSYHS and van Oortmerssen (RP-09, RP-10, V-08) -------------------------------
 
 YACHT = Particulars(L=10.0, B=3.0, TF=0.5, TA=0.5, volume=5.6, lcb=-2.0, lcf=-6.0, cm=0.70, cwp=0.6,

@@ -521,11 +521,18 @@ fn resistance_run(p: &Value) -> Result<ResistanceRun, PluginError> {
     if p["s_formula"].as_bool().unwrap_or(false) {
         used.s = None;
     }
+    let mut speeds = speeds;
+    if p["hull_speed"].as_bool().unwrap_or(false) {
+        let (kept, note) = resistance::up_to_hull_speed(&speeds, used.l);
+        speeds = kept;
+        m.notes.extend(note);
+    }
     let method = p["method"].as_str().unwrap_or("holtrop");
     let rows = resistance::resistance(&used, &speeds, method)?;
     let measured = m.to_json();
     let out = json!({"method": resistance::method_name(method).unwrap_or_default(), "draft": t * 1e-3, "condition": afloat,
-                     "measured": measured, "used": used.to_json(), "rows": rows, "frame": hull.frame.to_json()});
+                     "measured": measured, "used": used.to_json(), "hull_speed_kn": resistance::hull_speed(used.l),
+                     "rows": rows, "frame": hull.frame.to_json()});
     Ok(ResistanceRun { hull, whole, used, rows, lines, out })
 }
 
@@ -731,7 +738,7 @@ fn propulsion_entry(p: &Value) -> Result<Value, PluginError> {
     let res = propulsion::propulsion(&r.used, &r.rows, &prop, opt("design_speed_kn"), fuel.as_ref())?;
     let mut out = json!({"method": "Holtrop and Mennen (1982) w, t, etaR; Wageningen B-series (Oosterveld and van Oossanen 1975); Keller",
         "resistance_method": p["method"].as_str().unwrap_or("holtrop"),
-        "draft": r.out["draft"], "condition": r.out["condition"], "used": r.out["used"],
+        "draft": r.out["draft"], "condition": r.out["condition"], "used": r.out["used"], "hull_speed_kn": r.out["hull_speed_kn"],
         "fuel": fuel.as_ref().map(|f| f.to_json()), "propeller": prop.to_json(), "result": res,
         "resistance": r.rows, "measured": r.out["measured"], "frame": r.out["frame"]});
     if p["note"].as_bool().unwrap_or(true) {
