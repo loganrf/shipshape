@@ -23,6 +23,7 @@ Results are not from approved software. Check them before design use.
 | Deadrise | **Deadrise** (0: measure) | `--deadrise` | The bottom slope at the LCG, from 3 % to 10 % of the beam above the keel |
 | Roughness allowance ΔCF | **Roughness allowance** | `--dcf` | 0.0004 (Savitsky) |
 | Speeds | **First speed**, **Last speed**, **Number of speeds** | `--speeds 10:40:5` | 10 to 40 kn |
+| Marked speeds | **Cruise speed**, **Top speed** | `--cruise-speed`, `--top-speed` | None. Added to the speeds, given under `marked`, and called out on the resistance chart (RT and PE) |
 
 The LCG for the method is measured from the transom. Shipshape takes the transom at the aft end
 of the hull body (`--transom` sets another x).

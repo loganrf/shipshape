@@ -23,7 +23,8 @@ Options: `--stern pram|v|normal|u` (Cstern), `--appendages` (bodies) or `--sapp`
 `--k2` (1+k2 of the appendages), `--ie-formula` and `--s-formula` (use Holtrop's formulas
 in place of the measured iE and S), `--hull-speed` (stop at the hull speed 1.34 √LWL, LWL
 in ft, about Fn 0.40: faster speeds are left out, the hull speed becomes the last speed and a
-note tells you; the JSON always gives `hull_speed_kn`). An output file that ends in `.csv` gets the table only.
+note tells you; the JSON always gives `hull_speed_kn`). `--cruise-speed` and `--top-speed` (kn) add those speeds, give their RT and PE under `marked`
+in the JSON, and the plugin marks them on the RT and PE charts with callouts. An output file that ends in `.csv` gets the table only.
 A `.json` file gets the measured inputs, the inputs used and the table.
 
 ## Measured inputs

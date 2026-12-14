@@ -332,6 +332,43 @@ pub fn method_name(method: &str) -> Option<&'static str> {
     }
 }
 
+/// The marked speeds of the form: ("Cruise", kn) and ("Top", kn), for the ones above 0.
+pub fn speed_marks(p: &Value) -> Vec<(String, f64)> {
+    [("Cruise", "cruise_speed_kn"), ("Top", "top_speed_kn")].iter()
+        .filter_map(|(n, k)| p[*k].as_f64().filter(|v| *v > 0.0).map(|v| (n.to_string(), v))).collect()
+}
+
+/// The speeds with the marked speeds added, in order, as Python `with_marks`.
+pub fn with_marks(speeds: &[f64], marks: &[(String, f64)]) -> Vec<f64> {
+    let mut v: Vec<f64> = speeds.to_vec();
+    for (_, s) in marks {
+        if !v.iter().any(|x| (x - s).abs() < 1e-9) {
+            v.push(*s);
+        }
+    }
+    v.sort_by(f64::total_cmp);
+    v
+}
+
+/// The rows at the marked speeds: {name, speed, and `keys` of the row}, as Python
+/// `marked_points`. A marked speed with no row (left out above the hull speed) gives a note.
+pub fn marked_points(rows: &[Value], marks: &[(String, f64)], keys: &[&str], notes: &mut Vec<String>) -> Value {
+    let mut out = Vec::new();
+    for (name, s) in marks {
+        match rows.iter().find(|r| (host::num(&r["speed"]) - s).abs() < 1e-9) {
+            Some(r) => {
+                let mut q = json!({"name": name, "speed": s});
+                for k in keys {
+                    q[*k] = r[*k].clone();
+                }
+                out.push(q);
+            }
+            None => notes.push(format!("the {} speed {} kn has no result", name.to_lowercase(), s)),
+        }
+    }
+    json!(out)
+}
+
 /// kn per √(LWL in ft): the classic hull speed, Fn 0.40.
 pub const HULL_SPEED_RATIO: f64 = 1.34;
 

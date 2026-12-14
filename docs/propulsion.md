@@ -20,7 +20,9 @@ shipshape propulsion tests/data/hull-100ft.sc --hull Hull --forward +Y \
 
 The resistance options are the same as for `shipshape resistance`, also `--method` and
 `--hull-speed` (stop at the hull speed 1.34 √LWL ft; plugin: **Stop at the hull speed**).
-With `--hull-speed`, a design speed above the hull speed uses the hull speed row (with a note). The propeller options:
+With `--hull-speed`, a design speed above the hull speed uses the hull speed row (with a note).
+`--cruise-speed` and `--top-speed` add those speeds. The JSON gives PE, PD, PB, rpm, fuel and range
+at them under `marked`. The plugin marks PB and PE on the power chart and the range on the range chart. The propeller options:
 
 - `--D` the diameter (m), `--Z` the number of blades (default 4), `--screws 1` or `2`.
 - `--hub` the height of the shaft centre above the baseline (m). The default is D/2 + 0.2 m.

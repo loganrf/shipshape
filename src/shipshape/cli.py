@@ -363,7 +363,10 @@ def _resistance(args, fuel_tanks=None):
             m = measure(cad, hull, args.draft, **kw)
         took = time.perf_counter() - t
     p = with_formulas(m.particulars, ie=args.ie_formula, s=args.s_formula)
-    speeds = _range(args.speeds)
+    from .resistance import speed_marks, with_marks
+
+    marks = speed_marks(getattr(args, "cruise_speed", None), getattr(args, "top_speed", None))
+    speeds = with_marks(_range(args.speeds), marks)
     if getattr(args, "hull_speed", False):
         from .resistance import up_to_hull_speed
 
@@ -382,15 +385,16 @@ def is_fuel_tank(name: str) -> bool:
 
 
 def cmd_resistance(args) -> int:
-    from .resistance import COLUMNS as RCOLS, METHOD_NAMES, hull_speed
+    from .resistance import COLUMNS as RCOLS, METHOD_NAMES, hull_speed, marked_points, speed_marks
 
     m, p, rows, fl, _, took = _resistance(args, fuel_tanks=False)
+    marked = marked_points(rows, speed_marks(args.cruise_speed, args.top_speed), ["rt", "pe"], m.notes)
     if args.out and args.out.endswith(".csv"):
         _write_table(args.out, RCOLS, [[getattr(r, c) for c in RCOLS] for r in rows])
     else:
         _dump(args.out, {"method": METHOD_NAMES[args.method], "draft": args.draft,
                          "condition": fl.as_dict() if fl else None, "measured": m.as_dict(), "used": p.as_dict(),
-                         "hull_speed_kn": round(hull_speed(p.L), 2), "rows": [r.as_dict() for r in rows]})
+                         "hull_speed_kn": round(hull_speed(p.L), 2), "marked": marked, "rows": [r.as_dict() for r in rows]})
     notes = list(dict.fromkeys(m.notes + [n for r in rows for n in r.notes]))
     print(f"measured in {took:.1f} s" + (f"; {len(notes)} notes: " + "; ".join(notes) if notes else ""), file=sys.stderr)
     return 0
@@ -430,12 +434,17 @@ def cmd_planing(args) -> int:
                     f=args.f, epsilon=args.epsilon, rho=density(args.density) * 1000, dcf=args.dcf)
     except ValueError as e:
         raise SystemExit(str(e))
-    rows = savitsky(p, _range(args.speeds))
+    from .resistance import marked_points, speed_marks, with_marks
+
+    marks = speed_marks(args.cruise_speed, args.top_speed)
+    rows = savitsky(p, with_marks(_range(args.speeds), marks))
     if args.out and args.out.endswith(".csv"):
         _write_table(args.out, PCOLS, [[getattr(r, c) for c in PCOLS] for r in rows])
     else:
         _dump(args.out, {"method": "Savitsky (1964), planing hull", "condition": cond, "inputs": p.as_dict(),
-                         "measured": measured.as_dict() if measured else None, "rows": [r.as_dict() for r in rows]})
+                         "measured": measured.as_dict() if measured else None,
+                         "marked": marked_points(rows, marks, ["rt", "pe", "rt_bf", "pe_bf"]),
+                         "rows": [r.as_dict() for r in rows]})
     notes = list(dict.fromkeys((measured.notes if measured and (args.beam is None or args.deadrise is None) else [])
                                + [n for r in rows for n in r.notes]))
     if notes:
@@ -524,7 +533,7 @@ def cmd_cfd_import(args) -> int:
 
 def cmd_propulsion(args) -> int:
     from .propulsion import COLUMNS as PCOLS, Fuel, Propeller, propulsion
-    from .resistance import hull_speed
+    from .resistance import hull_speed, marked_points, speed_marks
 
     m, p, rows, fl, fuel_mass, took = _resistance(args, fuel_tanks=args.fuel_tanks)
     if args.fuel_mass is not None:
@@ -544,7 +553,10 @@ def cmd_propulsion(args) -> int:
         _dump(args.out, {"method": "Holtrop and Mennen (1982) w, t, etaR; Wageningen B-series (Oosterveld and "
                                    "van Oossanen 1975); Keller", "resistance_method": args.method, "draft": args.draft,
                          "condition": fl.as_dict() if fl else None, "used": p.as_dict(),
-                         "hull_speed_kn": round(hull_speed(p.L), 2), "fuel": fuel.__dict__ if fuel else None, "propeller": prop.__dict__,
+                         "hull_speed_kn": round(hull_speed(p.L), 2),
+                         "marked": marked_points(res.points, speed_marks(args.cruise_speed, args.top_speed),
+                                                 ["pe", "pd_kw", "pb_kw", "rpm", "fuel_kg_h", "range_nm"]),
+                         "fuel": fuel.__dict__ if fuel else None, "propeller": prop.__dict__,
                          "result": res.as_dict(), "resistance": [r.as_dict() for r in rows]})
     notes = list(dict.fromkeys(m.notes + res.notes + [n for q in res.points for n in q.notes]))
     print(f"measured in {took:.1f} s; P/D {res.pd:.3f}, AE/A0 {res.ear:.3f}"
@@ -829,6 +841,8 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--loading", help="loading JSON file, for --condition")
     q.add_argument("--condition", help="a loading condition: its floating position gives the drafts at AP and FP")
     q.add_argument("--speeds", default="2:12:1", help="kn: a,b,c or a:b:step")
+    q.add_argument("--cruise-speed", type=float, help="kn: a marked speed (added to the speeds; in the JSON and on the plugin charts)")
+    q.add_argument("--top-speed", type=float, help="kn: a marked speed (added to the speeds; in the JSON and on the plugin charts)")
     q.add_argument("--hull-speed", action="store_true",
                    help="stop at the hull speed 1.34 √LWL (LWL in ft, about Fn 0.40): faster speeds are left out")
     q.add_argument("--method", choices=["holtrop", "dsyhs", "oortmerssen"], default="holtrop",
@@ -848,6 +862,8 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--loading", help="loading JSON file, for --condition")
     q.add_argument("--condition", help="a loading condition: drafts at AP and FP, and the fuel on board")
     q.add_argument("--speeds", default="2:12:1", help="kn: a,b,c or a:b:step")
+    q.add_argument("--cruise-speed", type=float, help="kn: a marked speed (added to the speeds; in the JSON and on the plugin charts)")
+    q.add_argument("--top-speed", type=float, help="kn: a marked speed (added to the speeds; in the JSON and on the plugin charts)")
     q.add_argument("--hull-speed", action="store_true",
                    help="stop at the hull speed 1.34 √LWL (LWL in ft, about Fn 0.40): faster speeds are left out")
     q.add_argument("--method", choices=["holtrop", "dsyhs", "oortmerssen"], default="holtrop",
@@ -897,6 +913,8 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--transom", type=float, help="m, ship frame x of the transom (default: the aft end of the hull)")
     q.add_argument("--dcf", type=float, default=0.0004, help="roughness allowance ΔCF")
     q.add_argument("--speeds", default="10:40:5", help="kn: a,b,c or a:b:step")
+    q.add_argument("--cruise-speed", type=float, help="kn: a marked speed (added to the speeds; in the JSON and on the plugin charts)")
+    q.add_argument("--top-speed", type=float, help="kn: a marked speed (added to the speeds; in the JSON and on the plugin charts)")
     q.set_defaults(fn=cmd_planing)
 
     q = sub.add_parser("cfd-case", help="an OpenFOAM resistance case at the draft or condition (CF-01 to CF-09, CF-11)")

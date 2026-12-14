@@ -393,6 +393,35 @@ METHOD_NAMES = {"holtrop": "Holtrop and Mennen (1982), ITTC-1957",
                 "oortmerssen": "van Oortmerssen (1971), ITTC-1957 + 0.00035"}
 
 
+def speed_marks(cruise: float | None, top: float | None) -> list[tuple[str, float]]:
+    """The marked speeds: ("Cruise", kn) and ("Top", kn), for the ones above 0."""
+    return [(n, v) for n, v in (("Cruise", cruise), ("Top", top)) if v and v > 0]
+
+
+def with_marks(speeds_kn: Sequence[float], marks: Sequence[tuple[str, float]]) -> list[float]:
+    """The speeds with the marked speeds added, in order."""
+    out = list(speeds_kn)
+    for _, s in marks:
+        if not any(abs(x - s) < 1e-9 for x in out):
+            out.append(s)
+    return sorted(out)
+
+
+def marked_points(rows: Sequence, marks: Sequence[tuple[str, float]], keys: Sequence[str],
+                  notes: list[str] | None = None) -> list[dict]:
+    """The rows at the marked speeds: {name, speed, and ``keys`` of the row}. A marked speed with
+    no row (left out above the hull speed) gives a note in ``notes``."""
+    out = []
+    for name, s in marks:
+        row = next((r for r in rows if abs(r.speed - s) < 1e-9), None)
+        if row is None:
+            if notes is not None:
+                notes.append(f"the {name.lower()} speed {s:g} kn has no result")
+            continue
+        out.append({"name": name, "speed": s, **{k: getattr(row, k) for k in keys}})
+    return out
+
+
 HULL_SPEED_RATIO = 1.34  # kn per √(LWL in ft): the classic hull speed, Fn 0.40
 
 
