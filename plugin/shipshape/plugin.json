@@ -920,6 +920,11 @@
       "title": "Names of the tanks and the weight items",
       "default": true
     },
+    "ga_groups": {
+      "type": "boolean",
+      "title": "Sub-assemblies: a box, the name and the centre of gravity of each weight group (a design with assembly roles)",
+      "default": true
+    },
     "tank_name": {
       "type": "string",
       "title": "Tank name (blank: all tanks)",
@@ -2901,6 +2906,9 @@
             "labels": {
               "$ref": "#/$defs/ga_labels"
             },
+            "sub_assemblies": {
+              "$ref": "#/$defs/ga_groups"
+            },
             "forward": {
               "$ref": "#/$defs/forward"
             },
@@ -3023,6 +3031,9 @@
             "save_items": {
               "$ref": "#/$defs/as_save"
             },
+            "draw_table": {
+              "$ref": "#/$defs/draw_table"
+            },
             "note": {
               "$ref": "#/$defs/note"
             }
@@ -3120,6 +3131,9 @@
             },
             "write_report": {
               "$ref": "#/$defs/cmp_write"
+            },
+            "draw_table": {
+              "$ref": "#/$defs/draw_table"
             },
             "density": {
               "$ref": "#/$defs/density"

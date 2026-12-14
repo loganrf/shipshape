@@ -14,7 +14,8 @@ Phase 6 status: steps A1 (assembly analysis in Python) and A2 (the plugin entrie
 and `assembly-weights`) are done; V-10 passes. Step A3 (baseline and compare, in Python and in
 the plugin entries `baseline` and `baseline-compare`) is done; V-11 passes. Step A4 (the
 windage from the side silhouette of the assembly, the inertia and radii of gyration of the
-lightship, and the appendage bodies in the resistance) is done. See
+lightship, and the appendage bodies in the resistance) is done. Step A5 (the drawings: the weight
+table by group, the compare sheet, and the sub-assemblies in the arrangement drawing) is done. See
 [docs/assembly.md](docs/assembly.md).
 
 Phase 5 status: steps R1 (resistance in Python), R2 (the plugin entry `resistance`) and R3

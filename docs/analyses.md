@@ -565,7 +565,9 @@ Roles: `envelope`, `weight`, `mass-item`, `appendage`, `tank`, `opening`, `winda
 each top-level sub-assembly) and the total, the floating position of the lightship, the
 compartments of the envelope, and warnings. The run also gives the inertia of the lightship
 (AS-07): the tensor about its centre in ship axes (t·m²), the radii of gyration kxx (roll), kyy
-(pitch) and kzz (yaw), and a roll period from kxx and GMt with no added mass of the water. The plugin shows them in the note "Shipshape:
+(pitch) and kzz (yaw), and a roll period from kxx and GMt with no added mass of the water.
+**Drawing: table** makes the drawing "Shipshape assembly": the weight table by group, and the
+same results under it. The plugin shows them in the note "Shipshape:
 assembly weights". With the write option, the loading data gets items named `Assembly: ...`
 and the condition `Lightship (assembly)`. The items of the lightship estimate go out of the
 conditions, but stay in the item list.
@@ -603,6 +605,7 @@ see it.
 | Hull of the assembly | **Make the envelope from these components**, **Top of an open deck** | `--role`, `--envelope-from`, `--cap` | The `envelope` and `appendage` bodies |
 | Flag limits | **Flag: weight change**, **Flag: draft change** (mm), **Flag: GMt change** | `--limits mass=5,draft=0.05,gmt=10` | 5 %, 50 mm, 10 %. No reference: set your own |
 | Report files | **Write the report to the export folder** | `--report`, `--out` | Off |
+| Compare sheet | **Drawing: table** (drawing "Shipshape compare") | - | Off |
 
 **Outputs:** the baseline (JSON; the plugin keeps it in the design and shows it in the note
 "Shipshape: baseline"). The compare (JSON and a Markdown report; the plugin shows it in the note
@@ -687,7 +690,9 @@ Each analysis entry has drawing boxes. A new run replaces the drawing of the sam
 | Shipshape resistance | `resistance` | RT, RF, RW and PE charts, table |
 | Shipshape bonjean | `bonjean` | Bonjean curves on the profile, table of section areas |
 | Shipshape lines | `lines-drawing` | Lines plan, table of offsets |
-| Shipshape arrangement | `arrangement-drawing` | Profile, plan, up to 4 sections, names of tanks and items |
+| Shipshape arrangement | `arrangement-drawing` | Profile, plan, up to 4 sections, names of tanks and items, sub-assemblies |
+| Shipshape assembly | `assembly-weights` | Weight table by group, floating position, radii of gyration |
+| Shipshape compare | `baseline-compare` | Weight groups, conditions and criteria against the baseline, with flags |
 
 `drawing-units` sets the units on the drawings:
 

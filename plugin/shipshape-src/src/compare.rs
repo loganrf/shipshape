@@ -527,3 +527,124 @@ pub fn baseline_text(title: &str, b: &Value, all: &[String]) -> String {
     s += &format!("\nBaselines in the design: {}", all.join(", "));
     s
 }
+
+/// The drawing of `baseline-compare` (step A5).
+pub const DRAWING: &str = "Shipshape compare";
+
+/// A quantity of a condition: its name on the sheet, its unit, and the decimals.
+fn quantity(q: &str) -> (&'static str, Option<crate::units::Q>, usize) {
+    use crate::units::Q;
+    match q {
+        "displacement" => ("Displacement", Some(Q::Mass), 3),
+        "kg_fluid" => ("KG (fluid)", Some(Q::Len), 3),
+        "draft" => ("Draft", Some(Q::Len), 3),
+        "trim" => ("Trim", Some(Q::Len), 3),
+        "heel" => ("Heel", None, 2),
+        "gmt" => ("GMt", Some(Q::Len), 3),
+        "gz_max" => ("GZ max", Some(Q::Len), 3),
+        "heel_gz_max" => ("Angle of GZ max", None, 1),
+        _ => ("?", None, 3),
+    }
+}
+
+/// The compare sheet (A5): the weight groups and the conditions on the left, the criteria on
+/// the right, the notes under the tables. The drawing units apply to masses and lengths; the
+/// criteria keep their own units. Returns the drawing and the number of rows of each table.
+pub fn drawing(c: &Value) -> Result<Value, PluginError> {
+    use crate::assembly::cut;
+    use crate::draw::{self, Art, CAP_SMALL, Rect, table_up_to};
+    use crate::units::Q;
+    let u = crate::units::load()?;
+    let mark = |v: &Value| if v["flag"] == true { "FLAG".to_string() } else { "-".to_string() };
+    let mut art = Art::default();
+
+    // Weight groups, then the lightship.
+    let mut rows: Vec<Value> = c["groups"].as_array().cloned().unwrap_or_default();
+    let mut ls = c["lightship"].clone();
+    ls["name"] = json!("Lightship");
+    ls["status"] = json!("-");
+    rows.push(ls);
+    let m = |v: &Value| u.cell(v, Q::Mass, 3);
+    let gcols = vec![
+        ("Group".to_string(), rows.iter().map(|g| cut(g["name"].as_str().unwrap_or(""), 28)).collect::<Vec<_>>()),
+        ("Status".to_string(), rows.iter().map(|g| g["status"].as_str().unwrap_or("-").to_string()).collect()),
+        (u.head("Baseline", Q::Mass), rows.iter().map(|g| m(&g["baseline"]["mass"])).collect()),
+        (u.head("Assembly", Q::Mass), rows.iter().map(|g| m(&g["assembly"]["mass"])).collect()),
+        (u.head("Change", Q::Mass), rows.iter().map(|g| m(&g["change"])).collect()),
+        ("Change (%)".to_string(), rows.iter().map(|g| draw::cell(&g["change_pct"], 1)).collect()),
+        (u.head("VCG base", Q::Len), rows.iter().map(|g| u.cell(&g["baseline"]["vcg"], Q::Len, 3)).collect()),
+        (u.head("VCG asm", Q::Len), rows.iter().map(|g| u.cell(&g["assembly"]["vcg"], Q::Len, 3)).collect()),
+        ("Flag".to_string(), rows.iter().map(&mark).collect()),
+    ];
+    // The weight groups use all the width at the top. Under them: the conditions at the left
+    // and the criteria at the right (above the title block).
+    let used_g = table_up_to(&mut art, Rect { x: 18.0, y: 180.0, w: 390.0, h: 85.0 }, "Weight groups", &gcols, 2.5);
+    let top = 265.0 - used_g - 8.0;
+    let left = Rect { x: 18.0, y: 14.0, w: 200.0, h: top - 14.0 };
+
+    // Conditions: one row for each quantity.
+    let (mut cname, mut qname, mut b, mut a, mut ch, mut fl) = (vec![], vec![], vec![], vec![], vec![], vec![]);
+    for cond in c["conditions"].as_array().into_iter().flatten() {
+        for r in cond["rows"].as_array().into_iter().flatten() {
+            let (label, q, dp) = quantity(r["quantity"].as_str().unwrap_or(""));
+            let show = |v: &Value| match q {
+                Some(q) => u.cell(v, q, dp),
+                None => draw::cell(v, dp),
+            };
+            cname.push(cut(cond["name"].as_str().unwrap_or(""), 22));
+            qname.push(match q {
+                Some(q) => format!("{label} ({})", u.name(q)),
+                None => format!("{label} (°)"),
+            });
+            b.push(show(&r["baseline"]));
+            a.push(show(&r["assembly"]));
+            ch.push(show(&r["change"]));
+            fl.push(mark(r));
+        }
+    }
+    let n_cond = cname.len();
+    let ccols = vec![("Condition".to_string(), cname), ("Quantity".to_string(), qname), ("Baseline".to_string(), b),
+                     ("Assembly".to_string(), a), ("Change".to_string(), ch), ("Flag".to_string(), fl)];
+    // Room for 4 lines of notes under the conditions.
+    let rest = Rect { x: left.x, y: left.y + 24.0, w: left.w, h: left.h - 24.0 };
+    let used_c = table_up_to(&mut art, rest, "Loading conditions", &ccols, 2.5);
+
+    // Criteria.
+    let crit: Vec<Value> = c["criteria"].as_array().cloned().unwrap_or_default();
+    let res = |v: &Value| match v {
+        Value::Bool(true) => "pass".to_string(),
+        Value::Bool(false) => "FAIL".to_string(),
+        _ => "-".to_string(),
+    };
+    let kcols = vec![
+        ("Condition".to_string(), crit.iter().map(|r| cut(r["condition"].as_str().unwrap_or(""), 16)).collect::<Vec<_>>()),
+        ("Criterion".to_string(), crit.iter().map(|r| cut(&format!("{} {}", r["id"].as_str().unwrap_or(""),
+                                                                   r["text"].as_str().unwrap_or("")), 30)).collect()),
+        ("Unit".to_string(), crit.iter().map(|r| r["unit"].as_str().filter(|s| !s.is_empty()).unwrap_or("-").to_string()).collect()),
+        ("Baseline".to_string(), crit.iter().map(|r| draw::cell(&r["baseline"], 3)).collect()),
+        // A head must not be empty: SolidCraft drops an empty line of a text.
+        ("Result".to_string(), crit.iter().map(|r| res(&r["baseline_passed"])).collect()),
+        ("Assembly".to_string(), crit.iter().map(|r| draw::cell(&r["assembly"], 3)).collect()),
+        ("Result".to_string(), crit.iter().map(|r| res(&r["assembly_passed"])).collect()),
+        ("Flag".to_string(), crit.iter().map(&mark).collect()),
+    ];
+    let right = Rect { x: 226.0, y: draw::TITLE_BLOCK[1] + 6.0, w: 182.0, h: top - draw::TITLE_BLOCK[1] - 6.0 };
+    table_up_to(&mut art, right, "Criteria", &kcols, 2.5);
+
+    // The notes under the conditions.
+    let mut y = top - used_c - 6.0;
+    for n in c["notes"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        if y < left.y + 2.0 {
+            break;
+        }
+        art.text([left.x, y], &cut(n, 140), CAP_SMALL, "left");
+        y -= 5.0;
+    }
+    let l = &c["limits"];
+    let title = format!("Compare with baseline \"{}\" ({}): {} flags. Limits: lightship mass {} %, draft {}, GMt {} %.",
+                        c["baseline"].as_str().unwrap_or(""), c["date"].as_str().unwrap_or(""), c["flags"],
+                        num(&l["mass_pct"]), u.with(num(&l["draft_m"]), Q::Len, 3), num(&l["gmt_pct"]));
+    let mut out = draw::publish(DRAWING, &title, art)?;
+    out["rows"] = json!({"groups": rows.len(), "conditions": n_cond, "criteria": crit.len()});
+    Ok(out)
+}

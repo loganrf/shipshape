@@ -263,6 +263,48 @@ pub fn arrangement(p: &Value, hull: &Hull, whole: &[Body], all: &[Body]) -> Resu
         art.line(&[pl(x, y0 - over), pl(x, y1 + over)], "thin");
     }
 
+    // The sub-assemblies (A5): a box round the bodies of each weight group, its name and mass,
+    // and its centre of gravity. Only in a design that has roles.
+    let mut groups: Vec<String> = Vec::new();
+    if p["sub_assemblies"].as_bool().unwrap_or(true) {
+        let asm = crate::assembly::read(&fr, &Default::default())?;
+        if asm.parts.values().any(|part| !part.role.is_empty()) {
+            for g in asm.groups() {
+                let name = g["name"].as_str().unwrap_or_default().to_string();
+                let members: Vec<&Body> = asm.bodies.iter()
+                    .filter(|b| b.group == name && b.roles.iter().any(|r| crate::assembly::WINDAGE_ROLES.contains(&r.as_str())))
+                    .filter_map(|b| all.iter().find(|x| x.name == b.name)).collect();
+                let label = format!("{} ({})", crate::assembly::cut(&name, 30), u.with(num(&g["mass"]), Q::Mass, 2));
+                let c = [num(&g["lcg"]) * 1000.0, num(&g["tcg"]) * 1000.0, num(&g["vcg"]) * 1000.0];
+                if !members.is_empty() {
+                    let ext = |k: usize| members.iter().map(|b| fr.extent(b.lo, b.hi, k))
+                        .fold((f64::INFINITY, f64::NEG_INFINITY), |a, e| (a.0.min(e.0), a.1.max(e.1)));
+                    let (rx, ry, rz) = (ext(0), ext(1), ext(2));
+                    art.line(&[pp(rx.0, rz.0), pp(rx.1, rz.0), pp(rx.1, rz.1), pp(rx.0, rz.1), pp(rx.0, rz.0)], "thin");
+                    art.line(&[pl(rx.0, ry.0), pl(rx.1, ry.0), pl(rx.1, ry.1), pl(rx.0, ry.1), pl(rx.0, ry.0)], "thin");
+                    // The name goes above the box in the profile and in the plan.
+                    art.text([pp(rx.0, rz.1)[0], pp(rx.0, rz.1)[1] + 1.8], &label, CAP_SMALL, "left");
+                    art.text([pl(rx.0, ry.1)[0], pl(rx.0, ry.1)[1] + 1.8], &label, CAP_SMALL, "left");
+                } else {
+                    // A mass item with no body: its name at its centre of gravity.
+                    art.text([pp(c[0], c[2])[0] + 2.0, pp(c[0], c[2])[1]], &label, CAP_SMALL, "left");
+                    art.text(clear([pl(c[0], c[1])[0] + 2.0, pl(c[0], c[1])[1]]), &label, CAP_SMALL, "left");
+                }
+                // The centre of gravity: a circle with a cross, as a weight symbol.
+                for q in [pp(c[0], c[2]), pl(c[0], c[1])] {
+                    let ring: Vec<[f64; 2]> = (0..=16).map(|i| {
+                        let t = i as f64 * std::f64::consts::PI / 8.0;
+                        [q[0] + 1.5 * t.cos(), q[1] + 1.5 * t.sin()]
+                    }).collect();
+                    art.line(&ring, "visible");
+                    art.line(&[[q[0] - 1.5, q[1]], [q[0] + 1.5, q[1]]], "visible");
+                    art.line(&[[q[0], q[1] - 1.5], [q[0], q[1] + 1.5]], "visible");
+                }
+                groups.push(name);
+            }
+        }
+    }
+
     // The tanks and the weight items of the loading data.
     let mut names = 0;
     let mut labels = draw::Labels::default();
@@ -307,6 +349,11 @@ pub fn arrangement(p: &Value, hull: &Hull, whole: &[Body], all: &[Body]) -> Resu
         let mut crosses: Vec<(String, [f64; 2], [f64; 2])> = Vec::new();
         for it in doc["items"].as_array().into_iter().flatten() {
             let name = it["name"].as_str().unwrap_or_default();
+            // A sub-assembly drawn above replaces the lightship items of its group (the
+            // items of the assembly and of the estimate), as in the compare.
+            if it["group"] == "lightship" && groups.contains(&crate::compare::group_name(it)) {
+                continue;
+            }
             let at = match (it["lcg"].as_f64(), it["tcg"].as_f64(), it["vcg"].as_f64()) {
                 (Some(x), Some(y), Some(z)) => Some([x * 1000.0, y * 1000.0, z * 1000.0]),
                 _ => it["body"].as_str().and_then(body_box).map(|(rx, ry, rz)| [mid(rx), mid(ry), mid(rz)]),
@@ -337,11 +384,13 @@ pub fn arrangement(p: &Value, hull: &Hull, whole: &[Body], all: &[Body]) -> Resu
         }
     }
     art.text([18.0, h - 16.0], &format!(
-        "General arrangement: {}. Scale 1:{n}. {}A cross is the centre of gravity of a weight item.",
-        hull.bodies.join(", "), if style == "visible_hidden" { "Hidden lines show the bodies inside the hull. " } else { "" }), CAP, "left");
+        "General arrangement: {}. Scale 1:{n}. {}A cross is the centre of gravity of a weight item.{}",
+        hull.bodies.join(", "), if style == "visible_hidden" { "Hidden lines show the bodies inside the hull. " } else { "" },
+        if groups.is_empty() { "" } else { " Thin box: a sub-assembly. Circled cross: its centre of gravity." }), CAP, "left");
     let symbols = draw::place(ARRANGEMENT, &sheet, art)?;
     Ok(json!({"drawing": dr, "sheet": sheet, "name": ARRANGEMENT, "paper": paper_name, "scale": format!("1:{n}"),
-              "views": views, "sections": cuts.iter().map(|x| x / 1000.0).collect::<Vec<_>>(), "names": names, "symbols": symbols}))
+              "views": views, "sections": cuts.iter().map(|x| x / 1000.0).collect::<Vec<_>>(), "names": names, "symbols": symbols,
+              "sub_assemblies": groups}))
 }
 
 /// The places of the tank tables on A3 sheets, as many as fit on a sheet. There are two columns:

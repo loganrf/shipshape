@@ -121,8 +121,8 @@ def test_arrangement_drawing(cad, design):
     assert res["name"] == "Shipshape arrangement" and res["sections"] == [5.0, 13.0]
     # Profile, plan and one view for each section.
     assert len(res["views"]) == 4
-    # The names of 4 tanks and 2 weight items.
-    assert res["names"] == 6
+    # The names of 4 tanks and 2 weight items. A design with no roles has no sub-assemblies.
+    assert res["names"] == 6 and res["sub_assemblies"] == []
     (sheet,) = sheets_of(cad, res["drawing"])
     assert sheet["id"] == res["sheet"]
     plain = entry(cad, "arrangement-drawing", hull=HULL, forward="+X", sections="none", labels=False, draft_mm=1500.0)
