@@ -132,7 +132,8 @@ LAYOUT = {
         ("Deck edge and roll", ["deck_edge", "bilge_keel_area_m2", "sharp_bilge", "roll_period_s"]),
     ],
     "drawing-units": [("Units of the drawings and the input dialogs", ["length", "mass", "small_length"]),
-                      ("Design units", ["design_units"])],
+                      ("Design units", ["design_units"]),
+                      ("Dialogs", ["remember_inputs"])],
     "lightship-estimate": [
         ("Hull and deckhouse", ["hull", "house"]),
         ("Plating", ["material_density_t_m3", "shell_mm", "deck_mm", "transom_mm", "bulkhead_mm", "bulkheads",

@@ -5,7 +5,8 @@
 //! fields into plugin.json, and the table `dialog_units.json` of the fields that follow each choice.
 //!
 //! - `update_fields` is the dialog hook: it gives each unit choice the units of the entry
-//!   Drawing units as its default. In Drawing units itself, it gives the units that the design has.
+//!   Drawing units as its default, and the inputs of the last run (kept by `remember`) as the
+//!   defaults of the other fields. In Drawing units itself, it gives the settings of the design.
 //! - `normalize` changes the numbers of a run back to m, t and m² before the entry uses them.
 //!   When a unit choice is not in the parameters, the numbers are already in m, t and m².
 
@@ -37,43 +38,122 @@ fn choices(u: Units) -> [(&'static str, &'static str); 3] {
     [("length_unit", u.length), ("mass_unit", u.mass), ("area_unit", if u.length == "ft" { "ft²" } else { "m²" })]
 }
 
-/// The units of the entry Drawing units. The hook has a small budget, so it does not parse the
-/// whole plugin document (a baseline can make it large): it finds `"drawing_units"` in the text.
-fn drawing_units() -> Units {
-    let Ok(reply) = crate::commands::run("storage.get", "{}") else { return Units::default() };
-    let Some(at) = reply.find("\"drawing_units\"") else { return Units::default() };
+/// The settings of the entry Drawing units: the units, and if the dialogs remember the inputs.
+/// The hook has a small budget, so it does not parse the whole plugin document (a baseline can
+/// make it large): it finds the keys in the text.
+fn settings() -> (Units, bool) {
+    let Ok(reply) = crate::commands::run("storage.get", "{}") else { return (Units::default(), true) };
+    let remember = !reply.contains("\"remember_inputs\":false");
+    let Some(at) = reply.find("\"drawing_units\"") else { return (Units::default(), remember) };
     let rest = reply[at + "\"drawing_units\"".len()..].trim_start().strip_prefix(':').unwrap_or("").trim_start();
-    let Some(close) = rest.starts_with('{').then(|| rest.find('}')).flatten() else { return Units::default() };
-    serde_json::from_str::<Value>(&rest[..=close]).ok()
+    let Some(close) = rest.starts_with('{').then(|| rest.find('}')).flatten() else { return (Units::default(), remember) };
+    let units = serde_json::from_str::<Value>(&rest[..=close]).ok()
         .and_then(|v| Units::from_json(&v).ok())
+        .unwrap_or_default();
+    (units, remember)
+}
+
+/// The entries that remember their inputs, for the defaults of the next run.
+const REMEMBER: [&str; 20] = [
+    "hull-setup", "hull-loft", "hydro-table", "stab-gz", "kn-table", "resistance", "propulsion", "planing",
+    "cfd-case", "cfd-import", "lightship-estimate", "loading-report", "export-cfd", "export-lines", "bonjean",
+    "lines-drawing", "arrangement-drawing", "tank-table", "assembly-weights", "baseline-compare",
+];
+/// Inputs that are never remembered: actions, and the unit choices (they follow Drawing units).
+const FORGET: [&str; 6] = ["remove", "action", "mode", "data", "write_files", "write_report"];
+/// The entries that always change the design. Others keep the inputs only when the run shows a
+/// note or a drawing: a run with neither does not change the design (spec Q-01).
+const EDITS: [&str; 4] = ["hull-setup", "hull-loft", "lines-drawing", "arrangement-drawing"];
+const KEPT: &str = "inputs/";
+
+/// Keeps the inputs `p` (in m, t and m²) of a run of `entry` in the design, for the next dialog.
+pub fn remember(entry: &str, p: &Value, reply: &Value) -> Result<(), PluginError> {
+    let shown = EDITS.contains(&entry) || p["note"].as_bool().unwrap_or(true)
+        || reply.get("drawing").is_some_and(|d| !d.is_null());
+    if !REMEMBER.contains(&entry) || !shown || !crate::loading::load()?["remember_inputs"].as_bool().unwrap_or(true) {
+        return Ok(());
+    }
+    let keep: Map<String, Value> = p.as_object().into_iter().flatten()
+        .filter(|(k, v)| !FORGET.contains(&k.as_str()) && !k.ends_with("_unit") && !v.is_array() && !v.is_object() && !v.is_null())
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    crate::craft::plugin::storage::put_blob(&format!("{KEPT}{entry}.json"), Value::Object(keep).to_string().as_bytes(), false, false)?;
+    Ok(())
+}
+
+/// The inputs of the last run of `entry` that the design keeps (none: an empty map).
+fn remembered(entry: &str) -> Map<String, Value> {
+    crate::craft::plugin::storage::get_blob(None, &format!("{KEPT}{entry}.json"), 0, 1 << 16).ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .and_then(|v| v.as_object().cloned())
         .unwrap_or_default()
 }
 
-/// The dialog hook: the default of each unit choice of `entry`, and a hint under each list.
+/// The dialog hook: the default of each unit choice of `entry`, the inputs of its last run as
+/// defaults, and a hint under each list.
 pub fn update_fields(entry: &str, values: &str) -> Result<String, PluginError> {
+    let (units, remember) = settings();
     if entry == "drawing-units" {
-        // The dialog opens with the units that the design has now.
-        let u = drawing_units();
-        return Ok(json!({"length": {"default": u.length}, "mass": {"default": u.mass},
-                         "small_length": {"default": u.small}}).to_string());
+        // The dialog opens with the settings that the design has now.
+        return Ok(json!({"length": {"default": units.length}, "mass": {"default": units.mass},
+                         "small_length": {"default": units.small}, "remember_inputs": {"default": remember}}).to_string());
     }
     let t = table();
-    let Some(fields) = t[entry].as_object() else { return Ok("{}".into()) };
+    let empty = json!({});
+    let fields = t[entry].as_object().map_or(&empty, |_| &t[entry]);
     let values: Value = serde_json::from_str(values).unwrap_or(Value::Null);
-    let units = drawing_units();
     let mut out = Map::new();
     let numbers = fields["numbers"].as_object().cloned().unwrap_or_default();
     let lists: Vec<&str> = fields["lists"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-    for (choice, unit) in choices(units) {
+    // The unit of each choice: the user's choice when it is not the base unit, else Drawing units.
+    let unit = |choice: &str, drawing: &'static str| -> String {
+        match values[choice].as_str().filter(|u| factor(choice, u).is_some_and(|k| k != 1.0)) {
+            Some(u) => u.to_string(),
+            None => drawing.to_string(),
+        }
+    };
+    let mut used = Map::new();
+    for (choice, drawing) in choices(units) {
         if numbers.contains_key(choice) || (choice == "length_unit" && !lists.is_empty()) {
-            out.insert(choice.into(), json!({"default": unit}));
+            out.insert(choice.into(), json!({"default": drawing}));
+            used.insert(choice.into(), json!(unit(choice, drawing)));
         }
     }
-    let length = values["length_unit"].as_str().filter(|u| factor("length_unit", u).is_some()).unwrap_or(units.length);
+    if remember {
+        for (k, v) in remembered(entry) {
+            let mut v = v;
+            for (choice, keys) in &numbers {
+                if keys.as_array().is_some_and(|a| a.iter().any(|x| x == k.as_str())) {
+                    let f = factor(choice, used[choice].as_str().unwrap_or_default()).unwrap_or(1.0);
+                    if let Some(x) = v.as_f64() {
+                        v = json!(round(x / f));
+                    }
+                }
+            }
+            if lists.contains(&k.as_str()) {
+                let f = factor("length_unit", used["length_unit"].as_str().unwrap_or_default()).unwrap_or(1.0);
+                if let Some(s) = v.as_str() {
+                    v = json!(scale_list(s, 1.0 / f));
+                }
+            }
+            out.entry(k).or_insert_with(|| json!({})).as_object_mut().expect("an object").insert("default".into(), v);
+        }
+    }
+    let length = used.get("length_unit").and_then(Value::as_str).unwrap_or(units.length).to_string();
     for k in lists {
-        out.insert(k.into(), json!({"hint": format!("Distances in {length}, with spaces between")}));
+        let patch = out.entry(k.to_string()).or_insert_with(|| json!({}));
+        patch["hint"] = json!(format!("Distances in {length}, with spaces between"));
     }
     Ok(Value::Object(out).to_string())
+}
+
+/// A number changed to another unit, without the noise of the change (10 significant digits).
+fn round(x: f64) -> f64 {
+    if x == 0.0 || !x.is_finite() {
+        return x;
+    }
+    let k = 10f64.powi(9 - x.abs().log10().floor() as i32);
+    (x * k).round() / k
 }
 
 /// Each number of a text list, multiplied by `k`. Words (`none`, `auto`) stay.

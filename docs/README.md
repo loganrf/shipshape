@@ -29,7 +29,7 @@ Details and history of each phase:
 | [cfd.md](cfd.md) | Phase 5, step R5: OpenFOAM resistance case and import, install notes, V-09 |
 | [assembly.md](assembly.md) | Phase 6: analysis of an assembly, envelope from plates, V-10 |
 | [stability-plan.md](stability-plan.md) | v0.5.0 plan: damaged stability, floodable length, ISO 12217, stability booklet |
-| [dialogs.md](dialogs.md) | The entry dialogs: sections, fields that show when they apply, units from Drawing units |
+| [dialogs.md](dialogs.md) | The entry dialogs: sections, fields that show when they apply, units from Drawing units, last inputs kept in the design |
 | [damage.md](damage.md) | v0.5.0, step D1: damaged stability by lost buoyancy, damage criteria, V-20 |
 
 Pictures: the diagrams and sheet images are in [img/](img/).

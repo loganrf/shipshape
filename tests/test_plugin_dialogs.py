@@ -79,3 +79,34 @@ def test_numbers_follow_the_unit_choices(cad):
         assert back["design_units"] == "mm"
         assert run("drawing-units", length="m", design_units="keep")["design_units"] is None
         run("loading-data", data=json.dumps({"items": [], "tanks": [], "conditions": []}), mode="replace")
+
+
+@pytest.mark.cad
+def test_dialogs_remember_the_last_inputs(cad, bodies):
+    """The next run of an analysis gets the inputs of its last run (in m, t and m², changed to the
+    units of the run), and Drawing units can turn this off."""
+    from test_plugin import PKG
+
+    def run(which, **params):
+        return _cad_entry(cad, PKG, which, **params)
+
+    hull = [{"type": "body", "name": bodies["box"]}]
+    try:
+        # A run with no note and no drawing does not change the design, so it keeps nothing.
+        run("kn-table", hull=hull, forward="+X", first_t=50.0, last_t=60.0, count=2, heel_max_deg=10, heel_step_deg=10)
+        with pytest.raises(Exception, match="first displacement|is required"):
+            run("kn-table", hull=hull, forward="+X")
+        first = run("kn-table", hull=hull, forward="+X", first_t=50.0, last_t=60.0, count=2, heel_max_deg=10,
+                    heel_step_deg=10, note=True)
+        again = run("kn-table", hull=hull, forward="+X")
+        assert again["displacements"] == first["displacements"] == pytest.approx([50.0, 60.0])
+        # In LT, the kept 50 t is 49.21 LT: the run gets the same displacement.
+        run("drawing-units", length="m", mass="LT", design_units="keep")
+        lt = run("kn-table", hull=hull, forward="+X")
+        assert lt["displacements"] == pytest.approx([50.0, 60.0])
+        # Off: the defaults of plugin.json again.
+        run("drawing-units", length="m", mass="t", design_units="keep", remember_inputs=False)
+        with pytest.raises(Exception, match="first displacement|is required"):
+            run("kn-table", hull=hull, forward="+X")
+    finally:
+        run("drawing-units", length="m", mass="t", small_length="mm", design_units="mm", remember_inputs=True)

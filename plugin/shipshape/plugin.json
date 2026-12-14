@@ -3205,6 +3205,13 @@
                 }
               ],
               "x-solidcraft-section": "Design units"
+            },
+            "remember_inputs": {
+              "type": "boolean",
+              "title": "Dialogs remember the inputs of the last run of each analysis (in this design)",
+              "default": true,
+              "description": "The next dialog of the analysis opens with the values of its last run. Scripts and agents that leave out an input also get the value of the last run.",
+              "x-solidcraft-section": "Dialogs"
             }
           },
           "x-solidcraft-sections": "collapsible"

@@ -52,7 +52,27 @@ and **Rail sketches start with** in **Hull loft** when **Keel rail** is off.
   m or ft. You can select mm, cm, m, in or ft, or **Do not change**. It is the same as
   Change Design Units in SolidCraft, and Undo removes it.
 
-When the Drawing units dialog opens, it shows the units that the design has now.
+When the Drawing units dialog opens, it shows the settings that the design has now.
+
+## The dialogs remember the last inputs
+
+Each analysis, drawing and export entry keeps the inputs of its last run in the design (the
+plugin file `inputs/<entry>.json`). The next time that you open its dialog, the fields show
+these values. Each design has its own values.
+
+- Numbers in m, t and m² are kept in these units, and the dialog shows them in the units of
+  its unit choices. Thus a displacement of 50 t shows as 49.21 LT when Masses is LT.
+- Hull bodies and other picks are not kept. Neither are actions (Remove, the baseline Action,
+  the Replace mode, the JSON data) and the switches that write files.
+- A run with no note and no drawing does not change the design (spec Q-01), so it keeps no
+  inputs. Hull setup, Hull loft, Lines plan drawing and Arrangement drawing always keep them.
+- The entries that edit the loading data (weight items, tanks, conditions, windage items,
+  assembly roles, baselines) do not keep inputs.
+- To stop this for a design, set **Dialogs remember the inputs of the last run** off in
+  **Drawing units**. The dialogs then open with the defaults of the plugin.
+
+A run from a script or an agent gets the kept values too, for each input that it leaves out.
+To get the plugin defaults, give the inputs, or set the option off.
 
 There are two kinds of number with a unit in the dialogs:
 

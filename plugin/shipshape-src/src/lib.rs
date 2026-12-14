@@ -111,6 +111,7 @@ impl Guest for Plugin {
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
         };
         tables::keep(&entry, &p, &result)?;
+        dialog::remember(&entry, &p, &result)?;
         let end = limits::get();
         result["budget"] = json!({
             "host_calls": host::calls(),
@@ -895,6 +896,8 @@ fn drawing_units(p: &Value) -> Result<Value, PluginError> {
     let u = units::Units::from_json(p)?;
     let mut doc = loading::load()?;
     doc["drawing_units"] = u.to_json();
+    let remember = p["remember_inputs"].as_bool().unwrap_or(true);
+    doc["remember_inputs"] = json!(remember);
     doc["format"] = json!(1);
     loading::save(&doc)?;
     // The design units of SolidCraft: the model, its dialogs and the mm fields of the Shipshape dialogs.
@@ -909,7 +912,7 @@ fn drawing_units(p: &Value) -> Result<Value, PluginError> {
         None => Value::Null,
     };
     let q = units::Q::Immersion;
-    Ok(json!({"done": "drawing units", "drawing_units": u.to_json(), "design_units": design_units,
+    Ok(json!({"done": "drawing units", "drawing_units": u.to_json(), "design_units": design_units, "remember_inputs": remember,
               "examples": {"length": u.name(units::Q::Len), "mass": u.name(units::Q::Mass), "small_length": u.name(units::Q::Small),
                            "area": u.name(units::Q::Area), "volume": u.name(units::Q::Volume), "immersion": u.name(q),
                            "mct": u.name(units::Q::Mct), "moment": u.name(units::Q::Moment)}}))
@@ -953,13 +956,16 @@ fn loading_data(p: &Value) -> Result<Value, PluginError> {
         let add: Value = serde_json::from_str(text).map_err(|e| invalid("data", format!("not JSON: {e}")))?;
         if mode == "replace" {
             // The hull setup data and the drawing units are not loading data: they stay.
-            let (hull, units) = (doc["hull"].take(), doc["drawing_units"].take());
+            let (hull, units, remember) = (doc["hull"].take(), doc["drawing_units"].take(), doc["remember_inputs"].take());
             doc = json!({"items": [], "tanks": [], "conditions": [], "downflooding": {}, "weather": {}});
             if !hull.is_null() {
                 doc["hull"] = hull;
             }
             if !units.is_null() {
                 doc["drawing_units"] = units;
+            }
+            if !remember.is_null() {
+                doc["remember_inputs"] = remember;
             }
         }
         loading::merge(&mut doc, &add).map_err(|e| invalid("data", e))?;
@@ -1243,7 +1249,7 @@ fn baseline(p: &Value) -> Result<Value, PluginError> {
                 conds.push(compare::record(n, &out));
             }
             let mut data = doc.clone();
-            for k in ["hull", "drawing_units", "format"] {
+            for k in ["hull", "drawing_units", "remember_inputs", "format"] {
                 if let Some(o) = data.as_object_mut() {
                     o.remove(k);
                 }
