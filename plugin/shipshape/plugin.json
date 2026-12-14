@@ -1797,6 +1797,19 @@
           "title": "Read the results of a case (RT, CT, mesh study)"
         }
       ]
+    },
+    "iso_data": {
+      "type": "string",
+      "title": "ISO 12217 inputs (JSON)",
+      "default": "",
+      "description": "The iso12217 object: part, option, crew_limit, conditions, crew_area, openings, windage, recesses, sail data (see docs/iso12217.md). Blank: use the inputs kept in the design."
+    },
+    "iso_heel_max": {
+      "type": "number",
+      "title": "Last heel (blank: 70° for part 1, 180° for part 2)",
+      "minimum": 0,
+      "maximum": 180,
+      "unit": "°"
     }
   },
   "runtime": {
@@ -2820,6 +2833,58 @@
             },
             "flooding": {
               "$ref": "#/$defs/flooding"
+            },
+            "density": {
+              "$ref": "#/$defs/density"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            },
+            "x_ref_mm": {
+              "$ref": "#/$defs/x_ref"
+            },
+            "lpp_mm": {
+              "$ref": "#/$defs/lpp"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "iso-12217",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "ISO 12217 stability (small craft)",
+          "x-solidcraft-icon": "icons/iso-12217.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "data": {
+              "$ref": "#/$defs/iso_data"
+            },
+            "heel_max_deg": {
+              "$ref": "#/$defs/iso_heel_max"
+            },
+            "heel_step_deg": {
+              "$ref": "#/$defs/heel_step"
             },
             "density": {
               "$ref": "#/$defs/density"

@@ -82,6 +82,10 @@ pub fn merge(doc: &mut Value, add: &Value) -> Result<(), String> {
             }
         }
     }
+    if let Some(v) = add.get("iso12217") {
+        crate::iso::Inputs::from_json(v)?;
+        doc["iso12217"] = v.clone();
+    }
     for k in ["downflooding", "weather"] {
         if let Some(v) = add.get(k) {
             let m = v.as_object().ok_or(format!("`{k}` must be an object"))?;

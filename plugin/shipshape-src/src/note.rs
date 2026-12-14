@@ -189,6 +189,8 @@ pub fn kn_text(out: &Value) -> String {
 /// The first words of the damage notes.
 pub const DAMAGE: &str = "Shipshape: damaged stability";
 pub const FLOODABLE: &str = "Shipshape: floodable length";
+/// The first words of the ISO 12217 note.
+pub const ISO: &str = "Shipshape: ISO 12217";
 
 /// The `damage-stability` result as text: the damaged equilibrium, the GZ curve and the criteria.
 pub fn damage_text(out: &Value) -> String {

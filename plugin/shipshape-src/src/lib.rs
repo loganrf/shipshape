@@ -50,6 +50,7 @@ pub mod frame;
 pub mod host;
 pub mod hull;
 pub mod hydro;
+pub mod iso;
 pub mod lines;
 pub mod loading;
 pub mod mesh;
@@ -100,6 +101,7 @@ impl Guest for Plugin {
                 "floodable" => floodable_length(&p)?,
                 _ => return Err(invalid("analysis", "use damage or floodable")),
             },
+            "iso-12217" => iso_12217(&p)?,
             "condition" => condition(&p)?,
             "loading-data" => loading_data(&p)?,
             "weather-inputs" => weather_inputs(&p)?,
@@ -989,6 +991,37 @@ fn damage_stability(p: &Value) -> Result<Value, PluginError> {
     });
     if p["note"].as_bool().unwrap_or(true) {
         show_note(note::DAMAGE, &note::damage_text(&out), &whole)?;
+    }
+    Ok(out)
+}
+
+/// `iso-12217`: ISO 12217-1 or -2 by calculation, as `iso12217.assess`. The inputs (JSON) are
+/// kept in the design under "iso12217"; a blank field uses the kept inputs.
+fn iso_12217(p: &Value) -> Result<Value, PluginError> {
+    let (hull, whole) = hull_input(p)?;
+    let mut doc = loading::load()?;
+    let text = p["data"].as_str().unwrap_or("").trim();
+    if !text.is_empty() {
+        let v: Value = serde_json::from_str(text).map_err(|e| invalid("data", format!("not JSON: {e}")))?;
+        let v = if v["iso12217"].is_object() { v["iso12217"].clone() } else { v };
+        iso::Inputs::from_json(&v).map_err(|e| invalid("data", e))?;
+        doc["iso12217"] = v;
+        loading::save(&doc)?;
+    }
+    if !doc["iso12217"].is_object() {
+        return Err(invalid("data", "give the ISO 12217 inputs (JSON, see docs/iso12217.md)"));
+    }
+    let inp = iso::Inputs::from_json(&doc["iso12217"]).map_err(|e| invalid("data", e))?;
+    let max = p["heel_max_deg"].as_f64().unwrap_or(if inp.part == 1 { 70.0 } else { 180.0 });
+    let step = p["heel_step_deg"].as_f64().unwrap_or(5.0);
+    if !(step > 0.0 && step <= max && max <= 180.0) {
+        return Err(invalid("heel_step_deg", "give a step above 0° and a last heel to 180°"));
+    }
+    let heels = iso::heel_list(max, step, inp.part, inp.option);
+    let out = iso::assess(&hull, &doc, &inp, &heels, p["x_ref_mm"].as_f64(),
+                          |f, what| control::progress(f as f32, what))?;
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::ISO, &iso::note_text(note::ISO, &out), &whole)?;
     }
     Ok(out)
 }
