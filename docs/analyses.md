@@ -179,14 +179,22 @@ TPC, MCT, WSA, LWL, BWL, Am, Cb, Cp, Cm, Cwp, and notes. Python writes CSV or JS
 
 ## 4. Bonjean curves
 
-**Python only:** `shipshape bonjean`, `hydrostatics.bonjean`. **Spec:** HS-04.
+**Plugin:** `bonjean`. **Python:** `shipshape bonjean`, `hydrostatics.bonjean`. **Spec:** HS-04.
 
-| Input | Option | Unit |
-| --- | --- | --- |
-| Stations | `--stations a:b:step` or `a,b,c` | m from AP |
-| Drafts | `--drafts` | m |
+| Input | Python option | Plugin field | Unit |
+| --- | --- | --- | --- |
+| Stations | `--stations a:b:step` or `a,b,c` | **Stations from AP to FP** (equal spaces), **Length between perpendiculars** | m from AP |
+| Drafts | `--drafts` | **Number of drafts** (equal steps from the keel), **Highest draft**, **DWL draft** | m |
 
-**Outputs:** the section area at each station and draft, and the sectional area curve.
+**Outputs:** the section area at each station and draft, and the sectional area curve. The
+plugin also makes the drawing "Shipshape bonjean": the profile with the station lines and a
+curve of area against draft at each station (the heights can have a larger scale than the
+lengths), and the table of areas on a second sheet.
+
+**Method:** Python cuts the B-rep at each station and measures prisms of the section face
+(exact). The plugin clips the station outlines of the hull mesh (as `export-lines`) at each
+draft and takes the area of each part. Its error is of the order of the chord tolerance times
+the girth: within 0.2 % of Python on the Wigley hull at a chord of 0.1 mm.
 
 ## 5. Range of waterlines
 
@@ -636,6 +644,7 @@ Each analysis entry has drawing boxes. A new run replaces the drawing of the sam
 | Shipshape tanks | `tank-table` | Calibration tables |
 | Shipshape lightship | `lightship-estimate` | Lightship table |
 | Shipshape resistance | `resistance` | RT, RF, RW and PE charts, table |
+| Shipshape bonjean | `bonjean` | Bonjean curves on the profile, table of section areas |
 | Shipshape lines | `lines-drawing` | Lines plan, table of offsets |
 | Shipshape arrangement | `arrangement-drawing` | Profile, plan, up to 4 sections, names of tanks and items |
 

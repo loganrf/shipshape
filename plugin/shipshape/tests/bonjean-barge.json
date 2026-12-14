@@ -1,0 +1,11 @@
+{
+  "entry": "bonjean",
+  "design": "barge-design.json",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "forward": "+X", "stations": 3, "count": 2, "top_mm": 2000,
+             "draw": false, "note": false},
+  "expect": {
+    "reply": {"result": {"station_names": ["AP", "1", "FP"], "drafts": [1.0, 2.0],
+                         "areas": [[6.0, 12.0], [6.0, 12.0], [6.0, 12.0]]}},
+    "model": {"body_count": 1}
+  }
+}

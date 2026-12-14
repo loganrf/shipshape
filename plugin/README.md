@@ -31,6 +31,7 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `export-cfd` (CFD export (STL)) | Writes the hull as a closed binary STL, with a sidecar JSON and, if you select it, an OpenFOAM case stub. A long job. |
 | `export-lines` (Lines plan export (DXF, offsets)) | Writes the lines plan as DXF with layers, one DXF for each station at 1:1, and the table of offsets as CSV. A long job. |
 | `export-tables` (Tables export (CSV, JSON)) | Writes the tables of the last run of each analysis entry as CSV files (one for each table) and JSON files (one for each entry) in the export folder (EX-10). |
+| `bonjean` (Bonjean curves) | The section area below each draft at each station (HS-04), and the drawing "Shipshape bonjean": the curves on the profile and the table of areas. A long job. |
 | `lines-drawing` (Lines plan drawing) | Makes the drawing "Shipshape lines": the lines plan on a sheet at a standard scale, and the table of offsets on a second sheet. A long job. |
 | `arrangement-drawing` (Arrangement drawing (profile, plan, sections)) | Makes the drawing "Shipshape arrangement": profile, plan and transverse sections of all the bodies, with the names of the tanks and the weight items. A long job. |
 | `tank-table` (Tank calibration tables) | The calibration table of one tank or of all tanks: sounding, ullage, volume, mass, LCG, TCG, VCG and FSM, in a note and a drawing. A long job. |
