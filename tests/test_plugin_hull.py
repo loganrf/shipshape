@@ -292,7 +292,7 @@ def test_gate3_design_opens_without_the_plugin(no_plugins, tmp_path):
     with zipfile.ZipFile(path) as z:
         assert "plugins/shipshape/data.json" in z.namelist()
 
-    with Cad.headless(design=path, allow_paths=[tmp_path]) as cad:
+    with Cad.headless(design=path, allow_paths=[tmp_path], plugin_defaults=False) as cad:
         listed = json.dumps(cad.call("plugin.list"))
         assert "shipshape" not in listed
         di = timeline(cad)  # no feature has an error

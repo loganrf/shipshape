@@ -52,9 +52,11 @@ def bodies(cad, workdir):
 _headless = Cad.headless.__func__
 
 
-def _headless_without_kept_inputs(cls, *args, **kwargs) -> Cad:
+def _headless_without_kept_inputs(cls, *args, plugin_defaults: bool = True, **kwargs) -> Cad:
+    """`plugin_defaults=False`: run no plugin before the test (the test checks a design without it)."""
     c = _headless(cls, *args, **kwargs)
-    _plugin_defaults(c)
+    if plugin_defaults:
+        _plugin_defaults(c)
     return c
 
 
