@@ -282,6 +282,64 @@ def windage(cad, hull, waterline: Callable[[float], float], n: int = 81, tol: fl
     return Profile(area_above=A_up * MM**2, z_above=z_up * MM, area_below=A_dn * MM**2, z_below=z_dn * MM)
 
 
+#: The named views of ``inspect.silhouette``: (right, up) in model axes.
+VIEWS = {"front": ((1, 0, 0), (0, 0, 1)), "back": ((-1, 0, 0), (0, 0, 1)), "left": ((0, -1, 0), (0, 0, 1)),
+         "right": ((0, 1, 0), (0, 0, 1)), "top": ((1, 0, 0), (0, 1, 0)), "bottom": ((1, 0, 0), (0, -1, 0))}
+
+
+def side_view(frame) -> str:
+    """The named view that looks square to the centreplane (along the ship's y axis)."""
+    for name, (r, u) in VIEWS.items():
+        if abs(float(np.cross(r, u) @ frame.port)) > 0.999:
+            return name
+    raise ValueError("no side view for this ship frame: forward and up must be model axes")
+
+
+def silhouette(cad, bodies: Sequence[str], frame, waterline: Callable[[float], float], rows: int = 1024) -> Profile:
+    """The lateral area of ``bodies`` above and below a waterline ``z = waterline(x)`` (m, ship
+    frame), from their silhouette seen from the side (``inspect.silhouette``, parallel projection).
+
+    The bodies can be anywhere: off the centreplane (a mast, a sensor), open or closed. Where
+    bodies are behind each other, the area counts once. ``rows`` (at most 1024) is the number of
+    pixels on the shorter side of the picture; the longer side has at most 4 times as many. A
+    pixel is in the silhouette when its centre is; the waterline splits a pixel. The error is
+    about half a pixel on each edge of the silhouette (0.5 % on the test barge).
+    """
+    from .units import MM
+
+    s = cad.call("inspect.silhouette", view=side_view(frame), bodies=list(bodies), rows=int(rows))
+    right, up = np.asarray(s["right"], dtype=float), np.asarray(s["up"], dtype=float)
+    px = float(s["mm_per_px"])
+    (u0, _), (_, v1) = s["box_mm"]
+    mask = np.zeros((int(s["height"]), int(s["width"])), dtype=bool)
+    for i, runs in enumerate(s["mask"]):
+        for a, b in runs:
+            mask[i, a:b] = True
+    jj, ii = np.nonzero(mask.T)
+    u = u0 + (jj + 0.5) * px
+    v = v1 - (ii + 0.5) * px
+    pts = np.outer(u, right) + np.outer(v, up)
+    ship = (pts - np.asarray(frame.origin, dtype=float)) @ frame.rotation
+    x, z = ship[:, 0], ship[:, 2]
+    xs, inv = np.unique(np.round(x, 3), return_inverse=True)
+    wl = np.array([waterline(t * MM) / MM for t in xs])[inv] if len(x) else np.zeros(0)
+    if abs(float(up @ frame.upv)) > 0.999:
+        # Each pixel is a column of height px: split it at the waterline.
+        lo, hi = z - px / 2, z + px / 2
+        a_lo, a_hi = np.maximum(lo, wl), np.maximum(hi, wl)     # the part above
+        b_lo, b_hi = np.minimum(lo, wl), np.minimum(hi, wl)     # the part below
+        h_up, h_dn = a_hi - a_lo, b_hi - b_lo
+        m_up, m_dn = (h_up * (a_hi + a_lo) / 2).sum(), (h_dn * (b_hi + b_lo) / 2).sum()
+        s_up, s_dn = float(h_up.sum()) * px, float(h_dn.sum()) * px
+    else:
+        above = z > wl
+        s_up, s_dn = float(above.sum()) * px * px, float((~above).sum()) * px * px
+        m_up, m_dn = z[above].sum() * px, z[~above].sum() * px
+    z_up = float(m_up) * px / s_up * MM if s_up > 0 else float("nan")
+    z_dn = float(m_dn) * px / s_dn * MM if s_dn > 0 else float("nan")
+    return Profile(area_above=s_up * MM**2, z_above=z_up, area_below=s_dn * MM**2, z_below=z_dn)
+
+
 def combine(parts: Sequence[tuple[float, float]]) -> tuple[float, float]:
     """The total area and its centre height from (area, z) parts."""
     A = sum(a for a, _ in parts)

@@ -389,6 +389,68 @@ def weather() -> None:
     save(fig, "weather-criterion.svg")
 
 
+# --- 5b. windage from the assembly (AS-10) ------------------------------------------------------
+
+def assembly_windage() -> None:
+    """The A4 test barge in side view: the silhouette as pixels, split at a trimmed waterline."""
+    boxes = {"Hull (envelope)": (0.0, 20.0, 0.0, 3.0), "Deckhouse (mass-item)": (8.0, 12.0, 3.0, 5.0),
+             "Mast (windage)": (9.0, 9.3, 5.0, 8.0), "Rudder (appendage)": (0.3, 0.9, -0.7, 0.0)}
+
+    def wl(x):
+        return 1.4 - 0.4 * x / 20.0
+
+    def inside(x, z):
+        return np.any([(x >= a) & (x <= b) & (z >= c) & (z <= d) for a, b, c, d in boxes.values()], axis=0)
+
+    fig, ax = plt.subplots(figsize=(10, 4.6))
+    px, (x0, x1, z0, z1) = 0.5, (-1.0, 21.5, -1.0, 8.5)   # most edges on pixel edges; not the rudder
+    xs = np.arange(x0 + px / 2, x1, px)
+    zs = np.arange(z1 - px / 2, z0, -px)                 # row 0 = top, as inspect.silhouette
+    X, Z = np.meshgrid(xs, zs)
+    on = inside(X, Z)
+    up = Z > wl(X)
+    img = np.ones((*X.shape, 4))
+    for mask, colour in ((on & up, ACCENT), (on & ~up, WATER_EDGE)):
+        rgb = matplotlib.colors.to_rgb(colour)
+        img[mask] = (*rgb, 0.45)
+    img[~on] = (1, 1, 1, 0)
+    ax.imshow(img, extent=(x0, x1, z0, z1), interpolation="nearest", zorder=1)
+    # The pixel grid (white lines over the coloured pixels only show).
+    ax.vlines(np.arange(x0, x1 + px / 2, px), z0, z1, color="white", lw=0.5, zorder=2)
+    ax.hlines(np.arange(z0, z1 + px / 2, px), x0, x1, color="white", lw=0.5, zorder=2)
+    for name, (a, b, c, d) in boxes.items():
+        ax.add_patch(Polygon([(a, c), (b, c), (b, d), (a, d)], closed=True, fill=False, ec=EDGE, lw=1.1, zorder=3))
+    ax.plot([x0, x1], [wl(x0), wl(x1)], color=WATER_EDGE, lw=1.6, zorder=4)
+    ax.text(20.6, wl(20.6) - 0.15, "waterline at the\nequilibrium (trim)", color=WATER_EDGE, fontsize=8.5, va="top")
+    # Centres of the area above and below the waterline (a fine raster of the same boxes).
+    f = 0.01
+    FX, FZ = np.meshgrid(np.arange(x0, x1, f) + f / 2, np.arange(z0, z1, f) + f / 2)
+    fon = inside(FX, FZ)
+    fup = fon & (FZ > wl(FX))
+    fdn = fon & ~(FZ > wl(FX))
+    zu, zd = FZ[fup].mean(), FZ[fdn].mean()
+    xu, xd = FX[fup].mean(), FX[fdn].mean()
+    for (x, z), c, t in (((xu, zu), ACCENT, "centre of the windage area"),
+                         ((xd, zd), WATER_EDGE, "centre of the lateral resistance")):
+        ax.plot(x, z, "o", ms=7, mfc="white", mec=c, mew=2, zorder=5)
+        ax.text(x - 0.4, z, t, color=INK, fontsize=8.5, va="center", ha="right", zorder=5,
+                bbox=dict(fc="white", ec="none", alpha=0.8, pad=1))
+    dim(ax, (14.5, zd), (14.5, zu), "", color=INK)
+    ax.text(14.7, (zu + zd) / 2, "Z", fontsize=11, fontweight="bold", va="center")
+    labels = {"Hull (envelope)": (16.0, 2.5), "Deckhouse (mass-item)": (12.3, 4.3),
+              "Mast (windage)": (9.9, 7.3), "Rudder (appendage)": (1.2, -0.95)}
+    for name, (x, z) in labels.items():
+        ax.text(x, z, name, fontsize=8.5, color=INK, va="center", zorder=5)
+    ax.set_xlim(x0, x1 + 3.2)
+    ax.set_ylim(z0 - 1.0, z1)
+    bare(ax)
+    ax.set_title("Windage from the assembly: the side silhouette as pixels (coarse here; 1024 rows in the run)",
+                 fontsize=10.5, loc="left")
+    ax.text(x0, z0 - 0.7, "Orange: area above the waterline (the windage area A). Blue: area below it. "
+            "The run splits each pixel column at the waterline.", fontsize=9, color=GREY, va="center")
+    save(fig, "assembly-windage.svg")
+
+
 # --- 6. tank sounding and ullage ----------------------------------------------------------------
 
 def tank_sounding() -> None:
@@ -461,5 +523,6 @@ if __name__ == "__main__":
     stability_geometry()
     gz_criteria()
     weather()
+    assembly_windage()
     tank_sounding()
     resistance()

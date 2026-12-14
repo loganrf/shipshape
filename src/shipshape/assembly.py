@@ -62,6 +62,8 @@ MASS_KEY = "shipshape.mass_kg"
 CG_KEY = "shipshape.cg_mm"
 
 ROLES = ("envelope", "weight", "mass-item", "appendage", "tank", "opening", "windage", "ignore")
+#: The roles of the bodies in the windage silhouette (AS-10).
+WINDAGE_ROLES = ("envelope", "weight", "mass-item", "appendage", "windage")
 
 #: The names of the assembly's weight items in loading data start with this.
 PREFIX = "Assembly: "
@@ -110,6 +112,7 @@ class WeightLine:
     lcg: float              # m, ship frame
     tcg: float
     vcg: float
+    inertia: list[list[float]] | None = None    # t·m², ship axes, about the line's own centre (AS-07)
 
 
 @dataclass
@@ -142,6 +145,10 @@ class Assembly:
             raise ValueError("the assembly has no body with the role envelope or appendage")
         return Hull(bodies=bodies, frame=self.frame, density=density, openings=self.with_role("opening"), **kw)
 
+    def windage_bodies(self) -> list[str]:
+        """The bodies that the wind sees (AS-10): all but the roles tank, opening and ignore."""
+        return [b.name for b in self.bodies if set(b.roles) & set(WINDAGE_ROLES)]
+
     def groups(self) -> list[WeightGroup]:
         """The weight groups (one for each top-level sub-assembly), in the order of the design."""
         out: dict[str, list[WeightLine]] = {}
@@ -152,14 +159,54 @@ class Assembly:
     def total(self) -> WeightGroup:
         return _group("Lightship (assembly)", self.lines)
 
+    def inertia(self) -> "Gyration":
+        """The lightship inertia about its centre of gravity, and the radii of gyration (AS-07).
+        A line with no inertia of its own (a mass item with no body) counts as a point mass."""
+        tot = self.total()
+        g = np.array([tot.lcg, tot.tcg, tot.vcg])
+        inertia = np.zeros((3, 3))
+        points = []
+        for ln in self.lines:
+            d = np.array([ln.lcg, ln.tcg, ln.vcg]) - g
+            inertia += ln.mass * (float(d @ d) * np.eye(3) - np.outer(d, d))
+            if ln.inertia is None:
+                points.append(ln.name)
+            else:
+                inertia += np.asarray(ln.inertia)
+        k = [float(np.sqrt(inertia[i, i] / tot.mass)) if tot.mass > 0 else float("nan") for i in range(3)]
+        return Gyration(tot.mass, [float(v) for v in g], inertia.tolist(), k[0], k[1], k[2], points)
+
     def items(self) -> list[Item]:
         """The weight groups as lightship weight items (WT-01)."""
         return [Item(PREFIX + g.name, "lightship", g.mass, g.lcg, g.tcg, g.vcg) for g in self.groups() if g.mass > 0]
 
     def as_dict(self) -> dict:
         return {"groups": [asdict(g) for g in self.groups()], "total": asdict(self.total()),
+                "inertia": self.inertia().as_dict(),
                 "lines": [asdict(ln) for ln in self.lines],
                 "bodies": [asdict(b) for b in self.bodies], "warnings": list(self.warnings)}
+
+
+@dataclass
+class Gyration:
+    """The lightship inertia (AS-07): t·m² in the ship axes about G; radii of gyration in m
+    (kxx: roll, about the x axis through G; kyy: pitch; kzz: yaw)."""
+
+    mass: float
+    centre: list[float]
+    inertia: list[list[float]]
+    kxx: float
+    kyy: float
+    kzz: float
+    point_masses: list[str]
+
+    def roll_period(self, gm: float) -> float:
+        """The natural roll period (s) from kxx and GM: T = 2π·kxx / √(g·GM). It has no added
+        mass of the water, so the real period is longer (often 5 % to 15 %)."""
+        return 2 * np.pi * self.kxx / np.sqrt(9.81 * gm) if gm > 0 else float("nan")
+
+    def as_dict(self) -> dict:
+        return asdict(self)
 
 
 def _group(name: str, lines: Sequence[WeightLine]) -> WeightGroup:
@@ -313,6 +360,48 @@ def body_refs(cad: Cad, parts: dict[int, Part], measured: dict[str, Body],
     return refs, warnings
 
 
+def _item_inertia(frame: AxisMap, members: Sequence["BodyRef"], info: dict, measured: dict[str, Body],
+                  tensors: dict[str, np.ndarray], mass_t: float) -> list[list[float]] | None:
+    """The inertia of a mass item: that of its bodies about their common centre, scaled to the
+    item's mass (the mass is spread as the bodies' material mass is). None when no body has
+    mass and inertia: the item is then a point mass."""
+    have = [(float(info.get(r.name, {}).get("mass_g") or 0.0), np.asarray(measured[r.name].center, dtype=float),
+             tensors[r.name]) for r in members if r.name in tensors]
+    have = [h for h in have if h[0] > 0]
+    total = sum(m for m, _, _ in have)
+    if not have or total <= 0:
+        return None
+    c = sum(m * x for m, x, _ in have) / total
+    inertia = np.zeros((3, 3))
+    for m, x, t in have:
+        d = x - c
+        inertia += t + m * (float(d @ d) * np.eye(3) - np.outer(d, d))
+    return _ship_inertia(frame, inertia * (mass_t * 1e6 / total))
+
+
+def _inertia_map(cad: Cad, parts: dict[int, Part], measured: dict[str, Body]) -> dict[str, np.ndarray]:
+    """The inertia tensor (g·mm², model axes, about the body's own centre) of each placed body,
+    by the name that ``inspect.measure`` gives it. Bodies with no inertia are not in it."""
+    occ_name = {int(o["id"]): o["name"] for p in parts.values() for o in p.occurrences}
+    r = cad.call("component.properties", component=0, descendants=True)
+    out: dict[str, np.ndarray] = {}
+    for b in r.get("bodies", []):
+        if b.get("inertia_g_mm2") is None:
+            continue
+        names = [occ_name.get(int(i), "") for i in b.get("path") or []]
+        long = f"{b['name']} ({'/'.join(names)})"
+        key = long if long in measured else b["name"]
+        if key in measured and key not in out:
+            out[key] = np.asarray(b["inertia_g_mm2"], dtype=float)
+    return out
+
+
+def _ship_inertia(frame: AxisMap, tensor_g_mm2: np.ndarray) -> list[list[float]]:
+    """A tensor in model axes (g·mm²) in the ship axes (t·m²)."""
+    r = frame.rotation
+    return (r.T @ tensor_g_mm2 @ r * 1e-12).tolist()
+
+
 # -- the weight list -------------------------------------------------------------------------
 
 def read(cad: Cad, frame: AxisMap | None = None, roles: dict[str, str] | None = None,
@@ -326,6 +415,7 @@ def read(cad: Cad, frame: AxisMap | None = None, roles: dict[str, str] | None = 
     info = {b["name"]: b for b in raw["bodies"]}
     measured = cad.measure()
     refs, warnings = body_refs(cad, parts, measured, body_roles)
+    tensors = _inertia_map(cad, parts, measured)
 
     lines: list[WeightLine] = []
     items: dict[tuple[int, str], list[BodyRef]] = {}
@@ -349,7 +439,9 @@ def read(cad: Cad, frame: AxisMap | None = None, roles: dict[str, str] | None = 
             warnings.append(f"{r.name}: no measured mass; not in the lightship")
             continue
         c = frame.to_ship(b.center) * MM
-        lines.append(WeightLine(r.name, r.group, "material", material, mass, float(c[0]), float(c[1]), float(c[2])))
+        t = tensors.get(r.name)
+        lines.append(WeightLine(r.name, r.group, "material", material, mass, float(c[0]), float(c[1]), float(c[2]),
+                                _ship_inertia(frame, t) if t is not None else None))
 
     for (cid, path), members in items.items():
         p = parts[cid]
@@ -361,8 +453,10 @@ def read(cad: Cad, frame: AxisMap | None = None, roles: dict[str, str] | None = 
                 mass = float(d.get("mass_g") or 0.0) * 1e-6
                 if mass > 0:
                     c = frame.to_ship(measured[r.name].center) * MM
+                    t = tensors.get(r.name)
                     lines.append(WeightLine(r.name, r.group, "material", str(d.get("material") or DEFAULT_MATERIAL),
-                                            mass, float(c[0]), float(c[1]), float(c[2])))
+                                            mass, float(c[0]), float(c[1]), float(c[2]),
+                                            _ship_inertia(frame, t) if t is not None else None))
             continue
         if p.cg_mm is not None:
             world = (_placement_matrix(parts, cid, path) @ np.array([*p.cg_mm, 1.0]))[:3]
@@ -375,7 +469,8 @@ def read(cad: Cad, frame: AxisMap | None = None, roles: dict[str, str] | None = 
             world = sum(w * np.asarray(c) for w, c in vols) / v
         c = frame.to_ship(world) * MM
         lines.append(WeightLine(label, members[0].group, "mass-item", "", p.mass_kg * 1e-3,
-                                float(c[0]), float(c[1]), float(c[2])))
+                                float(c[0]), float(c[1]), float(c[2]),
+                                _item_inertia(frame, members, info, measured, tensors, p.mass_kg * 1e-3)))
     for p in parts.values():
         if "mass-item" in p.role and p.mass_kg is not None and not any(k[0] == p.id for k in items):
             if p.cg_mm is None:

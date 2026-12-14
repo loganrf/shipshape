@@ -8,7 +8,7 @@
 use serde_json::{Value, json};
 
 use crate::criteria::Spline;
-use crate::frame::V3;
+use crate::frame::{Frame, V3, cross, dot};
 use crate::host;
 use crate::hydro::Hull;
 use crate::PluginError;
@@ -161,6 +161,62 @@ pub fn assess(gz: &dyn Fn(f64) -> f64, area: &dyn Fn(f64, f64) -> f64, range: (f
               "theta_c": theta_c, "theta2": theta2, "area_a": area_a, "area_b": area_b, "theta0_limit": limit0,
               "x1": x1, "x2": x2, "k": k, "s": s, "r": r, "roll_period": t, "direction": direction,
               "warnings": warnings}))
+}
+
+/// The named views of `inspect.silhouette`: (name, right, up) in model axes.
+const VIEWS: [(&str, V3, V3); 6] = [
+    ("front", [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), ("back", [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+    ("left", [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]), ("right", [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+    ("top", [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), ("bottom", [1.0, 0.0, 0.0], [0.0, -1.0, 0.0]),
+];
+
+/// The named view that looks square to the centreplane.
+pub fn side_view(fr: &Frame) -> Result<&'static str, PluginError> {
+    VIEWS.iter().find(|(_, r, u)| dot(cross(*r, *u), fr.port).abs() > 0.999).map(|v| v.0)
+        .ok_or_else(|| crate::invalid("forward", "no side view for this ship frame: forward and up must be model axes"))
+}
+
+/// The lateral area of `bodies` above and below a waterline: (area above m², z above m, area
+/// below m², z below m), from their side silhouette (`inspect.silhouette`), as
+/// `weather.silhouette` (AS-10). The bodies can be anywhere; where bodies are behind each other,
+/// the area counts once. `waterline(x)` is the level (m) at x (m from AP).
+pub fn silhouette(bodies: &[String], fr: &Frame, waterline: &dyn Fn(f64) -> f64) -> Result<(f64, f64, f64, f64), PluginError> {
+    let s = host::call("inspect.silhouette", json!({"view": side_view(fr)?, "bodies": bodies, "rows": 1024}))?;
+    let (right, up) = (host::v3(&s["right"]), host::v3(&s["up"]));
+    let px = host::num(&s["mm_per_px"]);
+    let (u0, v1) = (host::num(&s["box_mm"][0][0]), host::num(&s["box_mm"][1][1]));
+    let split = dot(up, fr.up).abs() > 0.999;
+    let (mut s_up, mut s_dn, mut m_up, mut m_dn) = (0.0, 0.0, 0.0, 0.0);
+    for (i, runs) in s["mask"].as_array().into_iter().flatten().enumerate() {
+        let v = v1 - (i as f64 + 0.5) * px;
+        for run in runs.as_array().into_iter().flatten() {
+            let (a, b) = (run[0].as_u64().unwrap_or(0), run[1].as_u64().unwrap_or(0));
+            for j in a..b {
+                let u = u0 + (j as f64 + 0.5) * px;
+                let q = fr.to_ship([u * right[0] + v * up[0], u * right[1] + v * up[1], u * right[2] + v * up[2]]);
+                let (x, z) = (q[0], q[2]);
+                let wl = waterline(x * 1e-3) * 1e3;
+                if split {
+                    // A column of height px, split at the waterline.
+                    let (lo, hi) = (z - px / 2.0, z + px / 2.0);
+                    let (a_lo, a_hi) = (lo.max(wl), hi.max(wl));
+                    let (b_lo, b_hi) = (lo.min(wl), hi.min(wl));
+                    s_up += a_hi - a_lo;
+                    m_up += (a_hi - a_lo) * (a_hi + a_lo) / 2.0;
+                    s_dn += b_hi - b_lo;
+                    m_dn += (b_hi - b_lo) * (b_hi + b_lo) / 2.0;
+                } else if z > wl {
+                    s_up += px;
+                    m_up += px * z;
+                } else {
+                    s_dn += px;
+                    m_dn += px * z;
+                }
+            }
+        }
+    }
+    let z_of = |m: f64, a: f64| if a > 0.0 { m / a * 1e-3 } else { f64::NAN };
+    Ok((s_up * px * 1e-6, z_of(m_up, s_up), s_dn * px * 1e-6, z_of(m_dn, s_dn)))
 }
 
 /// The hull's profile area on the centreplane above and below a waterline: (area above m²,

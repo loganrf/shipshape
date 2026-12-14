@@ -292,14 +292,22 @@ check fails. Between the calculated heels, GZ is a natural cubic spline.
 | Input | Plugin field | Loading JSON key | Unit | Default |
 | --- | --- | --- | --- | --- |
 | Windage items (deckhouses, masts, sails, deck cargo) | **Windage item**: **Name**, **Lateral area above the water**, **Centre of the area above the baseline** | `weather.windage`: `name`, `area`, `z` | m², m | None |
-| Hull profile from the design | **Add the hull's profile from the design** | - | - | On |
-| Deck edge immersion angle (θ0 limit) | **Find the deck edge from the design** | - | - | On |
+| Hull profile from the design | **Add the hull's profile from the design** | `weather.hull_windage` | - | On |
+| Windage from the assembly (AS-10) | **Windage from the assembly** | `weather.windage_from_assembly` | - | Off |
+| Deck edge immersion angle (θ0 limit) | **Find the deck edge from the design** | `weather.deck_edge` | - | On |
 | Bilge keel and bar keel area | **Bilge keel and bar keel area** | `weather.bilge_keel_area` | m² | 0 |
-| Sharp bilges (k = 0.7) | **Sharp bilges** | - | - | Off |
-| Roll period | **Roll period** (0: the 2.3.4 formula) | - | s | 0 |
+| Sharp bilges (k = 0.7) | **Sharp bilges** | `weather.sharp_bilge` | - | Off |
+| Roll period | **Roll period** (0: the 2.3.4 formula) | `weather.roll_period` | s | 0 |
 
 The solver finds B, d, Lwl and Cb at the equilibrium draft, KG and GM from the loading, and φf
 from the downflooding points. The GZ curve must go to 50° or more.
+
+**Windage from the assembly** replaces the hull's profile. The windage area is the side
+silhouette of the hull bodies and of the bodies with the role `envelope`, `weight`,
+`mass-item`, `appendage` or `windage`, above the waterline at the equilibrium. The area below
+the waterline gives the centre of the lateral resistance. A body behind a larger body does not
+add area. The windage items are added to the silhouette, so do not type an item for a body that
+is in the design. See [assembly.md](assembly.md#windage-from-the-assembly-as-10).
 
 ![The weather criterion: the steady wind lever lw1 gives θ0, the gust lever lw2 and the roll θ1 give the areas a and b.](img/weather-criterion.svg)
 
@@ -453,7 +461,7 @@ scantlings.
 | Loading condition (in place of the draft) | **Loading condition** | `--loading`, `--condition` | - | None |
 | Speeds | **First speed**, **Last speed**, **Speeds** | `--speeds a:b:step` | kn | 2 to 12 kn, 11 speeds |
 | Stern shape (Cstern) | **Stern shape** | `--stern` | - | normal. Also u, v, pram |
-| Appendages | **Appendage bodies** or **Appendage wetted area** | `--appendages` or `--sapp` | m² | None |
+| Appendages | **Appendage bodies** or **Appendage wetted area** | `--appendages` or `--sapp` | m² | None. With no hull bodies: the bodies with the role `appendage` |
 | Appendage form factor 1+k2 | **Appendage form factor 1+k2** | `--k2` | - | 1.5 |
 | iE from the formula | **Entrance angle iE from Holtrop's formula** | `--ie-formula` | - | Off (measured) |
 | S from the formula | **Wetted area S from Holtrop's formula** | `--s-formula` | - | Off (measured) |
@@ -465,6 +473,10 @@ scantlings.
 ABT and its height hB, the half angle of entrance iE, and the appendage wetted area SAPP. At a
 loading condition, the hull is measured upright at the mean draft. TF and TA come from the
 equilibrium.
+
+**With an assembly:** leave **Hull bodies** empty (Python: no `--hull`). The hull is then the
+`envelope` bodies, and the appendages are the `appendage` bodies (only their area below the
+waterline counts). **Appendage bodies** or **Appendage wetted area** replace them.
 
 **Outputs:** for each speed: Fn, Rn, CF, RF, RAPP, RW, RB, RTR, RA, RT and PE. Python writes
 CSV (the table) or JSON (the measured inputs, the inputs used and the table).
@@ -512,7 +524,7 @@ propellers; Holtrop's w and t are statistics of ships; one SFC for all loads.
 **Plugin:** `assembly-role`, `assembly-weights`, `baseline`, `baseline-compare`. **Python:**
 `shipshape assembly`, `assembly.read`, `assembly.make_envelope`, `shipshape baseline`,
 `shipshape compare`.
-**Spec:** AS-01 to AS-06, AS-08, AS-09, AS-11. See
+**Spec:** AS-01 to AS-11. See
 [assembly.md](assembly.md).
 
 **Assembly role** sets the role of one component:
@@ -539,7 +551,9 @@ Roles: `envelope`, `weight`, `mass-item`, `appendage`, `tank`, `opening`, `winda
 
 **Outputs:** the hull bodies, a weight line for each body with mass, the weight groups (one for
 each top-level sub-assembly) and the total, the floating position of the lightship, the
-compartments of the envelope, and warnings. The plugin shows them in the note "Shipshape:
+compartments of the envelope, and warnings. The run also gives the inertia of the lightship
+(AS-07): the tensor about its centre in ship axes (t·m²), the radii of gyration kxx (roll), kyy
+(pitch) and kzz (yaw), and a roll period from kxx and GMt with no added mass of the water. The plugin shows them in the note "Shipshape:
 assembly weights". With the write option, the loading data gets items named `Assembly: ...`
 and the condition `Lightship (assembly)`. The items of the lightship estimate go out of the
 conditions, but stay in the item list.
@@ -674,5 +688,6 @@ in SI. See [phase4.md](phase4.md) and [plugin/README.md](../plugin/README.md#dra
 | Gate 3 | `pytest tests/test_plugin_hull.py` | Hull setup and hull loft in the plugin | [phase3.md](phase3.md) |
 | V-06 | `pytest tests/test_resistance.py` | Holtrop-Mennen against the 1982 worked example | [resistance.md](resistance.md) |
 | V-10 | `pytest tests/test_assembly.py` | Assembly of a box barge | [assembly.md](assembly.md) |
+| V-11 | `pytest tests/test_compare.py` | A compare of the V-10 assembly with an equal baseline gives zero change | [assembly.md](assembly.md) |
 
 The plugin tests compare each plugin entry with the Python result.

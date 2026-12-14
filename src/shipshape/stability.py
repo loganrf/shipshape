@@ -557,7 +557,11 @@ def condition_stability(cad: Cad, hull: Hull, loading, condition: str, criteria=
     ``windage`` items are lateral areas (m²) above the waterline with their centre height (m above
     the baseline): deckhouses, masts, deck cargo. With ``hull_windage`` (default true) the hull's
     own profile above and below the waterline comes from the design (:func:`weather.windage`);
-    without it, Z is measured to half the mean draught. With ``deck_edge`` (default true) the deck
+    without it, Z is measured to half the mean draught. With ``windage_from_assembly`` (AS-10),
+    the lateral area above and below the waterline is the side silhouette of the hull and of all
+    the assembly's bodies with the roles in ``assembly.WINDAGE_ROLES``
+    (:func:`weather.silhouette`), in place of the hull's profile. Typed ``windage`` items are
+    still added: use them only for what the assembly does not model. With ``deck_edge`` (default true) the deck
     edge immersion angle comes from :func:`deck_edge`. The wind can heel the ship to either side:
     with TCG = 0 the two sides are the same; with TCG ≠ 0 the curve is also found to port and the
     worse side counts.
@@ -607,7 +611,16 @@ def _weather_both_sides(cad, hull, loading, res, fl, curve, heels, points, flood
 
     parts = [(float(w["area"]), float(w["z"])) for w in wcfg.get("windage", [])]
     under_z = d / 2
-    if wcfg.get("hull_windage", True):
+    if wcfg.get("windage_from_assembly", False):
+        from .assembly import read
+        from .weather import silhouette
+
+        asm = read(cad, hull.frame)
+        bodies = list(dict.fromkeys(list(hull.bodies) + asm.windage_bodies()))
+        prof = silhouette(cad, bodies, hull.frame, wl)
+        parts.append((prof.area_above, prof.z_above))
+        under_z = prof.z_below
+    elif wcfg.get("hull_windage", True):
         prof = windage(cad, hull, wl)
         parts.append((prof.area_above, prof.z_above))
         under_z = prof.z_below

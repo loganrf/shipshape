@@ -1382,6 +1382,11 @@
       "title": "Write the report to the export folder (compare-<name>.md and .json)",
       "default": false
     },
+    "windage_from_assembly": {
+      "type": "boolean",
+      "title": "Windage from the assembly (the side silhouette of all its bodies, in place of the hull's profile)",
+      "default": false
+    },
     "pr_diameter": {
       "type": "number",
       "title": "Propeller diameter",
@@ -1530,6 +1535,7 @@
       "edit.restore_checkpoint",
       "inspect.classify_points",
       "inspect.measure",
+      "inspect.silhouette",
       "model.faces",
       "model.mesh",
       "note.add",
@@ -2330,6 +2336,9 @@
           "properties": {
             "hull_windage": {
               "$ref": "#/$defs/hull_windage"
+            },
+            "windage_from_assembly": {
+              "$ref": "#/$defs/windage_from_assembly"
             },
             "deck_edge": {
               "$ref": "#/$defs/deck_edge"

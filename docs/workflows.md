@@ -131,6 +131,14 @@ not draw sections and it does not loft.
    with the role `envelope` or `appendage`. For a hull of plates, select **Keep the envelope
    body in the design** in step 4, and give the component of the envelope the role `envelope`
    (or select the body `Envelope` as the hull).
+8. Read the radii of gyration (kxx, kyy, kzz) and the roll period in the result. The roll
+   period has no added mass of the water: the real period is longer.
+9. For the weather criterion, set **Windage from the assembly** in **Weather criterion
+   settings** (loading JSON: `"windage_from_assembly": true`). The windage area is then the
+   side silhouette of the assembly. Give the role `windage` to a body that has area but no
+   mass (a sail or a screen). Do not also type windage items for these bodies.
+10. For the resistance, leave **Hull bodies** empty (Python: no `--hull`). The `appendage`
+    bodies give the appendage wetted area.
 
 ```mermaid
 flowchart LR
@@ -139,6 +147,9 @@ flowchart LR
     W --> L["Weight groups<br/>→ lightship in the loading data"]
     W --> V["Envelope body<br/>→ hull for the analyses"]
     W --> K["Compartments<br/>(check for gaps)"]
+    W --> I["Radii of gyration<br/>and roll period"]
+    V --> WX["Side silhouette<br/>→ windage (IS Code 2.3)"]
+    V --> RS["Appendage bodies<br/>→ resistance SAPP"]
 ```
 
 ### 3d. Compare the assembly with the abstract design (phase 6)
@@ -187,7 +198,8 @@ between the two: it shows the JSON, and it can add or replace data from JSON.
    fills (% or m³).
 5. Give the downflooding points: **Loading data**, field **Downflooding points**.
 6. For the weather criterion, add each deckhouse, mast, sail or deck cargo with **Windage
-   item**. Then set **Weather criterion settings**.
+   item**. Then set **Weather criterion settings**. For a design with assembly roles, use
+   **Windage from the assembly** in place of the windage items (section 3c, step 9).
 7. Run **Loading conditions report** to see Δ, LCG, TCG, KG and FSM of each condition.
 8. Run **Tank calibration tables** to see the sounding, volume and FSM of each tank.
 
@@ -216,7 +228,8 @@ and [section 8](analyses.md#8-stability-criteria).
 1. Run **Resistance and effective power** (`shipshape resistance`).
 2. Give a draft at even keel, or a loading condition. With a condition, the solver finds the
    drafts at AP and FP.
-3. Give the speed range, the stern shape and the appendages.
+3. Give the speed range, the stern shape and the appendages. For an assembly, leave the hull
+   empty: the `appendage` bodies are then the appendages (section 3c, step 10).
 4. Read the notes in the result. The method is for displacement hulls. A speed above Fn 0.45
    gets a note. A heel above 0.5° at a loading condition gets a note.
 5. For a small craft, use RA with care. Holtrop's correlation allowance is for ships. See

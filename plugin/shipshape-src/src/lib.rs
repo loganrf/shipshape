@@ -219,7 +219,20 @@ fn stab_run(p: &Value, given: Option<&Value>) -> Result<Value, PluginError> {
             parts.push((host::num(&w["area"]), host::num(&w["z"])));
         }
         let mut under_z = d / 2.0;
-        if wcfg["hull_windage"].as_bool().unwrap_or(true) {
+        if wcfg["windage_from_assembly"].as_bool().unwrap_or(false) {
+            // AS-10: the side silhouette of the hull and of the assembly's bodies.
+            control::progress(0.6, "windage");
+            let asm = assembly::read(&hull.frame, &Default::default())?;
+            let mut bodies = hull.bodies.clone();
+            for b in asm.windage_bodies() {
+                if !bodies.contains(&b) {
+                    bodies.push(b);
+                }
+            }
+            let (au, zu, _, zd) = weather::silhouette(&bodies, &hull.frame, &wl)?;
+            parts.push((au, zu));
+            under_z = zd;
+        } else if wcfg["hull_windage"].as_bool().unwrap_or(true) {
             control::progress(0.6, "windage");
             let (au, zu, _, zd) = weather::windage(&hull, &wl)?;
             parts.push((au, zu));
@@ -361,7 +374,23 @@ struct ResistanceRun {
 }
 
 fn resistance_run(p: &Value) -> Result<ResistanceRun, PluginError> {
-    let (hull, whole) = hull_input(p)?;
+    // An empty hull selection: the assembly's envelope is the hull, and its appendage bodies
+    // give SAPP (unless the form gives appendages or SAPP).
+    let mut asm_appendages = Vec::new();
+    let (hull, whole) = if p["hull"].as_array().is_none_or(|a| a.is_empty()) {
+        let plain = Frame::new([0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]).map_err(|e| invalid("up", e))?;
+        let asm = assembly::read(&plain, &Default::default())?;
+        let env = asm.with_role("envelope");
+        if env.is_empty() {
+            return Err(invalid("hull", "pick the hull body, or give a component the role envelope"));
+        }
+        asm_appendages = asm.with_role("appendage");
+        let mut q = p.clone();
+        q["hull"] = json!(env.iter().map(|b| json!({"type": "body", "name": b})).collect::<Vec<_>>());
+        hull_input(&q)?
+    } else {
+        hull_input(p)?
+    };
     let stern = p["stern"].as_str().unwrap_or("normal");
     let cstern = resistance::cstern(stern).ok_or_else(|| invalid("stern", "use pram, v, normal or u"))?;
     let first = p["speed_first_kn"].as_f64().unwrap_or(2.0);
@@ -373,8 +402,11 @@ fn resistance_run(p: &Value) -> Result<ResistanceRun, PluginError> {
     let speeds: Vec<f64> = (0..n).map(|i| if n == 1 { first } else { first + (last - first) * i as f64 / (n - 1) as f64 }).collect();
     let k2 = p["k2"].as_f64().unwrap_or(1.5);
     let sapp = p["sapp_m2"].as_f64().filter(|v| *v >= 0.0);
-    let appendages: Vec<String> = p["appendages"].as_array().into_iter().flatten()
+    let mut appendages: Vec<String> = p["appendages"].as_array().into_iter().flatten()
         .filter_map(|b| b["name"].as_str().map(str::to_string)).collect();
+    if appendages.is_empty() && sapp.is_none() {
+        appendages = asm_appendages;
+    }
     let cond_name = p["condition"].as_str().map(str::trim).filter(|s| !s.is_empty());
     control::progress(0.0, "floating position");
     let mut lines = Vec::new();
@@ -590,6 +622,7 @@ fn weather_inputs(p: &Value) -> Result<Value, PluginError> {
     let mut w = json!({
         "windage": windage,
         "hull_windage": p["hull_windage"].as_bool().unwrap_or(true),
+        "windage_from_assembly": p["windage_from_assembly"].as_bool().unwrap_or(false),
         "deck_edge": p["deck_edge"].as_bool().unwrap_or(true),
         "bilge_keel_area": p["bilge_keel_area_m2"].as_f64().unwrap_or(0.0),
         "sharp_bilge": p["sharp_bilge"].as_bool().unwrap_or(false),
@@ -859,6 +892,11 @@ fn assembly_weights(p: &Value) -> Result<Value, PluginError> {
     } else {
         None
     };
+    let mut out = out;
+    if let Some(gm) = floating.as_ref().and_then(|f| f["gmt"].as_f64()).filter(|g| *g > 0.0) {
+        let k = out["inertia"]["kxx"].as_f64().unwrap_or(f64::NAN);
+        out["inertia"]["roll_period"] = json!(2.0 * std::f64::consts::PI * k / (9.81 * gm).sqrt());
+    }
     let whole = host::measure(&hull.bodies)?;
     if !keep {
         host::restore(&cp, false)?;

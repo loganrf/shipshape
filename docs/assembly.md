@@ -2,7 +2,8 @@
 
 As of 14 Dec 2026. Phase 6 steps A1 (Python) and A2 (plugin entries `assembly-role` and
 `assembly-weights`) are done. Step A3 (baseline and compare: Python, and the plugin entries
-`baseline` and `baseline-compare`) is done. The plan is in the
+`baseline` and `baseline-compare`) is done. Step A4 (windage from the assembly, the inertia of
+the lightship, and the appendages in the resistance) is done. The plan is in the
 scope document "Shipshape: analysis of SolidCraft assemblies (scope)".
 
 A detailed design is an assembly: components (sub-assemblies) that hold bodies, and each
@@ -111,6 +112,61 @@ weight groups as lightship items (`Assembly: <group>`), takes the items of the l
 estimate out of each condition, and adds the condition "Lightship (assembly)". The run also
 gives the floating position of the lightship (draft, trim, heel, GMt), unless `--no-afloat`.
 
+## Inertia of the lightship (AS-07)
+
+The assembly also gives the inertia of the lightship:
+
+- the inertia tensor about the centre of the lightship, in ship axes (t·m²);
+- the radii of gyration kxx (roll), kyy (pitch) and kzz (yaw): k = √(I / m);
+- a roll period T = 2π·kxx / √(g·GMt), when the lightship floats with a positive GMt.
+
+Each body with a material gives its own tensor (SolidCraft `component.properties`). Shipshape
+moves it to the centre of the lightship (parallel axis). A `mass-item` gives the tensor of its
+bodies, scaled to the mass that you typed. A `mass-item` with no body volume is a point mass:
+a warning gives its name. Its own inertia is then zero.
+
+The roll period has no added mass of the water. The real period is longer. The weather
+criterion does not use this period: it uses the 2.3.4 formula, or the **Roll period** that you
+type.
+
+In the plugin, **Weights from assembly** shows the radii of gyration and the roll period in its
+note. In Python, `shipshape assembly` prints them and writes `inertia` in the JSON.
+
+## Windage from the assembly (AS-10)
+
+The weather criterion (IS Code 2.3) needs the lateral windage area above the waterline, its
+centre height, and the centre height of the area below the waterline. Set **Windage from the
+assembly** in **Weather criterion settings** (loading JSON: `"weather":
+{"windage_from_assembly": true}`). The criterion then uses the side silhouette of the design in
+place of the hull's profile.
+
+![Windage from the assembly: the side silhouette, split at the waterline.](img/assembly-windage.svg)
+
+1. The bodies are the hull bodies and the bodies with the role `envelope`, `weight`,
+   `mass-item`, `appendage` or `windage`. A `windage` body has no mass, so use this role for a
+   sail, an awning or a screen that you model only for its area.
+2. SolidCraft `inspect.silhouette` gives the side view of these bodies as pixels, 1024 rows
+   high.
+3. Shipshape splits each pixel column at the waterline of the equilibrium (with its trim), and
+   adds the area and the moment above and below.
+
+A body behind a larger body does not add area. The windage items that you type are added to the
+silhouette: do not type an item for a body that is in the design.
+
+The error is about half a pixel at each edge. On the test barge (8.7 m high, a pixel of about
+8.5 mm), the area is within 0.5 % of the hand value.
+
+## Appendages in the resistance
+
+`shipshape resistance` with no `--hull`, and the plugin `resistance` with no **Hull bodies**,
+use the assembly:
+
+- the hull is the `envelope` bodies;
+- the appendages are the `appendage` bodies. Their wetted area below the waterline is SAPP.
+
+`--appendages`, `--sapp`, **Appendage bodies** or **Appendage wetted area** replace the
+`appendage` bodies. All appendages use one form factor 1+k2.
+
 ## Baseline and compare (AS-08, AS-09)
 
 Use the compare to see how far the detailed assembly is from the abstract design.
@@ -188,6 +244,11 @@ and two hex digits (`Concept 2` is `baselines/Concept.202.json`).
 `tests/test_plugin_compare.py` compares the plugin with Python: the baseline (groups to 1e-9,
 draft, trim and GMt to 0.2 mm, the same criteria results), the flags, and the files.
 
+Step A4 adds `inspect.silhouette` to the allowed commands. `tests/test_plugin_assembly_a4.py`
+compares the plugin with Python: the inertia and the radii of gyration (1e-9), the weather
+criterion with the windage from the assembly (1e-5), and the resistance with the `appendage`
+bodies.
+
 ## Validation: V-10
 
 `tests/test_assembly.py`: a 20 x 6 x 3 m box barge as an assembly. It has a box envelope
@@ -208,9 +269,24 @@ compare of the assembly with that baseline gives zero change (1e-6) and no flag.
 tests check a group that is not modelled, the flags (mass, draft, GMt and a GM0 criterion that
 fails), a hull change, and the command line.
 
+## Validation: A4
+
+`tests/test_assembly.py` and `tests/test_assembly_a4.py`: the V-10 barge with a deckhouse
+(`mass-item`, 6 t), a mast (`windage`, no mass) and a steel rudder below the hull
+(`appendage`).
+
+| Check | Limit | Result |
+| --- | --- | --- |
+| Inertia tensor and kxx against a hand calculation | 1e-3 | Pass |
+| Silhouette area above and below the waterline against the boxes, level and at 0.4 m trim | 0.5 % | Pass |
+| Centre height of the silhouette above the waterline | 0.02 m | Pass |
+| lw1 = P·A·Z / (1000·g·Δ) from the silhouette | 1e-6 | Pass |
+| SAPP of the rudder on a Wigley hull against the area of the box | 0.1 % | Pass |
+
 ## Not done yet
 
 - A leak check that finds the position of a gap. A1 lists the compartments only.
 - A tolerance that closes small gaps (the `offset` option of `solid.combine`).
-- Windage and inertia from the assembly (step A4). Drawings of the compare (step A5).
+- Drawings of the weight groups and of the compare (step A5).
+- Added mass in the roll period.
 - A test on a curved hull of plates.
