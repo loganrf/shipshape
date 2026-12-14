@@ -1868,6 +1868,7 @@
       "drawing.sheet.set",
       "drawing.symbol.define",
       "drawing.symbol.place",
+      "drawing.symbol.placed.delete",
       "drawing.view.base",
       "drawing.view.section",
       "edit.checkpoint",

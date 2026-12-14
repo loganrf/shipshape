@@ -48,9 +48,10 @@ def test_booklet(home, package, tmp_path):  # noqa: F811
         assert data.startswith(b"%PDF-1.4") and len(data) == bk["bytes"] < 1 << 20
         pages = pdf_pages(data)
         assert len(pages) == bk["pages"] == len(bk["sheets"]) == len(bk["parts"])
-        # Each page draws its sheet: the border, text glyphs and lines.
+        # Each page draws its sheet (lines) and its notes and tables as PDF text.
         for p in pages:
-            assert b"/G" in p and b"\nS\n" in p
+            assert b"\nS\n" in p and b"BT" in p and b" Tf" in p
+        assert any(b"Departure" in p for p in pages)
         # The cover agrees with the entries run alone.
         for c in bk["conditions"]:
             alone = plug.run("stab-gz", hull=HULL, forward="+X", condition=c["condition"])

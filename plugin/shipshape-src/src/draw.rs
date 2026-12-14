@@ -403,6 +403,17 @@ struct Book {
     /// The sheets so far, for unique sheet and symbol names.
     count: usize,
     sheets: Vec<Value>,
+    /// The texts of the sheets: each in a symbol of its own, so that the PDF can show them as
+    /// text (`booklet`). (sheet, symbol, placement, text pieces).
+    texts: Vec<BookText>,
+}
+
+/// The text symbol of a booklet sheet.
+pub struct BookText {
+    pub sheet: Value,
+    pub symbol: Value,
+    pub placement: Value,
+    pub pieces: Vec<Value>,
 }
 
 /// Starts a booklet drawing `name` (in place of an earlier one) and returns it with its first
@@ -411,13 +422,18 @@ struct Book {
 pub fn book_begin(name: &str) -> Result<(Value, Value), PluginError> {
     book_end();
     let (dr, sheet) = start_on(name, "a3")?;
-    BOOK.with(|b| *b.borrow_mut() = Some(Book { drawing: dr.clone(), count: 1, sheets: vec![sheet.clone()] }));
+    BOOK.with(|b| *b.borrow_mut() = Some(Book { drawing: dr.clone(), count: 1, sheets: vec![sheet.clone()], texts: Vec::new() }));
     Ok((dr, sheet))
 }
 
-/// Ends the booklet: later drawings are drawings of their own again. Returns its sheets, in order.
-pub fn book_end() -> Vec<Value> {
-    BOOK.with(|b| b.borrow_mut().take().map(|book| book.sheets).unwrap_or_default())
+/// Ends the booklet: later drawings are drawings of their own again. Returns its sheets, in
+/// order, and the text symbols.
+pub fn book_end() -> (Vec<Value>, Vec<BookText>) {
+    BOOK.with(|b| b.borrow_mut().take().map(|book| (book.sheets, book.texts)).unwrap_or_default())
+}
+
+fn in_book() -> bool {
+    BOOK.with(|b| b.borrow().is_some())
 }
 
 /// In a booklet, a name with the sheet number (sheet and symbol names must not repeat).
@@ -467,6 +483,10 @@ pub fn start_on(name: &str, paper: &str) -> Result<(Value, Value), PluginError> 
 /// Puts the title and the art on the sheet of a drawing from `start`.
 pub fn finish(name: &str, drawing: Value, sheet: Value, title: &str, mut art: Art) -> Result<Value, PluginError> {
     art.text([18.0, SHEET[1] - 16.0], title, CAP, "left");
+    if in_book() {
+        place(name, &sheet, art)?;
+        return Ok(json!({"drawing": drawing, "sheet": sheet, "name": name}));
+    }
     if art.texts > 64 || art.pieces.len() > 1000 {
         return Err(PluginError::Trap(format!("the drawing has too many pieces ({} texts, {} pieces)", art.texts, art.pieces.len())));
     }
@@ -477,7 +497,22 @@ pub fn finish(name: &str, drawing: Value, sheet: Value, title: &str, mut art: Ar
 
 /// Puts the art on a sheet as drawing symbols `name`, `name 2`, ...: a symbol takes 64 texts
 /// and 1000 pieces at most, so a large art goes into more than one. Returns the number of symbols.
-pub fn place(name: &str, sheet: &Value, art: Art) -> Result<usize, PluginError> {
+pub fn place(name: &str, sheet: &Value, mut art: Art) -> Result<usize, PluginError> {
+    // In a booklet, the texts go in symbols of their own.
+    let mut n = 0;
+    if in_book() {
+        let (texts, rest): (Vec<Value>, Vec<Value>) = art.pieces.into_iter().partition(|p| p.get("text").is_some());
+        art.pieces = rest;
+        for (k, chunk) in texts.chunks(60).enumerate() {
+            let sym = call("drawing.symbol.define", json!({"name": book_name(&format!("{name} text {}", k + 1)), "pieces": chunk}))?;
+            let pl = call("drawing.symbol.place", json!({"symbol": sym["symbol"], "anchor": {"sheet": sheet}, "at": [0.0, 0.0]}))?;
+            BOOK.with(|b| if let Some(book) = b.borrow_mut().as_mut() {
+                book.texts.push(BookText { sheet: sheet.clone(), symbol: sym["symbol"].clone(), placement: pl["placement"].clone(),
+                                           pieces: chunk.to_vec() });
+            });
+            n += 1;
+        }
+    }
     let mut chunks: Vec<Vec<Value>> = vec![Vec::new()];
     let mut texts = 0;
     for piece in art.pieces {
@@ -489,7 +524,6 @@ pub fn place(name: &str, sheet: &Value, art: Art) -> Result<usize, PluginError> 
         texts += is_text as usize;
         chunks.last_mut().unwrap().push(piece);
     }
-    let mut n = 0;
     for chunk in chunks.into_iter().filter(|c| !c.is_empty()) {
         n += 1;
         let sym_name = book_name(&if n == 1 { name.to_string() } else { format!("{name} {n}") });

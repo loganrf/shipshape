@@ -117,16 +117,26 @@ pub fn make(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
             "heel": d["floating"]["heel"], "passed": d["criteria"]["passed"]})).collect();
         Ok(json!({"drawing": dr, "parts": parts, "conditions": summary, "damage": damage_summary}))
     })();
-    let sheets = draw::book_end();
+    let (sheets, texts) = draw::book_end();
     let mut out = result?;
-    // The PDF: each sheet as SVG text, then as a page.
+    // The PDF: each sheet as SVG text with its texts taken off (a sheet's text outlines can be
+    // more than the 1 MiB of a command result), then as a page with the texts as PDF text.
     let mut pages = Vec::new();
     let mut glyphs = pdf::Glyphs::default();
     for (i, sh) in sheets.iter().enumerate() {
         control::progress(0.95 + 0.05 * i as f32 / sheets.len() as f32, "PDF");
-        let r = call("drawing.export", json!({"sheet": sh, "format": "svg"}))?;
+        let mine: Vec<&draw::BookText> = texts.iter().filter(|t| t.sheet == *sh).collect();
+        for t in &mine {
+            call("drawing.symbol.placed.delete", json!({"placement": t.placement}))?;
+        }
+        let r = call("drawing.export", json!({"sheet": sh, "format": "svg"}));
+        for t in &mine {
+            call("drawing.symbol.place", json!({"symbol": t.symbol, "anchor": {"sheet": sh}, "at": [0.0, 0.0]}))?;
+        }
+        let r = r?;
         let svg = r["svg"].as_str().ok_or_else(|| PluginError::Trap("drawing.export gave no SVG".into()))?;
-        pages.push(pdf::page(svg, &mut glyphs).map_err(|e| PluginError::Trap(format!("sheet {}: {e}", i + 1)))?);
+        let pieces: Vec<Value> = mine.iter().flat_map(|t| t.pieces.iter().cloned()).collect();
+        pages.push(pdf::page(svg, &mut glyphs, &pieces).map_err(|e| PluginError::Trap(format!("sheet {}: {e}", i + 1)))?);
     }
     let bytes = pdf::document(&pages, &glyphs, &format!("Stability booklet: {label}"));
     let path = format!("{stem}.pdf");

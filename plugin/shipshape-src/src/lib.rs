@@ -47,6 +47,7 @@ pub mod criteria;
 pub mod damage;
 pub mod draw;
 pub mod export;
+pub mod fonts;
 pub mod frame;
 pub mod host;
 pub mod hull;

@@ -356,8 +356,92 @@ fn glyphs(segs: &[Seg], g: &mut Glyphs, out: &mut String) {
     }
 }
 
-/// One sheet's SVG as a PDF page: (width pt, height pt, content stream). The glyphs go in `g`.
-pub fn page(svg: &str, g: &mut Glyphs) -> Result<(f64, f64, String), String> {
+/// A character in a base font: (font: 1 Helvetica or 2 Symbol, code, width in 1/1000 em).
+fn base_char(c: char) -> (u8, u8, u16) {
+    let u = c as u32;
+    if let Some(&(_, code, w)) = crate::fonts::SYMBOL.iter().find(|x| x.0 == u) {
+        return (2, code, w);
+    }
+    let mut buf = [0u8; 4];
+    let code = match u {
+        0x20..=0x7E | 0xA0..=0xFF => Some(u as u8),
+        _ => WIN_ANSI.iter().find(|x| x.0 == u).map(|x| x.1),
+    };
+    let _ = c.encode_utf8(&mut buf);
+    match code {
+        Some(k) if crate::fonts::HELVETICA[(k - 32) as usize] > 0 => (1, k, crate::fonts::HELVETICA[(k - 32) as usize]),
+        _ => (1, b'?', crate::fonts::HELVETICA[(b'?' - 32) as usize]),
+    }
+}
+
+/// The WinAnsi codes 128 to 159 that are not Latin-1.
+const WIN_ANSI: [(u32, u8); 27] = [
+    (0x20AC, 128), (0x201A, 130), (0x0192, 131), (0x201E, 132), (0x2026, 133), (0x2020, 134), (0x2021, 135),
+    (0x02C6, 136), (0x2030, 137), (0x0160, 138), (0x2039, 139), (0x0152, 140), (0x017D, 142), (0x2018, 145),
+    (0x2019, 146), (0x201C, 147), (0x201D, 148), (0x2022, 149), (0x2013, 150), (0x2014, 151), (0x02DC, 152),
+    (0x2122, 153), (0x0161, 154), (0x203A, 155), (0x0153, 156), (0x017E, 158), (0x0178, 159),
+];
+
+/// Cap height of Helvetica (1/1000 em).
+const CAP_HEIGHT: f64 = 718.0;
+/// Line pitch of a SolidCraft drawing text, in cap heights.
+const PITCH: f64 = 1.671;
+
+/// The texts of a sheet (the `text` pieces of drawing symbols, in paper mm, y up) as PDF text
+/// in Helvetica (and Symbol for Greek and some signs). As SolidCraft sets them: the block of
+/// lines is centred on `at` in height; `align` left, centre or right of `at`.
+fn text_ops(pieces: &[serde_json::Value], out: &mut String) {
+    for p in pieces {
+        let t = &p["text"];
+        let (Some(x), Some(y), Some(cap)) = (t["at"][0].as_f64(), t["at"][1].as_f64(), t["cap_mm"].as_f64()) else { continue };
+        let content: String = t["content"].as_array().into_iter().flatten().filter_map(|c| c["text"].as_str()).collect();
+        let align = t["align"].as_str().unwrap_or("left");
+        let size = cap / CAP_HEIGHT * 1000.0 * PT;
+        let lines: Vec<&str> = content.split('\n').collect();
+        let pitch = PITCH * cap;
+        for (i, line) in lines.iter().enumerate() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let centre = y + (lines.len() as f64 - 1.0) / 2.0 * pitch - i as f64 * pitch;
+            let chars: Vec<(u8, u8, u16)> = line.chars().map(base_char).collect();
+            let width = chars.iter().map(|c| c.2 as f64).sum::<f64>() / 1000.0 * size;
+            let x0 = x * PT - match align { "right" => width, "centre" | "center" => width / 2.0, _ => 0.0 };
+            let base = (centre - cap / 2.0) * PT;
+            let _ = write!(out, "BT {} {} Td", r(x0), r(base));
+            let mut font = 0;
+            let mut run: Vec<u8> = Vec::new();
+            let flush = |out: &mut String, run: &mut Vec<u8>| {
+                if !run.is_empty() {
+                    out.push_str(" (");
+                    for &b in run.iter() {
+                        match b {
+                            b'(' | b')' | b'\\' => { out.push('\\'); out.push(b as char); }
+                            0x20..=0x7E => out.push(b as char),
+                            _ => { let _ = write!(out, "\\{b:03o}"); }
+                        }
+                    }
+                    out.push_str(") Tj");
+                    run.clear();
+                }
+            };
+            for (f, code, _) in chars {
+                if f != font {
+                    flush(out, &mut run);
+                    let _ = write!(out, " /F{f} {} Tf", r(size));
+                    font = f;
+                }
+                run.push(code);
+            }
+            flush(out, &mut run);
+            out.push_str(" ET\n");
+        }
+    }
+}
+
+/// One sheet's SVG as a PDF page: (width pt, height pt, content stream), with the text pieces
+/// `texts` as PDF text. The glyphs of the SVG go in `g`.
+pub fn page(svg: &str, g: &mut Glyphs, texts: &[serde_json::Value]) -> Result<(f64, f64, String), String> {
     let root_at = svg.find("<svg").ok_or("no <svg> element")?;
     let root_end = svg[root_at..].find('>').ok_or("bad <svg> element")? + root_at;
     let root = &svg[root_at..root_end];
@@ -370,7 +454,7 @@ pub fn page(svg: &str, g: &mut Glyphs) -> Result<(f64, f64, String), String> {
     let mm = |v: &str| v.trim_end_matches("mm").parse::<f64>().map_err(|_| format!("size {v:?}: only mm"));
     let (w_mm, h_mm) = (mm(get("width").ok_or("no width")?)?, mm(get("height").ok_or("no height")?)?);
     let (sx, sy) = (w_mm / vb[2] * PT, h_mm / vb[3] * PT);
-    let mut out = String::new();
+    let mut out = String::from("q\n");
     // SVG y goes down: flip it, and draw in stream units.
     let _ = writeln!(out, "{} 0 0 {} {} {} cm 1 J 1 j", r(sx / K), r(-sy / K), r(-vb[0] * sx), r(h_mm * PT + vb[1] * sy));
     let mut stack = vec![Style::default()];
@@ -419,6 +503,8 @@ pub fn page(svg: &str, g: &mut Glyphs) -> Result<(f64, f64, String), String> {
             out.push_str("Q\n");
         }
     }
+    out.push_str("Q\n0 0 0 rg\n");
+    text_ops(texts, &mut out);
     Ok((w_mm * PT, h_mm * PT, out))
 }
 
@@ -443,7 +529,9 @@ pub fn document(pages: &[(f64, f64, String)], g: &Glyphs, title: &str) -> Vec<u8
         .map(|c| if matches!(c, '(' | ')' | '\\') { format!("\\{c}") } else { c.to_string() }).collect();
     objs.push(format!("<< /Title ({esc}) /Producer (Shipshape) >>").into_bytes());
     let xo: Vec<String> = (0..g.forms.len()).map(|k| format!("/G{k} {} 0 R", first_glyph + k)).collect();
-    objs.push(format!("<< /XObject << {} >> >>", xo.join(" ")).into_bytes());
+    objs.push(format!("<< /XObject << {} >> /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica \
+                       /Encoding /WinAnsiEncoding >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Symbol >> >> >>",
+                      xo.join(" ")).into_bytes());
     for (b, body) in &g.forms {
         let mut c = body.clone();
         c.push_str("f\n");
@@ -480,7 +568,10 @@ mod tests {
     fn page_of_a_square_and_glyphs() {
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" fill="none" stroke="#000"><g><path stroke-width="0.5" d="M10 10L20 10L20 20Z"/><path fill="#f00" stroke="none" d="M0 0L4 0L4 4ZM1 1L2 1L2 2ZM10 0L14 0L14 4ZM11 1L12 1L12 2ZM20 0Q25 5 30 0A5 5 0 0 1 40 0Z"/></g></svg>"##;
         let mut g = Glyphs::default();
-        let (w, h, c) = page(svg, &mut g).unwrap();
+        let texts = vec![serde_json::json!({"text": {"at": [100.0, 100.0], "content": [{"text": "GZ (m)\nΔ 2°"}], "cap_mm": 2.5, "align": "right"}})];
+        let (w, h, c) = page(svg, &mut g, &texts).unwrap();
+        assert!(c.contains("/F1 ") && c.contains("(GZ \\(m\\)) Tj") && c.contains("/F2 ") && c.contains("(D) Tj"), "{c}");
+        assert!(c.contains("( 2\\260) Tj"), "{c}");
         assert!((w - 420.0 * PT).abs() < 1e-9 && (h - 297.0 * PT).abs() < 1e-9);
         assert!(c.contains("1000 1000 m\n2000 1000 l\n2000 2000 l\nh\nS"), "{c}");
         // The two squares with a hole are one glyph, drawn twice; the curve is another.

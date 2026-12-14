@@ -42,16 +42,21 @@ The cover table and each sheet use the units of **Drawing units**.
 
 A plugin cannot give `drawing.export` a file path: the command has no folder grant. A plugin
 can get each sheet as SVG text. The SVG of a SolidCraft sheet is paths only (the text is glyph
-outlines). `plugin/shipshape-src/src/pdf.rs` changes each sheet into a PDF page of vector paths:
+outlines), and one command result can be at most 1 MiB. Thus the booklet keeps the text of its
+notes and tables in their own symbols. Before the export of a sheet, the plugin removes these
+symbols from the sheet. It puts them back after the export. `plugin/shipshape-src/src/pdf.rs` changes each sheet into a PDF page of vector paths:
 
 - The path commands M, L, Q, A and Z become the PDF operators m, l, c and h (a quadratic
   becomes a cubic; an arc becomes cubics of 90° or less).
 - Fill and stroke colour, stroke width and dash pattern are kept. Round caps and joins.
 - Each glyph (an outer contour and the contours in it) is a form XObject, drawn at each place
   where it is used. The streams use integer units of 0.01 mm and are compressed. With this,
-  the 8-page barge booklet is 156 kB. A plugin can write at most 1 MiB in one file.
+  A plugin can write at most 1 MiB in one file.
+- The text of the notes and tables is PDF text in Helvetica (Symbol for Greek letters and
+  math signs), at the same place, height and alignment as on the sheet. You can search and
+  select this text. Text in the title block stays as outlines.
 
-The PDF has no text layer: you cannot search or select the text.
+The 8-page barge booklet is 80 kB.
 
 ## Check (step B1)
 
