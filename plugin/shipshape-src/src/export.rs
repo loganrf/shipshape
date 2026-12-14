@@ -230,8 +230,8 @@ pub fn cfd_text(title: &str, out: &Value) -> String {
 use crate::draw::nice_step;
 use crate::lines::{self, Dxf, Poly};
 
-const LAYERS: [(&str, u8); 8] = [("STATIONS", 1), ("WATERLINES", 5), ("BUTTOCKS", 3), ("DWL", 4), ("GRID", 8),
-                                 ("PROFILE", 7), ("TEXT", 7), ("0", 7)];
+const LAYERS: [(&str, u8); 10] = [("STATIONS", 1), ("WATERLINES", 5), ("BUTTOCKS", 3), ("DWL", 4), ("GRID", 8),
+                                 ("PROFILE", 7), ("TEXT", 7), ("0", 7), ("DECK", 6), ("DIAGONALS", 2)];
 
 /// Values from `step` in steps of `step`, below `end` (not nearer to it than 1 % of the step).
 fn steps(step: f64, end: f64) -> Vec<f64> {
@@ -272,6 +272,81 @@ pub struct LinesData {
     pub heights: Vec<Vec<Option<f64>>>,
     pub keel: Vec<Option<f64>>,
     pub sheer: Vec<Option<f64>>,
+    /// The deck edge in the plan: (x, half-breadth) from aft to forward.
+    pub deck: Vec<[f64; 2]>,
+    pub diagonals: Vec<Diagonal>,
+}
+
+/// A diagonal: the plane through the centreline at the height `z`, down and out at `angle`
+/// (degrees) from the horizontal in the body plan. `pts`: (x, distance from the centreline in
+/// that plane) of the hull curve, from aft to forward: the developed diagonal.
+pub struct Diagonal {
+    pub z: f64,
+    pub angle: f64,
+    pub pts: Vec<[f64; 2]>,
+}
+
+impl Diagonal {
+    /// The largest distance along the diagonal to the hull (mm).
+    pub fn reach(&self) -> f64 {
+        self.pts.iter().fold(0.0, |m, q| m.max(q[1]))
+    }
+}
+
+/// The deck edge of a section (outlines in the ship frame): the point on the port side (y > 0)
+/// that is farthest up and out, in the direction (1 / half breadth, 1 / depth).
+fn deck_point(polys: &[Poly], half_b: f64, depth: f64) -> Option<[f64; 2]> {
+    polys.iter().flatten().filter(|q| q[1] >= 0.0)
+        .max_by(|a, b| (a[1] / half_b + a[2] / depth).total_cmp(&(b[1] / half_b + b[2] / depth)))
+        .map(|q| [q[0], q[1]])
+}
+
+/// The farthest point where the ray from (0, z) down and out at `angle` meets the outlines in
+/// the y-z plane: its distance from (0, z).
+fn diagonal_hit(polys: &[Poly], z: f64, angle: f64) -> Option<f64> {
+    let (dy, dz) = (angle.to_radians().cos(), -angle.to_radians().sin());
+    let mut best: Option<f64> = None;
+    for poly in polys {
+        for w in poly.windows(2) {
+            let (a, b) = ([w[0][1], w[0][2] - z], [w[1][1], w[1][2] - z]);
+            let (ex, ez) = (b[0] - a[0], b[1] - a[1]);
+            let den = dy * ez - dz * ex;
+            if den.abs() < 1e-12 {
+                continue;
+            }
+            // a + s e = t d
+            let t = (a[0] * ez - a[1] * ex) / den;
+            let s = (a[0] * dz - a[1] * dy) / den;
+            if t >= 0.0 && (-1e-9..=1.0 + 1e-9).contains(&s) {
+                best = Some(best.map_or(t, |m: f64| m.max(t)));
+            }
+        }
+    }
+    best
+}
+
+/// The heights (mm) of the diagonals: `auto` (one at the DWL, or at half the depth), `none`, or
+/// heights in mm.
+fn diagonal_heights(p: &Value, dwl: Option<f64>, lo: f64, hi: f64) -> Result<Vec<f64>, PluginError> {
+    let text = p["diagonals"].as_str().unwrap_or("auto").trim().to_lowercase();
+    match text.as_str() {
+        "" | "auto" => Ok(vec![dwl.unwrap_or((lo.max(0.0) + hi) / 2.0)]),
+        "none" => Ok(Vec::new()),
+        _ => {
+            let mut out = Vec::new();
+            for w in text.split(|c: char| c.is_whitespace() || c == ';').filter(|s| !s.is_empty()) {
+                let z = w.replace(',', ".").parse::<f64>().map_err(|_| invalid("diagonals", format!("`{w}` is not a height in mm")))?;
+                if !(lo < z && z < hi) {
+                    return Err(invalid("diagonals", format!("the height {w} mm is not inside the hull ({lo:.0} mm to {hi:.0} mm)")));
+                }
+                out.push(z);
+            }
+            if out.len() > 4 {
+                return Err(invalid("diagonals", "give 4 diagonals at most"));
+            }
+            Ok(out)
+        }
+    }
 }
 
 /// Cuts and meshes the hull, and takes the curves of the lines plan from the meshes.
@@ -324,9 +399,36 @@ pub fn lines_data(p: &Value, hull: &Hull, chord: f64) -> Result<LinesData, Plugi
         .map(|s| bts.iter().map(|&y| least(lines::crossings(s, 1, y, 2))).collect()).collect();
     let keel: Vec<Option<f64>> = sections.iter().map(|s| least(s.iter().flatten().map(|q| q[2]).collect())).collect();
     let sheer: Vec<Option<f64>> = sections.iter().map(|s| largest(s.iter().flatten().map(|q| q[2]).collect())).collect();
+
+    // The deck edge and the diagonals, from the sections at the stations and at 80 more places
+    // (cuts of the meshes, no host calls).
+    let mut cuts: Vec<(f64, Vec<Poly>)> = xs.iter().copied().zip(sections.iter().cloned()).collect();
+    for i in 1..80 {
+        let x = lo[0] + (hi[0] - lo[0]) * i as f64 / 80.0;
+        if xs.iter().all(|s| (s - x).abs() > 1.0) {
+            cuts.push((x, parts.slice(0, x)));
+        }
+    }
+    cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let depth = (hi[2] - lo[2].max(0.0)).max(1.0);
+    let mut deck: Vec<[f64; 2]> = cuts.iter().filter_map(|(_, s)| deck_point(s, half_b.max(1.0), depth)).collect();
+    // The stem: the deck edge ends on the centreline at the forward end of the sheer.
+    if let Some(q) = profile.iter().flatten().filter(|q| q[2] > hi[2] - depth / 3.0).max_by(|a, b| a[0].total_cmp(&b[0])) {
+        if deck.last().is_some_and(|l| q[0] > l[0] + 1.0) {
+            deck.push([q[0], 0.0]);
+        }
+    }
+    let angle = p["diagonal_angle_deg"].as_f64().unwrap_or(45.0);
+    if !(10.0..=80.0).contains(&angle) {
+        return Err(invalid("diagonal_angle_deg", "give an angle from 10 to 80 degrees"));
+    }
+    let diagonals: Vec<Diagonal> = diagonal_heights(p, dwl, lo[2], hi[2])?.into_iter().map(|z| Diagonal {
+        z, angle,
+        pts: cuts.iter().filter_map(|(x, s)| diagonal_hit(s, z, angle).map(|t| [*x, t])).collect(),
+    }).collect();
     Ok(LinesData {
         n_st, lbp, xs, wls, bts, dwl, levels, sections, wl_curves, dwl_curves, bt_curves, profile, lo, hi, half_b,
-        chord: parts.chord, triangles: parts.triangles, half_breadths, heights, keel, sheer,
+        chord: parts.chord, triangles: parts.triangles, half_breadths, heights, keel, sheer, deck, diagonals,
     })
 }
 
@@ -345,11 +447,14 @@ pub fn plan(data: &LinesData, th: f64) -> lines::Plan {
 /// its aft end, and not on the right of the profile: the plan is then narrower and higher.
 /// `label` writes the height of a waterline or the offset of a buttock (mm) in the labels.
 pub fn plan_with(data: &LinesData, th: f64, body_below: bool, label: &dyn Fn(f64) -> String) -> lines::Plan {
-    let LinesData { n_st, lbp, xs, wls, bts, dwl, sections, wl_curves, dwl_curves, bt_curves, profile, half_b, .. } = data;
+    let LinesData { n_st, lbp, xs, wls, bts, dwl, sections, wl_curves, dwl_curves, bt_curves, profile, half_b, deck, diagonals, .. } = data;
     let (n_st, lbp, half_b, dwl) = (*n_st, *lbp, *half_b, *dwl);
     let gap = 6.0 * th;
     let (z0, z1, x0, x1) = plan_frame(data, th);
-    let y_base = z0 - gap;                         // the centreline of the half-breadth plan
+    // The developed diagonals go above the centreline of the half-breadth plan (the other side).
+    let reach = diagonals.iter().fold(0.0f64, |m, d| m.max(d.reach()));
+    let up_room = if reach > 0.0 { reach + 2.0 * th } else { 0.0 };
+    let y_base = z0 - gap - up_room;               // the centreline of the half-breadth plan
     // The centreline of the body plan, and how far its heights move down from the profile's.
     let (bx, bz) = if body_below {
         let below = y_base - half_b - 3.6 * th - gap;   // under the station labels of the half-breadth plan
@@ -405,7 +510,23 @@ pub fn plan_with(data: &LinesData, th: f64, body_below: bool, label: &dyn Fn(f64
     for c in dwl_curves.iter().flatten() {
         d.poly("DWL", &c.iter().map(xy).collect::<Vec<_>>());
     }
-    d.text("TEXT", [x0, y_base + 2.0 * th], 1.4 * th, "HALF-BREADTH PLAN");
+    let deck_pts: Vec<[f64; 2]> = deck.iter().map(|q| [q[0], y_base - q[1]]).collect();
+    d.poly("DECK", &deck_pts);
+    // Its name goes under it, between two station names near the middle.
+    if n_st >= 2 && !deck.is_empty() {
+        let k = (n_st - 1) / 2;
+        let xm = (xs[k] + xs[k + 1]) / 2.0;
+        let q = deck.iter().min_by(|a, b| (a[0] - xm).abs().total_cmp(&(b[0] - xm).abs())).unwrap();
+        d.text("TEXT", [xm - 3.0 * th, y_base - q[1] - 2.6 * th], th, "Deck edge");
+    }
+    for (k, dg) in diagonals.iter().enumerate() {
+        let name = format!("D{}", k + 1);
+        d.poly("DIAGONALS", &dg.pts.iter().map(|q| [q[0], y_base + q[1]]).collect::<Vec<_>>());
+        if let Some(q) = dg.pts.iter().max_by(|a, b| a[1].total_cmp(&b[1])) {
+            d.text("TEXT", [q[0], y_base + q[1] + 0.4 * th], th, &name);
+        }
+    }
+    d.text("TEXT", [x0, y_base + up_room + 2.0 * th], 1.4 * th, "HALF-BREADTH PLAN");
     // Body plan: the forward stations on the right, the aft stations on the left.
     d.line("GRID", [bx, z0 + bz], [bx, z1 + bz]);
     d.line("GRID", [bx - half_b - th, bz], [bx + half_b + th, bz]);
@@ -418,6 +539,15 @@ pub fn plan_with(data: &LinesData, th: f64, body_below: bool, label: &dyn Fn(f64
                 d.poly("STATIONS", &c.iter().map(|q| [bx + side * q[1], q[2] + bz]).collect::<Vec<_>>());
             }
         }
+    }
+    // The diagonals in the body plan: straight lines from the centreline, on both sides.
+    for (k, dg) in diagonals.iter().enumerate() {
+        let r = dg.reach() + th;
+        let (c, s) = (dg.angle.to_radians().cos(), dg.angle.to_radians().sin());
+        for side in [-1.0, 1.0] {
+            d.line("DIAGONALS", [bx, dg.z + bz], [bx + side * r * c, dg.z - r * s + bz]);
+        }
+        d.text("TEXT", [bx + r * c + 0.4 * th, dg.z - r * s + bz - 0.4 * th], th, &format!("D{}", k + 1));
     }
     d.text("TEXT", [bx - half_b, z1 + bz + th], 1.4 * th, "BODY PLAN");
     d
@@ -517,7 +647,9 @@ pub fn lines_plan(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
             "sheer": sheer.iter().map(|v| v.map(|x| x * m)).collect::<Vec<_>>(),
         },
         "curves": {"stations": sections.iter().filter(|s| !s.is_empty()).count(), "waterlines": wl_curves.iter().filter(|c| !c.is_empty()).count(),
-                   "buttocks": bt_curves.iter().filter(|c| !c.is_empty()).count()},
+                   "buttocks": bt_curves.iter().filter(|c| !c.is_empty()).count(),
+                   "deck_edge_points": data.deck.len(), "diagonals": data.diagonals.len()},
+        "diagonals": data.diagonals.iter().map(|d| json!({"height": d.z * m, "angle_deg": d.angle, "reach": d.reach() * m})).collect::<Vec<_>>(),
     }))
 }
 

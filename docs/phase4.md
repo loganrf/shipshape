@@ -101,6 +101,8 @@ A result that is longer than 4000 characters made the run fail, because SolidCra
 note. This applied to all entries (for example `hydro-table` with 57 drafts). Now the note
 shows the lines that fit, and its last line says how many lines are not shown.
 
-## Not done
+## Added in 0.4.0
 
-- The deck edge in the half-breadth plan, and diagonals.
+- The deck edge in the half-breadth plan, and diagonals (body plan and developed).
+- Bonjean curves on a sheet (entry `bonjean`).
+- The tables of the analyses as CSV and JSON files (entry `export-tables`, EX-10).

@@ -90,8 +90,10 @@ pub fn lines_sheet(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
     let name = hull.bodies.join(", ");
     let st = data.sections.iter().filter(|s| !s.is_empty()).count();
     art.text([18.0, h - 16.0], &format!(
-        "Lines plan: {name}. Scale 1:{n}. {st} stations, {} waterlines, {} buttocks{}. Chord tolerance {:.2} mm.",
-        data.wls.len(), data.bts.len(), if data.dwl.is_some() { ", DWL" } else { "" }, data.chord), CAP, "left");
+        "Lines plan: {name}. Scale 1:{n}. {st} stations, {} waterlines, {} buttocks{}, the deck edge{}. Chord tolerance {:.2} mm.",
+        data.wls.len(), data.bts.len(), if data.dwl.is_some() { ", DWL" } else { "" },
+        match data.diagonals.len() { 0 => String::new(), k => format!(" and {k} diagonal{} at {:.0}° (developed above the centreline of the half-breadth plan)", if k > 1 { "s" } else { "" }, data.diagonals[0].angle) },
+        data.chord), CAP, "left");
     let (dr, sheet) = draw::start_on(LINES, &paper_name)?;
     let mut symbols = draw::place(LINES, &sheet, art)?;
     let mut sheets = vec![sheet];
@@ -135,7 +137,8 @@ pub fn lines_sheet(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
         "drawing": dr, "sheets": sheets, "name": LINES, "paper": paper_name, "scale": format!("1:{n}"), "symbols": symbols,
         "chord_mm": data.chord, "triangles": data.triangles,
         "curves": {"stations": st, "waterlines": data.wl_curves.iter().filter(|c| !c.is_empty()).count(),
-                   "buttocks": data.bt_curves.iter().filter(|c| !c.is_empty()).count()},
+                   "buttocks": data.bt_curves.iter().filter(|c| !c.is_empty()).count(),
+                   "deck_edge_points": data.deck.len(), "diagonals": data.diagonals.len()},
     }))
 }
 

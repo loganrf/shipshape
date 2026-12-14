@@ -243,8 +243,10 @@ STEP (EX-06): use File > Export > STEP in the app. SolidCraft 0.62 does not let 
 - `<name>.dxf`: the lines plan in mm at 1:1 (EX-01). It has the profile with the buttocks, the
   half-breadth plan with the waterlines (port side) and the body plan (forward stations on the
   right, aft stations on the left). Each line family is on its own layer (EX-02): `STATIONS`,
-  `WATERLINES`, `BUTTOCKS`, `DWL`, `GRID`, `PROFILE` (the centreplane outline) and `TEXT`
-  (station numbers, AP, FP, waterline and buttock labels).
+  `WATERLINES`, `BUTTOCKS`, `DWL`, `GRID`, `PROFILE` (the centreplane outline), `DECK` (the
+  deck edge in the half-breadth plan), `DIAGONALS` (in the body plan, and developed above the
+  centreline of the half-breadth plan) and `TEXT` (station numbers, AP, FP, waterline and
+  buttock labels).
 - `<name>-stations/stNN.dxf`: one closed section for each station at 1:1, with both sides, for
   frame cutting and lofting (EX-03). x is the half-breadth (port +), y is the height.
 - `<name>-offsets.csv`: the table of offsets in mm (EX-04): the half-breadth at each station
@@ -253,7 +255,9 @@ STEP (EX-06): use File > Export > STEP in the app. SolidCraft 0.62 does not let 
 
 Fields: **Stations from AP to FP** (default 11: St 0 to St 10, in equal spaces), **Length
 between perpendiculars** (blank: the bow end of the hull; AP is the frame origin), **Waterline
-spacing** and **Buttock spacing** (0: a round step from the hull size), **DWL draft**, **Chord
+spacing** and **Buttock spacing** (0: a round step from the hull size), **DWL draft**,
+**Diagonals** (heights in mm at the centreline; `auto`: one at the DWL; `none`), **Diagonal
+angle** (default 45° down from the horizontal), **Chord
 tolerance** (default 0.25 mm) and **Write the files**.
 
 Method: the plugin cuts the hull at each station and meshes each part (`model.mesh`). A station

@@ -598,15 +598,23 @@ to EX-04.
 | Highest waterline | - | `--top` | m | Necessary |
 | Buttock spacing | **Buttock spacing** | - | mm | Automatic |
 | DWL | **DWL draft** | - | mm | 0 (none) |
+| Diagonals | **Diagonals** (heights at the centreline) | - | mm | `auto`: one at the DWL (or at half the depth). `none`: no diagonals |
+| Diagonal angle | **Diagonal angle** | - | degrees down from the horizontal | 45 |
 | Chord tolerance | **Chord tolerance** | - | mm | 0.25 |
 | Sheet | **Sheet** (lines drawing) | - | - | A2 |
 
 **Outputs:** `export-lines` writes `<name>.dxf` (layers `STATIONS`, `WATERLINES`, `BUTTOCKS`,
-`DWL`, `GRID`, `PROFILE`, `TEXT`), one DXF for each station, and `<name>-offsets.csv` (mm).
-`lines-drawing` makes the drawing "Shipshape lines", and the table of offsets on a second
-sheet. Python writes the half-breadths as CSV.
+`DWL`, `GRID`, `PROFILE`, `DECK`, `DIAGONALS`, `TEXT`), one DXF for each station, and
+`<name>-offsets.csv` (mm). `lines-drawing` makes the drawing "Shipshape lines", and the table
+of offsets on a second sheet. Python writes the half-breadths as CSV.
 
-**Limits:** No deck edge in the half-breadth plan. No diagonals.
+The half-breadth plan shows the deck edge: at each section, the point that is farthest up and
+out. A diagonal is the cut of the hull by a plane through the centreline, down and out at the
+diagonal angle. The body plan shows it as a straight line on each side. The half-breadth plan
+shows it developed (the distance in the plane, from the centreline) above its centreline.
+
+**Limits:** The deck edge is the top outer corner of each section. A section with a bulwark or
+a rounded gunwale can give a point that is not the deck edge that you expect.
 
 ## 18. CFD export
 
