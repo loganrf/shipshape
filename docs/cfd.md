@@ -42,7 +42,7 @@ docker run --rm -v "$PWD":/case -w /case --entrypoint bash openfoam/openfoam11-p
 
 ## 2. Write the case
 
-**Plugin:** entry `cfd-case` (OpenFOAM resistance case). The case goes in a folder of the
+**Plugin:** entry `cfd` (OpenFOAM resistance), **Step** "Make the OpenFOAM case". The case goes in a folder of the
 plugin's export folder (the folder that you approved at install). **Python:**
 
 ```sh
@@ -91,7 +91,7 @@ folder again (it starts from the last time).
 
 ## 4. Read the results
 
-**Plugin:** entry `cfd-import` (CFD results). Give the case folder name. Give the hull too, to
+**Plugin:** entry `cfd` (OpenFOAM resistance), **Step** "Read the results". Give the case folder name. Give the hull too, to
 get Holtrop at the same speeds on the chart. **Python:** `shipshape cfd-import hull-openfoam
 [--out cfd.json|.csv]`.
 
@@ -158,6 +158,6 @@ in the build container. Run it on your computer, and use CFD results only with a
 - No propeller, no appendages other than those in the hull body, no wind.
 - Full-scale cases need a fine mesh near the hull (y+ 30 to 300 with wall functions). Check y+
   with `foamPostProcess -solver incompressibleVoF -func yPlus -latestTime` in a run folder.
-- A plugin cannot run OpenFOAM: you run it. A plugin also cannot look for a file, so cfd-import
+- A plugin cannot run OpenFOAM: you run it. A plugin also cannot look for a file, so the cfd entry (step Read the results)
   reads the `forces.dat` that `Allrun` writes. If you run `foamRun` by hand, copy the forces
   there, or use `shipshape cfd-import` (it also reads `postProcessing/forces`).

@@ -226,15 +226,36 @@ between the two: it shows the JSON, and it can add or replace data from JSON.
 For the meaning of GZ and of each check, see [analyses.md, section 7](analyses.md#7-gz-curve)
 and [section 8](analyses.md#8-stability-criteria).
 
-### 6a. Check damaged stability (Python only, v0.5.0)
+### 6a. Check damaged stability (v0.5.0)
 
-1. Add `compartments` and `damage_cases` to the loading file, or write them in a file of
-   their own. Add the openings that are not weathertight as `downflooding` points.
-2. Run `shipshape damage` with the condition and `--case all`.
+1. Run **Compartment** for each compartment, with its damage cases (Python: add
+   `compartments` and `damage_cases` to the loading file, or write them in a file of their
+   own). Add the openings that are not weathertight as downflooding points.
+2. Run **Damaged stability and floodable length**, analysis **Damage case**, once for each
+   case (Python: `shipshape damage` with the condition and `--case all`).
 3. Read the result of each check (46 CFR 42.20-12, or your set with `--criteria`).
 4. Do steps 2 and 3 again for each loading condition.
+5. For the bulkhead positions, run the analysis **Floodable length curve** (`shipshape
+   floodable`). A
+   compartment must not be longer than the floodable length at its centre.
 
 See [analyses.md, section 22](analyses.md#22-damaged-stability) and [damage.md](damage.md).
+
+### 6b. Assess a small craft to ISO 12217 (v0.5.0)
+
+For a non-sailing boat of 6 m to 24 m hull length (Part 1), or a sailing monohull of 6 m and
+more (Part 2, `"part": 2`: also the sail area and its centre).
+
+1. Make the four loading conditions: maximum load, maximum load with no crew (tanks at 50 %
+   when a tank is wider than 0.35 BH), loaded arrival and minimum operating.
+2. Add an `iso12217` entry to the loading file: the option of Table 2, the crew limit, the
+   condition names, the crew area, the openings with their areas, the windage items and the
+   recesses.
+3. Run `shipshape iso12217`, or the plugin entry `iso-12217` (put the `iso12217` object in its
+   JSON field). Read the checks of each category and the category given.
+4. Do the tests that are not calculations (the result lists them) in the usual way.
+
+See [analyses.md, section 24](analyses.md#24-iso-12217-1) and [iso12217.md](iso12217.md).
 
 ## 7. Estimate resistance and effective power
 
@@ -258,10 +279,10 @@ the hull to measure them at the LCG.
 To check the resistance with CFD (OpenFOAM, see [cfd.md](cfd.md)):
 
 1. Install openfoam.org 13 ([cfd.md, section 1](cfd.md#1-install-openfoam)).
-2. Run **OpenFOAM resistance case** (`shipshape cfd-case`) with the draft or the loading
+2. Run **OpenFOAM resistance**, step **Make the OpenFOAM case** (`shipshape cfd-case`) with the draft or the loading
    condition and the speeds. It writes a case folder in the plugin's export folder.
 3. In that folder, run `./Allrun` with OpenFOAM. A run takes from minutes to hours.
-4. Run **CFD results** (`shipshape cfd-import`) with the folder name and the hull. The drawing
+4. Run **OpenFOAM resistance**, step **Read the results** (`shipshape cfd-import`) with the folder name and the hull. The drawing
    shows the CFD points and the Holtrop curve.
 
 ![Resistance sheet of the 100 ft hull at 1.2 m draft.](img/sheet-resistance.png)
@@ -306,7 +327,10 @@ CI does steps 1 to 3 on each push and each week against the latest SolidCraft.
 | Free-floating position | `stab-gz` (equilibrium part) | `shipshape equilibrium` |
 | GZ curve and criteria | `stab-gz` | `shipshape gz`, `shipshape condition` |
 | KN cross curves | `kn-table` | `shipshape kn` |
-| Damaged stability | - (step D3) | `shipshape damage` |
+| Compartments and damage cases | `compartment` | `compartments`, `damage_cases` in the loading JSON file |
+| Damaged stability | `damage-stability` (Damage case) | `shipshape damage` |
+| Floodable length | `damage-stability` (Floodable length curve) | `shipshape floodable` |
+| ISO 12217-1 and -2 (small craft, STIX) | `iso-12217` | `shipshape iso12217` |
 | Weight items, tanks, conditions | `weight-item`, `tank`, `condition`, `loading-data` | the loading JSON file |
 | Weather criterion inputs | `windage-item`, `weather-inputs` | `weather` in the loading JSON file |
 | Loading report | `loading-report` | `shipshape condition` (one at a time) |

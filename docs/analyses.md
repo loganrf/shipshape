@@ -31,6 +31,8 @@ Contents:
 20. [Validation](#20-validation)
 21. [Tables as CSV and JSON](#21-tables-as-csv-and-json)
 22. [Damaged stability](#22-damaged-stability)
+23. [Floodable length](#23-floodable-length)
+24. [ISO 12217-1 and -2](#24-iso-12217-1-and--2)
 
 ## 1. Common inputs
 
@@ -558,7 +560,7 @@ version.
 
 ### CFD resistance with OpenFOAM
 
-**Plugin:** `cfd-case` and `cfd-import`. **Python:** `shipshape cfd-case`, `shipshape cfd-import`,
+**Plugin:** `cfd` (**Step**: Make the OpenFOAM case, or Read the results). **Python:** `shipshape cfd-case`, `shipshape cfd-import`,
 `cfd.case_files`, `cfd.read_results`. **Spec:** CF-01 to CF-11. See [cfd.md](cfd.md).
 
 | Input | Plugin field | Python option | Unit | Default |
@@ -771,6 +773,7 @@ in SI. See [phase4.md](phase4.md) and [plugin/README.md](../plugin/README.md#dra
 | V-10 | `pytest tests/test_assembly.py` | Assembly of a box barge | [assembly.md](assembly.md) |
 | V-11 | `pytest tests/test_compare.py` | A compare of the V-10 assembly with an equal baseline gives zero change | [assembly.md](assembly.md) |
 | V-20 | `pytest tests/test_damage.py` | Box barge with flooded compartments: closed form and a direct calculation | [damage.md](damage.md) |
+| V-21 | `pytest tests/test_damage.py -k v21` | Floodable length of the box barge: closed form and a direct calculation | [damage.md](damage.md) |
 
 The plugin tests compare each plugin entry with the Python result.
 
@@ -793,7 +796,7 @@ change to the hull or the loading data, then export.
 
 ## 22. Damaged stability
 
-**Plugin:** none yet (step D3). **Python:** `shipshape damage`. **Spec:** DS-01 to DS-05
+**Plugin:** `compartment`, `damage-stability` (analysis **Damage case**). **Python:** `shipshape damage`. **Spec:** DS-01 to DS-05
 (v0.5.0 plan, [stability-plan.md](stability-plan.md)).
 
 | Input | Python | Default |
@@ -817,3 +820,49 @@ compartment body. Then the intact solver finds the equilibrium and the GZ curve.
 **Limits:** the contents of a tank in a flooded compartment stay on board. No intermediate
 stages of flooding, cross-flooding or progressive flooding. See [damage.md](damage.md).
 
+## 23. Floodable length
+
+**Plugin:** `damage-stability` (analysis **Floodable length curve**). **Python:** `shipshape floodable`. **Spec:** DS-06.
+
+| Input | Python | Default |
+| --- | --- | --- |
+| Condition | `--loading` and `--condition`, or `--displacement` and `--g` | - |
+| Compartment centres | `--centres` (m) | 9 equal steps along the margin line |
+| Permeability μ | `--permeability` (one curve for each value) | 0.95 |
+| Margin | `--margin` (m below the deck edge) | 0.076 |
+
+**Outputs:** for each μ, the floodable length at each centre, and whether the compartment
+reached an end of the hull first. CSV: one column for each μ.
+
+**Method:** the compartment is the full breadth and depth, x ± l/2. An Illinois search on
+the least height of the margin line above the damaged waterline (lost buoyancy, free trim, no
+heel) finds l to 0.01 m. See [damage.md](damage.md#floodable-length-step-d2-ds-06).
+
+## 24. ISO 12217-1 and -2
+
+**Plugin:** `iso-12217`. **Python:** `shipshape iso12217`. **Spec:** IS-01 and IS-03 (v0.5.0, steps I1 and I2). Editions:
+ISO 12217-1:2015 (non-sailing boats, LH 6 m to 24 m) and ISO 12217-2:2013 (sailing monohulls,
+`"part": 2`: STIX, φV, righting energy, wind stiffness).
+
+| Input | Python | Default |
+| --- | --- | --- |
+| Option of Table 2, crew limit, sail area | `option`, `crew_limit`, `sail_area` in the `iso12217` entry | sail area 0 |
+| Conditions | `conditions`: `maximum_load`, `offset_load` (no crew), `loaded_arrival`, `minimum_operating` | - |
+| Crew area | `crew_area`: `x` (aft and forward limits), `breadth` (BC), `z` (crew VCG) | - |
+| Openings | `openings`: point, area (mm²), `keep_shut`, `periphery`, `outboard`, `recess` | None |
+| Windage | `windage` items and `hull_windage` | the hull's profile |
+| Recesses | `recesses`: `sma` or `length` and `breadth`, and the freeboards | None |
+| LH, BH | `length`, `beam` | the hull's extents |
+| Part 2: sail area and its centre, kinds of openings | `sail_area`, `sail_centre_z`, opening `kind` (`hatch`, `cockpit`) | - |
+| Heels | `--heels` | 0° to 70° (part 1), 0° to 180° (part 2), 5° steps |
+
+**Outputs:** for each category that the option can give, the result of each check (clause,
+value, limit), and the best category for which all the calculated checks pass. Also φO of LC1
+and LC2, and for each condition GM, φD, φDA, φV, A_LV, h, the wind moment, φe, A1 and A2.
+
+**Method:** Part 1: the calculation option of 5.2, 6.1.2 (Annex A), 6.1.3, 6.2 (simplified
+method, B.3.2), 6.3, 6.4 and 6.5.2. Part 2: 6.2.2, 6.2.3, 6.3.2, 6.4, 6.5, 6.6 (STIX) and 6.8.3. The righting moments come from the GZ solver with free trim. See
+[iso12217.md](iso12217.md).
+
+**Limits:** monohulls. The tests that are not calculations (6.1.1, 6.8, 6.9 and others) are
+listed as "not checked". The result is not a certificate.

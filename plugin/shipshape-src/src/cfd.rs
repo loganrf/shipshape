@@ -388,7 +388,7 @@ fn readme(s: &Setup, p: &Plan) -> String {
     l.extend(["".into(), "To run all: ./Allrun (meshes, then each speed; a run writes log.* in its folder).".into(),
               format!("Each run does {} LTS iterations. Check that the force in", s.iterations),
               "run-*/postProcessing/forces/0/forces.dat is steady at the end.".into(),
-              "Then: shipshape cfd-import <this folder> (or the plugin entry cfd-import).".into(), String::new(),
+              "Then: shipshape cfd-import <this folder> (or the plugin entry cfd, step import).".into(), String::new(),
               "Results are not from approved software. Check them before design use.".into(), String::new()]);
     l.join("\n")
 }

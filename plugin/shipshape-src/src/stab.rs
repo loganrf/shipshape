@@ -61,8 +61,8 @@ pub struct Immersion {
     pub cob: V3,
     pub u: V3,
     pub origin: V3,
-    /// The pieces below the waterplane.
-    below: Vec<String>,
+    /// The pieces below the waterplane, with their buoyancy weights.
+    below: Vec<(String, f64)>,
 }
 
 impl Immersion {
@@ -76,6 +76,8 @@ impl Immersion {
 pub struct Floater<'a> {
     hull: &'a Hull,
     parts: Vec<Body>,
+    /// The buoyancy weight of each part: 1, 1 − μ in a flooded box, −μ for a compartment body.
+    weights: Vec<f64>,
     cp0: Value,
     cp: Value,
     pub x0: f64,
@@ -93,26 +95,47 @@ pub struct Floater<'a> {
 impl<'a> Floater<'a> {
     /// Measures the hull and cuts it in two at x_ref (mm; None: the middle of its length).
     pub fn new(hull: &'a Hull, x_ref: Option<f64>) -> Result<Floater<'a>, PluginError> {
+        Floater::flooded(hull, x_ref, &[])
+    }
+
+    /// As `new`, with the compartments `flooded` open to the sea (DS-03, lost buoyancy; see
+    /// `damage::flood_parts`).
+    pub fn flooded(hull: &'a Hull, x_ref: Option<f64>, flooded: &[Value]) -> Result<Floater<'a>, PluginError> {
         let fr = hull.frame;
         let whole = host::measure(&hull.bodies)?;
         let ext = |k: usize| whole.iter().map(|b| fr.extent(b.lo, b.hi, k))
             .fold((f64::INFINITY, f64::NEG_INFINITY), |a, e| (a.0.min(e.0), a.1.max(e.1)));
         let ((x0, x1), (y0, y1), (z0, z1)) = (ext(0), ext(1), ext(2));
         let x_ref = x_ref.unwrap_or((x0 + x1) / 2.0);
-        let total = whole.iter().map(|b| b.volume).sum();
         let cp0 = host::checkpoint()?;
+        let start: Vec<(String, f64)> = if flooded.is_empty() {
+            hull.bodies.iter().map(|b| (b.clone(), 1.0)).collect()
+        } else {
+            crate::damage::flood_parts(hull, flooded)?
+        };
         let mut names = Vec::new();
-        for b in &whole {
+        let mut weights = Vec::new();
+        let start_names: Vec<String> = start.iter().map(|(n, _)| n.clone()).collect();
+        let wt: std::collections::HashMap<String, f64> = start.iter().cloned().collect();
+        for b in host::measure(&start_names)?.iter() {
+            let w = &wt[&b.name];
             let x = fr.extent(b.lo, b.hi, 0);
             if x.0 + ON_PLANE < x_ref && x_ref < x.1 - ON_PLANE {
-                names.extend(host::split(&b.name, fr.to_model([x_ref, 0.0, 0.0]), fr.fwd)?);
+                for piece in host::split(&b.name, fr.to_model([x_ref, 0.0, 0.0]), fr.fwd)? {
+                    names.push(piece);
+                    weights.push(*w);
+                }
             } else {
                 names.push(b.name.clone());
+                weights.push(*w);
             }
         }
+        let wt: std::collections::HashMap<String, f64> = names.iter().cloned().zip(weights).collect();
         let parts = host::measure(&names)?;
+        let weights: Vec<f64> = parts.iter().map(|b| wt[&b.name]).collect();
+        let total = parts.iter().zip(&weights).map(|(b, w)| w * b.volume).sum();
         let cp = host::checkpoint()?;
-        Ok(Floater { hull, parts, cp0, cp, x0, x1, y0, y1, z0, z1, x_ref, total, evaluations: 0, dirty: false })
+        Ok(Floater { hull, parts, weights, cp0, cp, x0, x1, y0, y1, z0, z1, x_ref, total, evaluations: 0, dirty: false })
     }
 
     /// Undoes all the cuts.
@@ -134,7 +157,8 @@ impl<'a> Floater<'a> {
         let n = model_dir(&fr, u);
         let o = fr.to_model(origin);
         let mut cand = Vec::new();
-        for b in &self.parts {
+        let mut cand_w = Vec::new();
+        for (b, &w) in self.parts.iter().zip(&self.weights) {
             let (mut dmin, mut dmax) = (f64::INFINITY, f64::NEG_INFINITY);
             for x in [b.lo[0], b.hi[0]] {
                 for y in [b.lo[1], b.hi[1]] {
@@ -147,24 +171,30 @@ impl<'a> Floater<'a> {
             }
             if dmax <= ON_PLANE {
                 cand.push(b.name.clone());
+                cand_w.push(w);
             } else if dmin < -ON_PLANE {
                 self.dirty = true;
-                cand.extend(host::split(&b.name, o, n)?);
+                for piece in host::split(&b.name, o, n)? {
+                    cand.push(piece);
+                    cand_w.push(w);
+                }
             }
         }
         let (mut vol, mut m) = (0.0, [0.0; 3]);
         let mut below = Vec::new();
+        let wt: std::collections::HashMap<String, f64> = cand.iter().cloned().zip(cand_w).collect();
         for b in host::measure(&cand)? {
+            let w = wt[&b.name];
             // A piece on one side of the plane has its centroid on that side.
             if b.volume <= 0.0 || dot(sub(b.center, o), n) >= 0.0 {
                 continue;
             }
-            vol += b.volume;
+            vol += w * b.volume;
             let c = fr.to_ship(b.center);
             for k in 0..3 {
-                m[k] += b.volume * c[k];
+                m[k] += w * b.volume * c[k];
             }
-            below.push(b.name);
+            below.push((b.name, w));
         }
         let cob = if vol > 0.0 { scale(m, 1.0 / vol) } else { [f64::NAN; 3] };
         Ok(Immersion { level, t, trim, heel, volume: vol, cob, u, origin, below })
@@ -185,11 +215,13 @@ impl<'a> Floater<'a> {
         let n = model_dir(&fr, im.u);
         let o = fr.to_model(im.origin);
         let mut faces = Vec::new();
-        for body in &im.below {
+        let mut fw = Vec::new();
+        for (body, w) in &im.below {
             for f in host::faces(body)? {
                 let Some(fnorm) = f.normal else { continue };
                 if dot(fnorm, n) >= 1.0 - 1e-9 && dot(sub(f.centroid, o), n).abs() <= CUT_TOL {
                     faces.push((body.clone(), f));
+                    fw.push(*w);
                 }
             }
         }
@@ -203,10 +235,10 @@ impl<'a> Floater<'a> {
         self.dirty = true;
         let props = host::inertia(&slabs)?;
         let (_, h) = earth_axes(im.u);
-        let area: f64 = faces.iter().map(|(_, f)| f.area).sum();
+        let area: f64 = faces.iter().zip(&fw).map(|((_, f), w)| w * f.area).sum();
         let mut parts = Vec::new();
         let mut cf = [0.0; 3];
-        for ((_, f), (mass, com, inertia)) in faces.iter().zip(&props) {
+        for (((_, f), (mass, com, inertia)), w) in faces.iter().zip(&props).zip(&fw) {
             let tr = inertia[0][0] + inertia[1][1] + inertia[2][2];
             let mut cov = [[0.0; 3]; 3];
             for a in 0..3 {
@@ -224,11 +256,11 @@ impl<'a> Floater<'a> {
                 }
             }
             for k in 0..3 {
-                cf[k] += f.area * c[k] / area;
+                cf[k] += w * f.area * c[k] / area;
             }
-            parts.push((f.area, c, hmh / rho_t));
+            parts.push((*w, f.area, c, hmh / rho_t));
         }
-        Ok(parts.iter().map(|(a, c, hmh)| hmh + a * dot(sub(*c, cf), h).powi(2)).sum())
+        Ok(parts.iter().map(|(w, a, c, hmh)| w * (hmh + a * dot(sub(*c, cf), h).powi(2))).sum())
     }
 
     /// The level (mm) that gives `volume` (mm³) at a fixed trim and heel: a bracketed secant
@@ -408,8 +440,14 @@ fn target_volume(hull: &Hull, displacement_t: f64) -> f64 {
 /// Free-floating equilibrium (HS-05) for a displacement (t) and a centre of gravity (m, ship
 /// frame). The result has the keys of `stability.Floating`.
 pub fn equilibrium(hull: &Hull, displacement: f64, g_m: V3, x_ref: Option<f64>, gm: bool) -> Result<Value, PluginError> {
+    equilibrium_flooded(hull, displacement, g_m, x_ref, gm, &[])
+}
+
+/// `equilibrium` with the compartments `flooded` open to the sea (DS-03).
+pub fn equilibrium_flooded(hull: &Hull, displacement: f64, g_m: V3, x_ref: Option<f64>, gm: bool, flooded: &[Value])
+                           -> Result<Value, PluginError> {
     let g = scale(g_m, 1e3);
-    let mut fl = Floater::new(hull, x_ref)?;
+    let mut fl = Floater::flooded(hull, x_ref, flooded)?;
     let v0 = target_volume(hull, displacement);
     let start = fl.upright_draft(v0, 0.0, 0.0)?;
     let sol = {
@@ -465,12 +503,20 @@ pub struct GzCurve {
 /// (degrees, to starboard), with free trim. `points` are named ship-frame points (m): the curve
 /// gives the heel at which each goes under (ST-03).
 pub fn gz_curve(hull: &Hull, displacement: f64, g_m: V3, heels: &[f64], points: &[(String, V3)], x_ref: Option<f64>,
-                free_trim: bool, mut progress: impl FnMut(f64)) -> Result<GzCurve, PluginError> {
+                free_trim: bool, progress: impl FnMut(f64)) -> Result<GzCurve, PluginError> {
+    gz_curve_flooded(hull, displacement, g_m, heels, points, x_ref, free_trim, &[], progress)
+}
+
+/// `gz_curve` with the compartments `flooded` open to the sea (DS-04).
+#[allow(clippy::too_many_arguments)]
+pub fn gz_curve_flooded(hull: &Hull, displacement: f64, g_m: V3, heels: &[f64], points: &[(String, V3)],
+                        x_ref: Option<f64>, free_trim: bool, flooded: &[Value], mut progress: impl FnMut(f64))
+                        -> Result<GzCurve, PluginError> {
     let g = scale(g_m, 1e3);
     let pts: Vec<(String, V3)> = points.iter().map(|(k, p)| (k.clone(), scale(*p, 1e3))).collect();
-    let mut fl = Floater::new(hull, x_ref)?;
+    let mut fl = Floater::flooded(hull, x_ref, flooded)?;
     let v0 = target_volume(hull, displacement);
-    let start = fl.upright_draft(v0, 0.0, 0.0)?;
+    let start = fl.upright_draft(v0, 0.0, heels.first().copied().unwrap_or(0.0))?;
     let mut x = vec![start.level, 0.0];
     let mut jac: Option<Vec<Vec<f64>>> = None;
     let mut prev: Vec<Vec<f64>> = Vec::new();

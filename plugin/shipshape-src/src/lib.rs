@@ -30,6 +30,11 @@
 //! - `export-lines`: the lines plan and station sections as DXF, and the table of offsets (EX-01 to EX-04).
 //! - `bonjean`: Bonjean curves (section areas below each draft at each station) and their sheet (HS-04).
 //! - `export-tables`: the tables of the last run of each analysis entry as CSV and JSON (EX-10).
+//! - `compartment`: the compartments and the damage cases in the loading data (DS-01, DS-02);
+//!   `damage-stability`: the damaged equilibrium, GZ curve and the damage criteria of one damage
+//!   case at a loading condition (DS-03 to DS-05), or (analysis `floodable`) the margin line and
+//!   the floodable length curve (DS-06). SolidCraft allows 32 entries, so the damage cases and the
+//!   floodable length have no entries of their own.
 
 wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
 
@@ -38,12 +43,14 @@ pub mod bonjean;
 pub mod cfd;
 pub mod compare;
 pub mod criteria;
+pub mod damage;
 pub mod draw;
 pub mod export;
 pub mod frame;
 pub mod host;
 pub mod hull;
 pub mod hydro;
+pub mod iso;
 pub mod lines;
 pub mod loading;
 pub mod mesh;
@@ -81,10 +88,20 @@ impl Guest for Plugin {
             "resistance" => resistance_entry(&p)?,
             "propulsion" => propulsion_entry(&p)?,
             "planing" => planing_entry(&p)?,
-            "cfd-case" => cfd_case_entry(&p)?,
-            "cfd-import" => cfd_import_entry(&p)?,
+            "cfd" => match p["step"].as_str().unwrap_or("case") {
+                "case" => cfd_case_entry(&p)?,
+                "import" => cfd_import_entry(&p)?,
+                _ => return Err(invalid("step", "use case or import")),
+            },
             "weight-item" => weight_item(&p)?,
             "tank" => tank(&p)?,
+            "compartment" => compartment(&p)?,
+            "damage-stability" => match p["analysis"].as_str().unwrap_or("damage") {
+                "damage" => damage_stability(&p)?,
+                "floodable" => floodable_length(&p)?,
+                _ => return Err(invalid("analysis", "use damage or floodable")),
+            },
+            "iso-12217" => iso_12217(&p)?,
             "condition" => condition(&p)?,
             "loading-data" => loading_data(&p)?,
             "weather-inputs" => weather_inputs(&p)?,
@@ -107,7 +124,13 @@ impl Guest for Plugin {
             "hull-loft" => hull::loft(&p, |f| control::progress(f as f32, "hull loft"))?,
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
         };
-        tables::keep(&entry, &p, &result)?;
+        // The tables of the CFD results are kept as those of the former entry `cfd-import`.
+        let key = match (entry.as_str(), p["step"].as_str()) {
+            ("cfd", Some("import")) => "cfd-import",
+            ("cfd", _) => "cfd-case",
+            (e, _) => e,
+        };
+        tables::keep(key, &p, &result)?;
         let end = limits::get();
         result["budget"] = json!({
             "host_calls": host::calls(),
@@ -612,7 +635,7 @@ fn cfd_case_entry(p: &Value) -> Result<Value, PluginError> {
         for r in &plan.runs {
             t.push_str(&format!("{}: {:.2} kn, Fn {:.3}\n", r["dir"].as_str().unwrap_or(""), host::num(&r["speed_kn"]), host::num(&r["Fn"])));
         }
-        t.push_str("Run ./Allrun in the case folder with openfoam.org 13, then the entry cfd-import.");
+        t.push_str("Run ./Allrun in the case folder with openfoam.org 13, then the entry cfd with step import.");
         show_note(note::CFD_CASE, &t, &r.whole)?;
     }
     Ok(out)
@@ -624,7 +647,7 @@ fn cfd_import_entry(p: &Value) -> Result<Value, PluginError> {
     let name = export::stem(p, "hull-openfoam")?;
     let read = |rel: &str| craft::plugin::files::read_file(export::GRANT, &format!("{name}/{rel}"));
     let bytes = read("shipshape-cfd.json")
-        .map_err(|_| invalid("name", format!("no case {name}/shipshape-cfd.json in the export folder: run cfd-case first")))?;
+        .map_err(|_| invalid("name", format!("no case {name}/shipshape-cfd.json in the export folder: run the cfd entry with step case first")))?;
     let desc: Value = serde_json::from_slice(&bytes).map_err(|e| invalid("name", e))?;
     if desc["format"] != cfd::FORMAT {
         return Err(invalid("name", "not a Shipshape OpenFOAM case"));
@@ -854,6 +877,226 @@ fn tank(p: &Value) -> Result<Value, PluginError> {
     save_loading(p, doc, format!("tank {name}"))
 }
 
+/// `compartment`: adds, changes or removes a compartment that can flood (DS-01): a body, or the
+/// hull's inside in a box, with a permeability.
+fn compartment(p: &Value) -> Result<Value, PluginError> {
+    let name = name_field(p)?;
+    let mut doc = loading::load()?;
+    if p["remove"].as_bool().unwrap_or(false) {
+        if !loading::remove(&mut doc, "compartments", &name) {
+            return Err(invalid("name", format!("there is no compartment {name:?}")));
+        }
+        set_cases(&mut doc, &name, &[]);
+        return save_loading(p, doc, format!("removed compartment {name}"));
+    }
+    let mu = p["permeability"].as_f64().unwrap_or(damage::PERMEABILITY);
+    if !(mu > 0.0 && mu <= 1.0) {
+        return Err(invalid("permeability", "give a permeability more than 0 and not more than 1"));
+    }
+    let mut c = json!({"name": name, "permeability": mu});
+    match one_body(p, "body")? {
+        Some(b) => c["body"] = json!(b),
+        None => {
+            let mut bx = serde_json::Map::new();
+            for k in ["x", "y", "z"] {
+                let (lo, hi) = (p[format!("box_{k}_from_m")].as_f64(), p[format!("box_{k}_to_m")].as_f64());
+                match (lo, hi) {
+                    (Some(a), Some(b)) if b > a => { bx.insert(k.into(), json!([a, b])); }
+                    (None, None) => {}
+                    _ => return Err(invalid(&format!("box_{k}_to_m"), format!("give both {k} limits, the second larger"))),
+                }
+            }
+            if bx.is_empty() {
+                return Err(invalid("body", "pick the compartment body, or give a box (from and to on x, y or z)"));
+            }
+            c["box"] = Value::Object(bx);
+        }
+    }
+    loading::upsert(&mut doc, "compartments", c);
+    let text = p["cases"].as_str().unwrap_or("").trim();
+    if !text.is_empty() {
+        let cases: Vec<String> = if text == "-" { Vec::new() } else {
+            text.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect()
+        };
+        set_cases(&mut doc, &name, &cases);
+    }
+    save_loading(p, doc, format!("compartment {name}"))
+}
+
+/// Puts the compartment `name` in exactly the damage cases `cases` (DS-02): adds new cases, and
+/// takes out a case that has no compartments left.
+fn set_cases(doc: &mut Value, name: &str, cases: &[String]) {
+    let list = doc["damage_cases"].as_array_mut().expect("a list");
+    for dc in list.iter_mut() {
+        let inside = cases.iter().any(|c| dc["name"] == c.as_str());
+        let comps = dc["compartments"].as_array_mut().expect("a list");
+        comps.retain(|v| v != name);
+        if inside {
+            comps.push(json!(name));
+        }
+    }
+    for c in cases {
+        if !list.iter().any(|dc| dc["name"] == c.as_str()) {
+            list.push(json!({"name": c, "compartments": [name]}));
+        }
+    }
+    list.retain(|dc| dc["compartments"].as_array().is_some_and(|a| !a.is_empty()));
+}
+
+/// `damage-stability`: one damage case at a loading condition, as `damage.damage_stability`.
+fn damage_stability(p: &Value) -> Result<Value, PluginError> {
+    let (hull, whole) = hull_input(p)?;
+    let x_ref = p["x_ref_mm"].as_f64();
+    let doc = loading::load()?;
+    let cond_name = p["condition"].as_str().map(str::trim).filter(|s| !s.is_empty())
+        .ok_or_else(|| invalid("condition", "give a loading condition"))?;
+    let case = p["case"].as_str().map(str::trim).filter(|s| !s.is_empty())
+        .ok_or_else(|| invalid("case", "give a damage case"))?;
+    // A damage case, or one compartment on its own.
+    let comps = match damage::flooded(&doc, case) {
+        Ok(c) => c,
+        Err(e) => match doc["compartments"].as_array().into_iter().flatten().find(|c| c["name"] == case) {
+            Some(c) => vec![c.clone()],
+            None => return Err(invalid("case", format!("{e}, and no compartment of that name"))),
+        },
+    };
+    let cond = loading::evaluate(&doc, &hull, cond_name)?;
+    let (disp, lcg, tcg) = (host::num(&cond["displacement"]), host::num(&cond["lcg"]), host::num(&cond["tcg"]));
+    let kg_fluid = host::num(&cond["kg"]) + host::num(&cond["fsm"]) / disp;
+    let g = [lcg, tcg, kg_fluid];
+    let mut points = flooding_points(p)?;
+    for (k, v) in loading::downflooding(&doc) {
+        if !points.iter().any(|(n, _)| *n == k) {
+            points.push((k, v));
+        }
+    }
+    control::progress(0.0, "damaged equilibrium");
+    let fl = stab::equilibrium_flooded(&hull, disp, g, x_ref, true, &comps)?;
+    let heel_e = host::num(&fl["heel"]);
+    let sign = if heel_e < -1e-6 { -1.0 } else { 1.0 };
+    let run: Vec<f64> = heels(p)?.iter().map(|h| sign * h).collect();
+    control::progress(0.15, "deck edge");
+    let deck = weather::deck_edge(&hull)?;
+    let curve = stab::gz_curve_flooded(&hull, disp, g, &run, &points, x_ref, true, &comps,
+                                       |f| control::progress((0.2 + 0.7 * f) as f32, "damaged GZ curve"))?;
+    control::progress(0.9, "GM upright");
+    let gm0 = damage::upright_gm(&hull, &comps, disp, g, x_ref)?;
+    let xr = curve.x_ref * 1e-3;
+    let openings: Vec<(String, f64)> = points.iter().map(|(k, v)| (k.clone(), damage::height(&fl, xr, *v))).collect();
+    let deck_dry = deck.iter().all(|(_, v)| damage::height(&fl, xr, *v) > 0.0);
+    let flood_names: Vec<String> = points.iter().map(|(k, _)| k.clone()).collect();
+    let side = damage::side_curve(&curve, sign, heel_e.abs(), &flood_names).map_err(|e| invalid("heel_max_deg", e))?;
+    let label = format!("{}, {case}", cond["name"].as_str().unwrap_or(cond_name));
+    let assessment = damage::assess(&side, gm0, &openings, deck_dry, disp, kg_fluid, &label)
+        .map_err(|e| invalid("heel_max_deg", e))?;
+    let flooding: serde_json::Map<String, Value> = curve.flooding.iter().map(|(k, a)| (k.clone(), json!(a))).collect();
+    let out = json!({
+        "case": case, "compartments": comps, "condition": cond, "floating": fl, "gm_upright": gm0,
+        "gz": curve.points.iter().map(|q| json!({"heel": q.json["heel"], "gz": q.json["gz"], "draft": q.json["draft"],
+                                                  "trim": q.json["trim"]})).collect::<Vec<_>>(),
+        "side": side.side, "phi_e": side.phi_e, "phi_v": side.phi_v, "phi_f": side.phi_f,
+        "openings": openings.iter().map(|(k, v)| (k.clone(), json!(v))).collect::<serde_json::Map<String, Value>>(),
+        "deck_dry": deck_dry, "flooding": flooding, "criteria": assessment,
+        "frame": hull.frame.to_json(), "density": hull.density,
+    });
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::DAMAGE, &note::damage_text(&out), &whole)?;
+    }
+    Ok(out)
+}
+
+/// `iso-12217`: ISO 12217-1 or -2 by calculation, as `iso12217.assess`. The inputs (JSON) are
+/// kept in the design under "iso12217"; a blank field uses the kept inputs.
+fn iso_12217(p: &Value) -> Result<Value, PluginError> {
+    let (hull, whole) = hull_input(p)?;
+    let mut doc = loading::load()?;
+    let text = p["data"].as_str().unwrap_or("").trim();
+    if !text.is_empty() {
+        let v: Value = serde_json::from_str(text).map_err(|e| invalid("data", format!("not JSON: {e}")))?;
+        let v = if v["iso12217"].is_object() { v["iso12217"].clone() } else { v };
+        iso::Inputs::from_json(&v).map_err(|e| invalid("data", e))?;
+        doc["iso12217"] = v;
+        loading::save(&doc)?;
+    }
+    if !doc["iso12217"].is_object() {
+        return Err(invalid("data", "give the ISO 12217 inputs (JSON, see docs/iso12217.md)"));
+    }
+    let inp = iso::Inputs::from_json(&doc["iso12217"]).map_err(|e| invalid("data", e))?;
+    let max = p["heel_max_deg"].as_f64().unwrap_or(if inp.part == 1 { 70.0 } else { 180.0 });
+    let step = p["heel_step_deg"].as_f64().unwrap_or(5.0);
+    if !(step > 0.0 && step <= max && max <= 180.0) {
+        return Err(invalid("heel_step_deg", "give a step above 0° and a last heel to 180°"));
+    }
+    let heels = iso::heel_list(max, step, inp.part, inp.option);
+    let out = iso::assess(&hull, &doc, &inp, &heels, p["x_ref_mm"].as_f64(),
+                          |f, what| control::progress(f as f32, what))?;
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::ISO, &iso::note_text(note::ISO, &out), &whole)?;
+    }
+    Ok(out)
+}
+
+/// `floodable-length`: the margin line and the floodable length curve, as `damage.floodable_length`.
+fn floodable_length(p: &Value) -> Result<Value, PluginError> {
+    let (hull, whole) = hull_input(p)?;
+    let doc = loading::load()?;
+    let (disp, lcg, kg) = match p["condition"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(n) => {
+            let c = loading::evaluate(&doc, &hull, n)?;
+            let d = host::num(&c["displacement"]);
+            (d, host::num(&c["lcg"]), host::num(&c["kg"]) + host::num(&c["fsm"]) / d)
+        }
+        None => (
+            p["displacement_t"].as_f64().filter(|d| *d > 0.0)
+                .ok_or_else(|| invalid("displacement_t", "give the displacement in t, or a loading condition"))?,
+            p["lcg_m"].as_f64().ok_or_else(|| invalid("lcg_m", "give LCG in m, or a loading condition"))?,
+            p["kg_m"].as_f64().ok_or_else(|| invalid("kg_m", "give KG in m, or a loading condition"))?,
+        ),
+    };
+    let mu = p["permeability"].as_f64().unwrap_or(damage::PERMEABILITY);
+    if !(mu > 0.0 && mu <= 1.0) {
+        return Err(invalid("permeability", "give a permeability more than 0 and not more than 1"));
+    }
+    let margin = p["margin_mm"].as_f64().unwrap_or(damage::MARGIN * 1e3) * 1e-3;
+    control::progress(0.0, "margin line");
+    let marg: Vec<V3> = weather::deck_edge(&hull)?.into_iter().filter(|(k, _)| k.starts_with("deck_p"))
+        .map(|(_, v)| [v[0], v[1], v[2] - margin]).collect();
+    let fr = hull.frame;
+    let (x0, x1) = whole.iter().map(|b| fr.extent(b.lo, b.hi, 0))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |a, e| (a.0.min(e.0), a.1.max(e.1)));
+    let (x0, x1) = (x0 * 1e-3, x1 * 1e-3);
+    let centres: Vec<f64> = match p["centres"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(t) => t.split(',').map(|v| v.trim().replace(' ', "").parse::<f64>())
+            .collect::<Result<Vec<_>, _>>().map_err(|_| invalid("centres", "give the centres in m, separated by commas"))?,
+        None => {
+            let (a, b) = marg.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |m, v| (m.0.min(v[0]), m.1.max(v[0])));
+            (1..10).map(|i| a + (b - a) * i as f64 / 10.0).collect()
+        }
+    };
+    let xr = (x0 + x1) / 2.0;
+    let intact = stab::equilibrium(&hull, disp, [lcg, 0.0, kg], Some(xr * 1e3), false)?;
+    let c0 = marg.iter().map(|v| damage::height(&intact, xr, *v)).fold(f64::INFINITY, f64::min);
+    if !(c0 > 0.0) {
+        return Err(invalid("margin_mm", format!("the margin line is under the intact waterline ({c0:.3} m)")));
+    }
+    let mut points = Vec::new();
+    for (i, &xc) in centres.iter().enumerate() {
+        control::progress((0.05 + 0.95 * i as f64 / centres.len() as f64) as f32, "floodable length");
+        let (length, limited, tries) = damage::floodable_at(&hull, disp, lcg, kg, xc, mu, &marg, x0, x1, c0, 0.01)?;
+        points.push(json!({"x": xc, "length": length, "limited": limited, "evaluations": tries}));
+    }
+    let out = json!({
+        "permeability": mu, "displacement": disp, "lcg": lcg, "kg": kg,
+        "margin": marg.iter().map(|v| json!(v)).collect::<Vec<_>>(), "margin_mm": margin * 1e3,
+        "intact_clearance": c0, "points": points,
+        "frame": hull.frame.to_json(), "density": hull.density,
+    });
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::FLOODABLE, &note::floodable_text(&out), &whole)?;
+    }
+    Ok(out)
+}
+
 /// `condition`: adds, changes or removes a loading condition (WT-06).
 fn condition(p: &Value) -> Result<Value, PluginError> {
     let name = name_field(p)?;
@@ -950,7 +1193,8 @@ fn loading_data(p: &Value) -> Result<Value, PluginError> {
         if mode == "replace" {
             // The hull setup data and the drawing units are not loading data: they stay.
             let (hull, units) = (doc["hull"].take(), doc["drawing_units"].take());
-            doc = json!({"items": [], "tanks": [], "conditions": [], "downflooding": {}, "weather": {}});
+            doc = json!({"items": [], "tanks": [], "conditions": [], "compartments": [], "damage_cases": [],
+                         "downflooding": {}, "weather": {}});
             if !hull.is_null() {
                 doc["hull"] = hull;
             }

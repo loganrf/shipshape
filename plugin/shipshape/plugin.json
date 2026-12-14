@@ -1621,7 +1621,7 @@
     },
     "cf_hull_optional": {
       "type": "array",
-      "title": "Hull, for Holtrop at the same speeds (optional)",
+      "title": "Hull (Make the case: the hull to mesh; Read the results: optional, for Holtrop at the same speeds)",
       "description": "The closed hull body (or bodies). Leave it empty to use the bodies with the role envelope or appendage.",
       "minItems": 0,
       "maxItems": 8,
@@ -1636,6 +1636,76 @@
       "type": "boolean",
       "title": "Drawing: resistance chart (CFD and Holtrop)",
       "default": false
+    },
+    "comp_body": {
+      "type": "array",
+      "title": "Compartment body (or give a box)",
+      "description": "A closed body inside the hull that is the compartment.",
+      "minItems": 0,
+      "maxItems": 1,
+      "x-solidcraft-selection": {
+        "version": 1,
+        "accept": [
+          "body"
+        ]
+      }
+    },
+    "permeability": {
+      "type": "number",
+      "title": "Permeability μ (0 to 1)",
+      "default": 0.95,
+      "minimum": 0.01,
+      "maximum": 1
+    },
+    "damage_case_name": {
+      "type": "string",
+      "title": "Damage case (or one compartment name)",
+      "default": ""
+    },
+    "floodable_centres": {
+      "type": "string",
+      "title": "Compartment centres (m from AP, separated by commas; blank: 9 equal steps)",
+      "default": ""
+    },
+    "margin": {
+      "type": "number",
+      "title": "Margin line below the deck edge",
+      "default": 76,
+      "minimum": 0,
+      "unit": "mm"
+    },
+    "damage_heel_max": {
+      "type": "number",
+      "title": "Last heel (to the side of the list)",
+      "default": 60,
+      "minimum": 0,
+      "maximum": 90,
+      "unit": "°"
+    },
+    "lcg_floodable": {
+      "type": "number",
+      "title": "LCG from AP (when no loading condition)",
+      "unit": "m"
+    },
+    "comp_cases": {
+      "type": "string",
+      "title": "Damage cases with this compartment (names, separated by commas; blank: no change; - : none)",
+      "default": ""
+    },
+    "damage_analysis": {
+      "type": "string",
+      "title": "Analysis",
+      "default": "damage",
+      "oneOf": [
+        {
+          "const": "damage",
+          "title": "Damage case: equilibrium, GZ and criteria"
+        },
+        {
+          "const": "floodable",
+          "title": "Floodable length curve"
+        }
+      ]
     },
     "pl_hull": {
       "type": "array",
@@ -1731,6 +1801,34 @@
       "type": "boolean",
       "title": "Drawing: resistance and trim charts",
       "default": false
+    },
+    "cf_step": {
+      "type": "string",
+      "title": "Step",
+      "default": "case",
+      "oneOf": [
+        {
+          "const": "case",
+          "title": "Make the OpenFOAM case (meshes and runs)"
+        },
+        {
+          "const": "import",
+          "title": "Read the results of a case (RT, CT, mesh study)"
+        }
+      ]
+    },
+    "iso_data": {
+      "type": "string",
+      "title": "ISO 12217 inputs (JSON)",
+      "default": "",
+      "description": "The iso12217 object: part, option, crew_limit, conditions, crew_area, openings, windage, recesses, sail data (see docs/iso12217.md). Blank: use the inputs kept in the design."
+    },
+    "iso_heel_max": {
+      "type": "number",
+      "title": "Last heel (blank: 70° for part 1, 180° for part 2)",
+      "minimum": 0,
+      "maximum": 180,
+      "unit": "°"
     }
   },
   "runtime": {
@@ -2499,17 +2597,20 @@
         }
       },
       {
-        "name": "cfd-case",
+        "name": "cfd",
         "effect": "edit",
         "job": true,
         "input_schema": {
           "type": "object",
-          "title": "OpenFOAM resistance case",
+          "title": "OpenFOAM resistance (case and results)",
           "x-solidcraft-icon": "icons/cfd-case.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
+            "step": {
+              "$ref": "#/$defs/cf_step"
+            },
             "hull": {
-              "$ref": "#/$defs/hull"
+              "$ref": "#/$defs/cf_hull_optional"
             },
             "draft_mm": {
               "$ref": "#/$defs/rs_draft"
@@ -2552,52 +2653,6 @@
             },
             "write_files": {
               "$ref": "#/$defs/write_files"
-            },
-            "density": {
-              "$ref": "#/$defs/density"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
-        }
-      },
-      {
-        "name": "cfd-import",
-        "effect": "edit",
-        "job": true,
-        "input_schema": {
-          "type": "object",
-          "title": "CFD results (OpenFOAM import)",
-          "x-solidcraft-icon": "icons/cfd-import.svg",
-          "x-solidcraft-field-order": "declared",
-          "properties": {
-            "name": {
-              "$ref": "#/$defs/cf_name"
-            },
-            "hull": {
-              "$ref": "#/$defs/cf_hull_optional"
-            },
-            "draft_mm": {
-              "$ref": "#/$defs/rs_draft"
-            },
-            "condition": {
-              "$ref": "#/$defs/rs_condition"
             },
             "density": {
               "$ref": "#/$defs/density"
@@ -2712,6 +2767,188 @@
             },
             "remove": {
               "$ref": "#/$defs/remove"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "compartment",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Compartment (damage)",
+          "x-solidcraft-icon": "icons/compartment.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/name"
+            },
+            "body": {
+              "$ref": "#/$defs/comp_body"
+            },
+            "permeability": {
+              "$ref": "#/$defs/permeability"
+            },
+            "cases": {
+              "$ref": "#/$defs/comp_cases"
+            },
+            "box_x_from_m": {
+              "$ref": "#/$defs/box_x_from"
+            },
+            "box_x_to_m": {
+              "$ref": "#/$defs/box_x_to"
+            },
+            "box_y_from_m": {
+              "$ref": "#/$defs/box_y_from"
+            },
+            "box_y_to_m": {
+              "$ref": "#/$defs/box_y_to"
+            },
+            "box_z_from_m": {
+              "$ref": "#/$defs/box_z_from"
+            },
+            "box_z_to_m": {
+              "$ref": "#/$defs/box_z_to"
+            },
+            "remove": {
+              "$ref": "#/$defs/remove"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "damage-stability",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Damaged stability and floodable length",
+          "x-solidcraft-icon": "icons/damage-stability.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "analysis": {
+              "$ref": "#/$defs/damage_analysis"
+            },
+            "condition": {
+              "$ref": "#/$defs/condition_name"
+            },
+            "case": {
+              "$ref": "#/$defs/damage_case_name"
+            },
+            "displacement_t": {
+              "$ref": "#/$defs/displacement"
+            },
+            "lcg_m": {
+              "$ref": "#/$defs/lcg_floodable"
+            },
+            "kg_m": {
+              "$ref": "#/$defs/kg"
+            },
+            "permeability": {
+              "$ref": "#/$defs/permeability"
+            },
+            "centres": {
+              "$ref": "#/$defs/floodable_centres"
+            },
+            "margin_mm": {
+              "$ref": "#/$defs/margin"
+            },
+            "heel_max_deg": {
+              "$ref": "#/$defs/damage_heel_max"
+            },
+            "heel_step_deg": {
+              "$ref": "#/$defs/heel_step"
+            },
+            "flooding": {
+              "$ref": "#/$defs/flooding"
+            },
+            "density": {
+              "$ref": "#/$defs/density"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            },
+            "x_ref_mm": {
+              "$ref": "#/$defs/x_ref"
+            },
+            "lpp_mm": {
+              "$ref": "#/$defs/lpp"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "iso-12217",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "ISO 12217 stability (small craft)",
+          "x-solidcraft-icon": "icons/iso-12217.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "data": {
+              "$ref": "#/$defs/iso_data"
+            },
+            "heel_max_deg": {
+              "$ref": "#/$defs/iso_heel_max"
+            },
+            "heel_step_deg": {
+              "$ref": "#/$defs/heel_step"
+            },
+            "density": {
+              "$ref": "#/$defs/density"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            },
+            "x_ref_mm": {
+              "$ref": "#/$defs/x_ref"
+            },
+            "lpp_mm": {
+              "$ref": "#/$defs/lpp"
             },
             "note": {
               "$ref": "#/$defs/note"

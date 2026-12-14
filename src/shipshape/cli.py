@@ -15,6 +15,9 @@
     shipshape damage design.sc --hull Hull --loading loading.json [--damage damage.json] --condition "Full load departure"
                               --case "Engine room" [--criteria cfr42-damage|criteria.json] [--heels 0:60:5]
                               [--out result.json]
+    shipshape floodable design.sc --hull Hull (--loading loading.json --condition C | --displacement 113.4 --g 13.9,0,1.6)
+                              [--centres 3:27:3] [--permeability 0.95 0.85] [--margin 0.076] [--out floodable.csv|.json]
+    shipshape iso12217 design.sc --hull Hull --loading loading.json [--iso iso.json] [--heels 0:180:5] [--out iso.json]
     shipshape offsets design.sc --hull Hull --stations 20 --dz 0.05 --top 2.0 [--out offsets.csv]
     shipshape lightship design.sc --hull Hull [--material-density 7.85 --shell-mm 7 --deck-mm 6 --bulkhead-mm 5]
                               [--bulkheads 3,8,13 --inner-decks 1.0 --house House --house-mm 4]
@@ -290,6 +293,77 @@ def cmd_damage(args) -> int:
     _dump(args.out, {"condition": args.condition, "cases": out,
                      "limit": "Results support design work. They are not from approved software (spec R-09)."})
     return 0 if ok else 1
+
+
+def cmd_floodable(args) -> int:
+    from .damage import floodable_length, margin_line
+
+    with _open(args.design, [args.out]) as cad:
+        hull = _hull(args)
+        if args.loading:
+            from .loading import Loading
+
+            if not args.condition:
+                raise SystemExit("give --condition with --loading")
+            res = Loading.load(args.loading).evaluate(cad, hull, args.condition)
+            disp, lcg, kg = res.displacement, res.lcg, res.kg_fluid
+        elif args.displacement is not None and args.g:
+            disp, (lcg, _, kg) = args.displacement, _point(args.g)
+        else:
+            raise SystemExit("give --loading and --condition, or --displacement and --g")
+        marg = margin_line(cad, hull, margin=args.margin)
+        if args.centres:
+            centres = _range(args.centres)
+        else:
+            x0, x1 = min(p[0] for p in marg), max(p[0] for p in marg)
+            centres = [x0 + (x1 - x0) * i / 10 for i in range(1, 10)]
+        curves = []
+        for mu in args.permeability:
+            t0 = time.perf_counter()
+            c = floodable_length(cad, hull, disp, lcg, kg, centres, permeability=mu, margin=marg)
+            curves.append(c)
+            print(f"μ {mu}: {time.perf_counter() - t0:.0f} s", file=sys.stderr)
+            for p in c.points:
+                print(f"  x {p.x:8.3f} m  floodable length {p.length:8.3f} m{'  (to the end of the hull)' if p.limited else ''}",
+                      file=sys.stderr)
+    if args.out and args.out.endswith(".csv"):
+        header = ["x"] + [f"length_mu_{c.permeability:g}" for c in curves]
+        rows = [[centres[i]] + [c.points[i].length for c in curves] for i in range(len(centres))]
+        _write_table(args.out, header, rows)
+    else:
+        _dump(args.out, {"displacement": disp, "lcg": lcg, "kg": kg, "curves": [c.as_dict() for c in curves],
+                         "limit": "Results support design work. They are not from approved software (spec R-09)."})
+    return 0
+
+
+def cmd_iso12217(args) -> int:
+    from .iso12217 import IsoInputs, assess
+    from .loading import Loading
+
+    ld, iso = Loading.load(args.loading), IsoInputs.load(args.iso or args.loading)
+    with _open(args.design, [args.out]) as cad:
+        r = assess(cad, _hull(args), ld, iso, _range(args.heels) if args.heels else None,
+                   progress=lambda s: print(f"  {s} ...", file=sys.stderr))
+    data = r.as_dict()
+    data["limit"] = "Results support design work. They are not from approved software (spec R-09)."
+    _dump(args.out, data)
+    print(f"{data['standard']}, option {r.option}: LH {r.lh:.2f} m, BH {r.bh:.2f} m, FM {r.fm:.3f} m, "
+          f"m_LDC {r.m_ldc:.0f} kg", file=sys.stderr)
+    for o in r.offset:
+        phi = f"{o.phi_o:.2f}°" if o.phi_o is not None else "none (capsize)"
+        print(f"  offset-load {o.name}: φO {phi}, crew moment {o.heeling_moment:.3f} kN·m", file=sys.stderr)
+    for c in r.categories:
+        print(f"Category {c.category}: {'PASS' if c.passed else 'FAIL'}", file=sys.stderr)
+        for k in c.checks:
+            v = "-" if k.value is None else f"{k.value:.4g}"
+            lim = "-" if k.limit is None else f"{k.limit:.4g}"
+            print(f"  {k.clause:9} {k.text:44} {v:>9} {k.kind} {lim:>9} {k.unit:7} {'pass' if k.passed else 'FAIL'} "
+                  f"{k.condition} {k.detail}", file=sys.stderr)
+    print(f"Category given by the calculated tests: {r.category or 'none'}", file=sys.stderr)
+    for w in r.warnings:
+        print(f"  warning: {w}", file=sys.stderr)
+    print("  Not checked: " + "; ".join(r.not_checked), file=sys.stderr)
+    return 0 if r.category else 1
 
 
 def cmd_offsets(args) -> int:
@@ -807,6 +881,24 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--criteria", default="cfr42-damage", help="cfr42-damage or a damage criteria JSON file")
     q.add_argument("--heels", default="0:60:5", help="heels to the side of the list, from 0")
     q.set_defaults(fn=cmd_damage)
+
+    q = sub.add_parser("floodable", help="margin line and floodable length curve (DS-06)")
+    hull_args(q)
+    q.add_argument("--loading")
+    q.add_argument("--condition")
+    q.add_argument("--displacement", type=float, help="t")
+    q.add_argument("--g", help="LCG,TCG,KG in m (TCG is not used)")
+    q.add_argument("--centres", help="compartment centres, m (default: 9 equal steps along the margin line)")
+    q.add_argument("--permeability", type=float, nargs="+", default=[0.95])
+    q.add_argument("--margin", type=float, default=0.076, help="m below the deck edge (default 0.076)")
+    q.set_defaults(fn=cmd_floodable)
+
+    q = sub.add_parser("iso12217", help="ISO 12217-1:2015 (non-sailing) or -2:2013 (sailing, STIX) tests by calculation (IS-01, IS-03)")
+    hull_args(q)
+    q.add_argument("--loading", required=True, help="loading JSON file")
+    q.add_argument("--iso", help="JSON file with the iso12217 inputs (default: the loading file)")
+    q.add_argument("--heels", help="heels from 0 (the boat is symmetric); default 0:70:5 (part 1), 0:180:5 (part 2)")
+    q.set_defaults(fn=cmd_iso12217)
 
     q = sub.add_parser("offsets", help="table of offsets: half-breadths at stations and waterlines (EX-04)")
     hull_args(q, lpp=False)

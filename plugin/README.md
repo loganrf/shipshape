@@ -22,6 +22,9 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `stab-gz` (Stability (GZ and criteria)) | For one loading: the free-floating equilibrium with GMt, the GZ curve with free trim, the heel at which each downflooding point goes under, and the IMO 2008 IS Code, Part A, 2.2 checks, and the 2.3 weather criterion if you select it. A long job. |
 | `weight-item` (Weight item) | Adds, changes or removes one weight item: a mass and its centre, or a body whose material gives them. |
 | `tank` (Tank) | Adds, changes or removes one tank: a closed body, or the hull's inside cut by a box. |
+| `compartment` (Compartment (damage)) | Adds, changes or removes one compartment that can flood: a closed body, or the hull's inside cut by a box, with a permeability. **Damage cases with this compartment** puts it in the damage cases that you name (new names make new cases). See [docs/damage.md](../docs/damage.md). |
+| `damage-stability` (Damaged stability and floodable length) | **Analysis: damage case**: for one damage case (or one compartment) at a loading condition, the damaged equilibrium by lost buoyancy, the GM held upright, the GZ curve to the side of the list and the 46 CFR 42.20-12 checks. **Analysis: floodable length curve**: the floodable length at compartment centres, for one permeability. A note. A long job. |
+| `iso-12217` (ISO 12217 stability (small craft)) | ISO 12217-1:2015 (non-sailing boats) or ISO 12217-2:2013 (sailing monohulls, STIX) by calculation, as `shipshape iso12217`. **ISO 12217 inputs (JSON)**: the `iso12217` object (blank: the inputs kept in the design; `loading-data` also takes them). The result has the checks of each category and the design category given. A note. A long job. See [docs/iso12217.md](../docs/iso12217.md). |
 | `condition` (Loading condition) | Adds, changes or removes one loading condition: the items on board and the tank fills. |
 | `loading-data` (Loading data) | Shows all the loading data in a note. It can also add or replace the data from JSON, and set the downflooding points. |
 | `windage-item` (Windage item) | Adds, changes or removes one windage item of the weather criterion: a deckhouse, mast, sail or deck cargo. |
@@ -39,8 +42,7 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `resistance` (Resistance and effective power) | Calm-water resistance and effective power at speeds in equal steps, by Holtrop-Mennen (1982), the Delft yacht series (DSYHS) or van Oortmerssen, with the inputs measured on the hull: at a draft or a loading condition. With no hull bodies, the `appendage` bodies of the assembly give the appendage area. A note, and a drawing with the charts and the table. See [docs/resistance.md](../docs/resistance.md). A long job. |
 | `propulsion` (Propulsion, power and range) | The resistance (as `resistance`), then a B-series propeller (single or twin screw) with Holtrop's w, t and ηR: J, η0, rpm, thrust, torque, PD, PS and PB at each speed, a Keller check, and the fuel use and range from the fuel tanks of the condition. A note, and a drawing with the power and range charts and the table. See [docs/propulsion.md](../docs/propulsion.md). A long job. |
 | `planing` (Planing hull resistance (Savitsky)) | Savitsky (1964) for a planing hull: the running trim, wetted lengths, RT and PE at each speed, from a loading condition or a given weight and G. The chine beam and the deadrise are measured at the LCG unless the form gives them. A note, and a drawing with the resistance and trim charts and the table. See [docs/planing.md](../docs/planing.md). |
-| `cfd-case` (OpenFOAM resistance case) | An OpenFOAM case (openfoam.org 13, `incompressibleVoF`) of the hull at the draft or the loading condition: the meshes, one run for each speed, an optional mesh study, and `Allrun`. In a folder of the export folder. A note. See [docs/cfd.md](../docs/cfd.md). A long job. |
-| `cfd-import` (CFD results) | Reads the forces of the runs of a `cfd-case` folder: RT, CT, PE, the mesh study, and Holtrop at the same speeds. A note, and a drawing with the chart and the table. |
+| `cfd` (OpenFOAM resistance (case and results)) | **Step** "Make the OpenFOAM case": an OpenFOAM case (openfoam.org 13, `incompressibleVoF`) of the hull at the draft or the loading condition: the meshes, one run for each speed, an optional mesh study, and `Allrun`. In a folder of the export folder. A note. **Step** "Read the results": reads the forces of the runs of a case folder: RT, CT, PE, the mesh study, and Holtrop at the same speeds; a note, and a drawing with the chart and the table. Before v0.5.0 these were two entries, `cfd-case` and `cfd-import`. See [docs/cfd.md](../docs/cfd.md). A long job. |
 | `assembly-role` (Assembly role) | Sets the role of one component of an assembly (the property `shipshape.role`), and the mass and centre of a mass item. See [docs/assembly.md](../docs/assembly.md). |
 | `assembly-weights` (Weights from assembly) | The lightship weight groups of an assembly (one for each top-level sub-assembly), the hull from the roles or an envelope made from plates, the floating position of the lightship, the radii of gyration and a roll period, and the compartments. It can put the groups in the loading data, and make the drawing "Shipshape assembly" (the weight table by group). An empty **Hull bodies** selection in any other entry takes the bodies with the role `envelope` or `appendage`. A long job. |
 | `baseline` (Baseline (save, import, export)) | Saves the inputs and results of the design (each loading condition: equilibrium, GZ, criteria) as a named baseline in the design. Also imports a baseline JSON, exports one to the export folder, removes one, or lists them. See [docs/assembly.md](../docs/assembly.md#baseline-and-compare-as-08-as-09). A long job. |
@@ -195,6 +197,25 @@ of its free surface at that level.
 In **Stability**, a **Loading condition** name gives Δ, LCG, TCG, KG and FSM from the data. The
 typed numbers are then not used.
 
+### Damage fields (v0.5.0)
+
+SolidCraft allows 32 entries in a plugin. So the damage cases are a field of `compartment`, and
+the floodable length is an analysis of `damage-stability`.
+
+- **Compartment**: **Name**, **Compartment body** (or a box: **Box x from** to **Box z to**, m),
+  **Permeability μ** (default 0.95), **Damage cases with this compartment**: names with `,`
+  between. Blank: no change. `-`: in no case. A case with no compartments left is removed.
+- **Damaged stability**, analysis **Damage case**: **Loading condition**, **Damage case** (the
+  name of a case, or of one compartment), **Last heel** (default 60°) and **Heel step**, to the
+  side of the list. The downflooding points of the loading data and of the form are the
+  openings.
+- **Damaged stability**, analysis **Floodable length curve**: a **Loading condition** (or
+  displacement, LCG and KG), **Permeability μ**, **Compartment centres** (m from AP, with `,`
+  between; blank: 9 equal steps along the margin line) and **Margin line below the deck edge**
+  (default 76 mm). The margin line uses the deck edge at 11 stations. Each centre needs about 7
+  to 10 equilibrium solutions. On the 100 ft hull the Python run takes about 6 min for each
+  centre; the plugin makes the same host calls.
+
 ### Lightship and KG estimate
 
 See [docs/lightship.md](../docs/lightship.md) for the method, the limits and an example.
@@ -218,7 +239,7 @@ for a small steel vessel. They are not data of your vessel: set them from your s
 ### CFD export
 
 The plugin writes files only in one folder: the folder that you approve for it at Install (the
-folder grant `exports`, read and write; `cfd-import` reads the forces there). Install the package again after this change, and give the folder. If
+folder grant `exports`, read and write; `cfd` (step Read the results) reads the forces there). Install the package again after this change, and give the folder. If
 the plugin has no folder, the entry stops with "permission denied: files.write:exports".
 
 - **File name (no extension)**: default `hull`. The entry writes `hull.stl` and `hull.json`.
