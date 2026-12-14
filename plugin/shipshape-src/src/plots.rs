@@ -17,6 +17,7 @@ pub const STAB: &str = "Shipshape stability";
 pub const KN: &str = "Shipshape KN";
 pub const RESISTANCE: &str = "Shipshape resistance";
 pub const PROPULSION: &str = "Shipshape propulsion";
+pub const PLANING: &str = "Shipshape planing";
 pub const CFD: &str = "Shipshape CFD";
 
 /// True when the check box `key` is on.
@@ -445,4 +446,38 @@ pub fn cfd(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginEr
     let title = format!("CFD resistance: {hull}. OpenFOAM incompressibleVoF, hull fixed. L {:.2} m, T {:.3} m, S {:.1} m².",
                         f(&st["L"]), f(&st["T"]), f(&st["S"]));
     draw::publish(CFD, &title, art).map(Some)
+}
+
+/// `planing`: RT and trim against speed, and the table.
+pub fn planing(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginError> {
+    let (curves, tab) = (on(p, "draw_chart"), on(p, "draw_table"));
+    let rows: Vec<Value> = arr(&out["rows"]).into_iter().filter(|r| r["tau"].is_number()).collect();
+    if (!curves && !tab) || rows.is_empty() {
+        return Ok(None);
+    }
+    let charts = curves && rows.len() >= 2;
+    let mut art = Art::default();
+    let mut slots = draw::panels(2 * charts as usize + tab as usize).into_iter();
+    let pts = |k: &str| rows.iter().map(|r| [f(&r["speed"]), f(&r[k])]).collect::<Vec<_>>();
+    if charts {
+        let r = slots.next().unwrap();
+        let s = vec![Series { label: "RT".into(), points: pts("rt"), kind: "visible", label_at: None },
+                     Series { label: "Df".into(), points: pts("df"), kind: "thin", label_at: None }];
+        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Resistance", "Speed (kn)", "R (kN)", &s, None, None);
+        let r = slots.next().unwrap();
+        let s = vec![Series { label: "Trim".into(), points: pts("tau"), kind: "visible", label_at: None }];
+        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Running trim", "Speed (kn)", "Trim (deg)", &s, None, None);
+    }
+    if tab {
+        let r = slots.next().unwrap();
+        let c = |h: &str, k: &str, dp: usize| (h.to_string(), col(&rows, k, dp));
+        table(&mut art, r, "Planing", &[
+            c("V (kn)", "speed", 1), c("CV", "cv", 2), c("Trim (deg)", "tau", 2), c("Lambda", "lam", 2), c("LK (m)", "lk", 2),
+            c("LC (m)", "lc", 2), c("Df (kN)", "df", 2), c("RT (kN)", "rt", 2), c("PE (kW)", "pe", 1), c("RT/W", "rt_w", 3),
+        ]);
+    }
+    let i = &out["inputs"];
+    let title = format!("Planing resistance: {hull}. Savitsky (1964). W {:.2} t, b {:.3} m, deadrise {:.1} deg, LCG {:.3} m from the transom.",
+                        f(&i["displacement"]), f(&i["beam"]), f(&i["deadrise"]), f(&i["lcg"]));
+    draw::publish(PLANING, &title, art).map(Some)
 }

@@ -531,6 +531,17 @@ fuel: the fuel use, the endurance and the range.
 **Limits:** B-series range (Z 2 to 7, AE/A0 0.30 to 1.05, P/D 0.5 to 1.4); fixed pitch, open
 propellers; Holtrop's w and t are statistics of ships; one SFC for all loads.
 
+### Planing hull resistance
+
+**Plugin:** `planing`. **Python:** `shipshape planing`, `planing.savitsky`. See [planing.md](planing.md)
+for the inputs, the method, the limits and the published check.
+
+**Outputs:** for each speed, CV, the running trim τ, λ, the wetted keel and chine lengths, the
+transom draft, Df, RT, PE and RT/Δ.
+
+**Limits:** CV 0.6 to 13 (below 1.5: not planing yet), trim 2° to 15°, λ up to 4, deadrise 10° to
+30°. No hump-speed method, porpoising check, steps, flaps or waves in this version.
+
 ### CFD resistance with OpenFOAM
 
 **Plugin:** `cfd-case` and `cfd-import`. **Python:** `shipshape cfd-case`, `shipshape cfd-import`,

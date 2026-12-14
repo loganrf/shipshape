@@ -393,7 +393,7 @@ fn below(hull: &Hull, names: &[String], t: f64, xm: Option<f64>) -> Result<Vec<B
 
 /// Half-breadths (mm) at the points (x, z) in mm, by bisection with `inspect.classify_points`,
 /// as `offsets.offsets`.
-fn half_breadths(hull: &Hull, whole: &[Body], pts: &[(f64, f64)]) -> Result<Vec<f64>, PluginError> {
+pub fn half_breadths(hull: &Hull, whole: &[Body], pts: &[(f64, f64)]) -> Result<Vec<f64>, PluginError> {
     let fr = hull.frame;
     let y_out = whole.iter().map(|b| { let y = fr.extent(b.lo, b.hi, 1); y.0.abs().max(y.1.abs()) })
         .fold(0.0, f64::max) * 1.01 + 1.0;
