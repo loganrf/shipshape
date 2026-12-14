@@ -159,6 +159,29 @@ pub fn chart(art: &mut Art, r: Rect, title: &str, x_title: &str, y_title: &str, 
     map
 }
 
+/// Callouts on a chart: a small diamond at each point (data units, through `map`) and its text
+/// up and to the left, with a thin leader. Texts do not cover each other.
+pub fn callouts(art: &mut Art, map: &dyn Fn(f64, f64) -> [f64; 2], marks: &[(String, f64, f64)]) {
+    let mut labels = Labels::default();
+    let d = 1.0;
+    for (_, x, y) in marks {
+        if x.is_finite() && y.is_finite() {
+            let p = map(*x, *y);
+            labels.keep([p[0] - d, p[1] - d, p[0] + d, p[1] + d]);
+        }
+    }
+    for (text, x, y) in marks {
+        if !(x.is_finite() && y.is_finite()) {
+            continue;
+        }
+        let p = map(*x, *y);
+        art.line(&[[p[0] - d, p[1]], [p[0], p[1] + d], [p[0] + d, p[1]], [p[0], p[1] - d], [p[0] - d, p[1]]], "visible");
+        let at = [p[0] - 2.5, p[1] + 5.0];
+        art.line(&[[p[0] - 0.7, p[1] + 0.7], [at[0] + 0.3, at[1] - CAP_SMALL * 0.5]], "thin");
+        labels.put(art, [at[0] + 0.3, at[1] - CAP_SMALL * 0.5], at, text, CAP_SMALL, "right");
+    }
+}
+
 /// Names placed on a view so that they do not overlap: each name goes at its point or, if that
 /// place is taken, at the nearest free place above or below it, with a thin leader line back to
 /// the point. A text is centred vertically on its `at`.

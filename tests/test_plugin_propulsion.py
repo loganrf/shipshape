@@ -79,6 +79,20 @@ def test_100ft_condition_fuel_tanks(hull100):
     assert only["fuel"]["mass"] == pytest.approx(res["fuel"]["mass"] / 2, rel=1e-3)
 
 
+def test_100ft_cruise_and_top_speed_marks(hull100):
+    """Cruise and top speeds are added to the speeds and given (and marked on the charts)."""
+    res = entry(hull100, "propulsion", hull=HULL, forward="+Y", draft_mm=1200.0, speed_first_kn=6, speed_last_kn=10,
+                speed_count=3, diameter_mm=900, hub_mm=550, fuel_t=8.0, cruise_speed_kn=9, top_speed_kn=11.5,
+                draw_chart=True)
+    speeds = [q["speed"] for q in res["result"]["points"]]
+    assert speeds == pytest.approx([6, 8, 9, 10, 11.5])
+    cruise, top = res["marked"]
+    assert (cruise["name"], top["name"]) == ("Cruise", "Top")
+    q9 = res["result"]["points"][2]
+    assert cruise["pb_kw"] == q9["pb_kw"] and cruise["range_nm"] == q9["range_nm"] and cruise["pe"] == q9["pe"]
+    assert res["drawing"]["name"] == "Shipshape propulsion"
+
+
 def test_errors(hull100):
     with pytest.raises(Exception, match="no P/D"):
         entry(hull100, "propulsion", hull=HULL, forward="+Y", draft_mm=1200.0, speed_first_kn=9, speed_last_kn=9,

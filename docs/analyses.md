@@ -476,6 +476,7 @@ scantlings.
 | Draft at even keel | **Draft, even keel** | `--draft` | Plugin: mm. Python: m | Plugin: 1000 mm |
 | Loading condition (in place of the draft) | **Loading condition** | `--loading`, `--condition` | - | None |
 | Speeds | **First speed**, **Last speed**, **Speeds** | `--speeds a:b:step` | kn | 2 to 12 kn, 11 speeds |
+| Cruise and top speed | **Cruise speed**, **Top speed** | `--cruise-speed`, `--top-speed` | kn | 0 (none). Added to the speeds. The JSON gives their values under `marked`; the charts mark them with callouts (such as "Cruise 9 kn: 35.2 kW") |
 | Stop at the hull speed | **Stop at the hull speed** | `--hull-speed` | - | Off. On: speeds above 1.34 √LWL (LWL in ft, about Fn 0.40) are left out, and the hull speed is the last speed |
 | Stern shape (Cstern) | **Stern shape** | `--stern` | - | normal. Also u, v, pram |
 | Appendages | **Appendage bodies** or **Appendage wetted area** | `--appendages` or `--sapp` | m² | None. With no hull bodies: the bodies with the role `appendage` |
@@ -548,10 +549,14 @@ the installed brake power gets a note. A run with no appendage wetted area gets 
 for the inputs, the method, the limits and the published check.
 
 **Outputs:** for each speed, CV, the running trim τ, λ, the wetted keel and chine lengths, the
-transom draft, Df, RT, PE and RT/Δ.
+transom draft, Df, RT, PE and RT/Δ. Near the hump (Fn∇ 1 and more): the Blount-Fox factor M and
+RT B-F = M × RT. The porpoising limit trim (Day and Haag, in Savitsky 1964) and a note when the
+trim is above it. **Cruise speed** and **Top speed** (`--cruise-speed`, `--top-speed`) are added
+to the speeds and marked on the resistance chart, as for `resistance`.
 
 **Limits:** CV 0.6 to 13 (below 1.5: not planing yet), trim 2° to 15°, λ up to 4, deadrise 10° to
-30°. No hump-speed method, porpoising check, steps, flaps or waves in this version.
+30°. Porpoising data: √(CLβ/2) 0.13 to 0.30, deadrise 0° to 20°. No steps, flaps or waves in this
+version.
 
 ### CFD resistance with OpenFOAM
 
