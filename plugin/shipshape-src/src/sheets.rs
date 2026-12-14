@@ -263,6 +263,19 @@ pub fn arrangement(p: &Value, hull: &Hull, whole: &[Body], all: &[Body]) -> Resu
         art.line(&[pl(x, y0 - over), pl(x, y1 + over)], "thin");
     }
 
+    // All names go through draw::Labels, so that they do not overlap.
+    let mut labels = draw::Labels::default();
+    // The letters that SolidCraft draws at the ends of each section line, and the names of
+    // the views and the reference lines, stay clear of the names.
+    for x in &cuts {
+        let (a, b) = (pp(*x, z1), pp(*x, z0));
+        labels.keep([a[0] - 1.5, a[1], a[0] + 7.0, a[1] + 10.0]);
+        labels.keep([b[0] - 1.5, b[1] - 10.0, b[0] + 7.0, b[1]]);
+    }
+    for (q, n) in [([p0[0], top + 7.0], 25), ([q0[0], top - d - gap_y + 7.0], 20)] {
+        labels.keep([q[0], q[1] - CAP, q[0] + draw::text_width(n, CAP), q[1] + CAP]);
+    }
+
     // The sub-assemblies (A5): a box round the bodies of each weight group, its name and mass,
     // and its centre of gravity. Only in a design that has roles.
     let mut groups: Vec<String> = Vec::new();
@@ -283,12 +296,14 @@ pub fn arrangement(p: &Value, hull: &Hull, whole: &[Body], all: &[Body]) -> Resu
                     art.line(&[pp(rx.0, rz.0), pp(rx.1, rz.0), pp(rx.1, rz.1), pp(rx.0, rz.1), pp(rx.0, rz.0)], "thin");
                     art.line(&[pl(rx.0, ry.0), pl(rx.1, ry.0), pl(rx.1, ry.1), pl(rx.0, ry.1), pl(rx.0, ry.0)], "thin");
                     // The name goes above the box in the profile and in the plan.
-                    art.text([pp(rx.0, rz.1)[0], pp(rx.0, rz.1)[1] + 1.8], &label, CAP_SMALL, "left");
-                    art.text([pl(rx.0, ry.1)[0], pl(rx.0, ry.1)[1] + 1.8], &label, CAP_SMALL, "left");
+                    for q in [pp(rx.0, rz.1), pl(rx.0, ry.1)] {
+                        labels.put(&mut art, q, [q[0], q[1] + 1.8], &label, CAP_SMALL, "left");
+                    }
                 } else {
                     // A mass item with no body: its name at its centre of gravity.
-                    art.text([pp(c[0], c[2])[0] + 2.0, pp(c[0], c[2])[1]], &label, CAP_SMALL, "left");
-                    art.text(clear([pl(c[0], c[1])[0] + 2.0, pl(c[0], c[1])[1]]), &label, CAP_SMALL, "left");
+                    let (a, b) = (pp(c[0], c[2]), pl(c[0], c[1]));
+                    labels.put(&mut art, a, [a[0] + 2.0, a[1]], &label, CAP_SMALL, "left");
+                    labels.put(&mut art, b, clear([b[0] + 2.0, b[1]]), &label, CAP_SMALL, "left");
                 }
                 // The centre of gravity: a circle with a cross, as a weight symbol.
                 for q in [pp(c[0], c[2]), pl(c[0], c[1])] {
@@ -299,6 +314,7 @@ pub fn arrangement(p: &Value, hull: &Hull, whole: &[Body], all: &[Body]) -> Resu
                     art.line(&ring, "visible");
                     art.line(&[[q[0] - 1.5, q[1]], [q[0] + 1.5, q[1]]], "visible");
                     art.line(&[[q[0], q[1] - 1.5], [q[0], q[1] + 1.5]], "visible");
+                    labels.keep([q[0] - 1.5, q[1] - 1.5, q[0] + 1.5, q[1] + 1.5]);
                 }
                 groups.push(name);
             }
@@ -307,19 +323,8 @@ pub fn arrangement(p: &Value, hull: &Hull, whole: &[Body], all: &[Body]) -> Resu
 
     // The tanks and the weight items of the loading data.
     let mut names = 0;
-    let mut labels = draw::Labels::default();
     if p["labels"].as_bool().unwrap_or(true) {
         let mut tank_names: Vec<(String, [f64; 2], [f64; 2])> = Vec::new();
-        // The letters that SolidCraft draws at the ends of each section line, and the names of
-        // the views and the reference lines, stay clear of the names.
-        for x in &cuts {
-            let (a, b) = (pp(*x, z1), pp(*x, z0));
-            labels.keep([a[0] - 1.5, a[1], a[0] + 7.0, a[1] + 10.0]);
-            labels.keep([b[0] - 1.5, b[1] - 10.0, b[0] + 7.0, b[1]]);
-        }
-        for (q, n) in [([p0[0], top + 7.0], 25), ([q0[0], top - d - gap_y + 7.0], 20)] {
-            labels.keep([q[0], q[1] - CAP, q[0] + draw::text_width(n, CAP), q[1] + CAP]);
-        }
         let doc = loading::load()?;
         let body_box = |name: &str| all.iter().find(|b| b.name == name)
             .map(|b| (fr.extent(b.lo, b.hi, 0), fr.extent(b.lo, b.hi, 1), fr.extent(b.lo, b.hi, 2)));
