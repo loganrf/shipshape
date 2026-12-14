@@ -38,6 +38,7 @@ pub mod bonjean;
 pub mod cfd;
 pub mod compare;
 pub mod criteria;
+pub mod dialog;
 pub mod draw;
 pub mod export;
 pub mod frame;
@@ -73,7 +74,9 @@ impl Guest for Plugin {
     fn execute(entry: String, params: String) -> Result<String, PluginError> {
         host::reset_calls();
         let start = limits::get();
-        let p: Value = serde_json::from_str(&params).map_err(|e| invalid("params", e))?;
+        let mut p: Value = serde_json::from_str(&params).map_err(|e| invalid("params", e))?;
+        dialog::normalize(&entry, &mut p)?;
+        let p = p;
         let mut result = match entry.as_str() {
             "hydro-table" => hydro_table(&p)?,
             "stab-gz" => stab_gz(&p)?,
@@ -1484,6 +1487,12 @@ fn drafts(p: &Value) -> Result<Vec<f64>, PluginError> {
 
 pub fn invalid(field: &str, reason: impl ToString) -> PluginError {
     PluginError::InvalidInput(FieldFailure { field: field.into(), reason: reason.to_string() })
+}
+
+impl exports::craft::plugin::dialog_provider::Guest for Plugin {
+    fn update_fields(entry: String, values: String) -> Result<String, PluginError> {
+        dialog::update_fields(&entry, &values)
+    }
 }
 
 export!(Plugin);

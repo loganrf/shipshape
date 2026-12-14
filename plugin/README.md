@@ -10,6 +10,7 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `shipshape-src/` | The Rust crate that builds the component |
 | `shipshape-src/wit/deps/` | The WIT files from SolidCraft's source at tag `v0.62.0`, unchanged (as in `spike/`). They are the same at `v0.64.0`. |
 | `hosts.json`, `hosts.py` | The supported SolidCraft versions ([docs/solidcraft-versions.md](../docs/solidcraft-versions.md)) |
+| `dialogs.py` | Writes the dialog layout (sections, conditions, unit choices) into `plugin.json` ([docs/dialogs.md](../docs/dialogs.md)) |
 | `build.sh`, `package.sh` | Build the component; make `dist/shipshape.zip` for Install, or one zip for each SolidCraft version (`package.sh --all`) |
 
 ## Entries
@@ -26,7 +27,7 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `loading-data` (Loading data) | Shows all the loading data in a note. It can also add or replace the data from JSON, and set the downflooding points. |
 | `windage-item` (Windage item) | Adds, changes or removes one windage item of the weather criterion: a deckhouse, mast, sail or deck cargo. |
 | `weather-inputs` (Weather criterion settings) | Sets the other inputs of the IS Code 2.3 weather criterion in the loading data. **Windage from the assembly** uses the side silhouette of the assembly as the windage area. |
-| `drawing-units` (Drawing units) | Sets the units of the numbers on the Shipshape drawings: m or ft, t, kg or LT, and mm, cm, m, in or ft for offsets and plate thickness. The design keeps them. |
+| `drawing-units` (Drawing units) | Sets the units of the numbers on the Shipshape drawings: m or ft, t, kg or LT, and mm, cm, m, in or ft for offsets and plate thickness. The design keeps them. The entry dialogs use the same units for their numbers in m, t and m² ([docs/dialogs.md](../docs/dialogs.md)). |
 | `lightship-estimate` (Lightship and KG estimate) | An early estimate of the structure weight from the plating areas of the hull, and the lightship with the lightship weight items: mass, LCG, KG, the floating position and the deadweight to the DWL. It can put the estimate in the loading data. A long job. |
 | `loading-report` (Loading conditions report) | Δ, LCG, TCG, KG and FSM of each loading condition, in a note and a drawing. A long job. |
 | `export-cfd` (CFD export (STL)) | Writes the hull as a closed binary STL, with a sidecar JSON and, if you select it, an OpenFOAM case stub. A long job. |

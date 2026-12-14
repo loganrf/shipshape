@@ -1,0 +1,158 @@
+{
+  "hull-setup": {
+    "numbers": {
+      "length_unit": [
+        "loa_m",
+        "lwl_m",
+        "lbp_m",
+        "beam_m",
+        "bwl_m",
+        "depth_m",
+        "draft_m",
+        "sheer_ap_m",
+        "sheer_fp_m",
+        "keel_rise_m",
+        "transom_width_m",
+        "transom_height_m",
+        "waterline_spacing_m",
+        "buttock_spacing_m",
+        "bilge_radius_m",
+        "chine_height_m",
+        "target_lcb_m"
+      ]
+    },
+    "lists": [
+      "custom_stations",
+      "waterlines",
+      "buttocks"
+    ]
+  },
+  "hydro-table": {
+    "numbers": {
+      "mass_unit": [
+        "dwl_t"
+      ]
+    },
+    "lists": []
+  },
+  "stab-gz": {
+    "numbers": {
+      "length_unit": [
+        "kg_m",
+        "lcg_m",
+        "tcg_m"
+      ],
+      "mass_unit": [
+        "displacement_t"
+      ]
+    },
+    "lists": []
+  },
+  "kn-table": {
+    "numbers": {
+      "mass_unit": [
+        "first_t",
+        "last_t"
+      ]
+    },
+    "lists": []
+  },
+  "resistance": {
+    "numbers": {
+      "area_unit": [
+        "sapp_m2"
+      ]
+    },
+    "lists": []
+  },
+  "propulsion": {
+    "numbers": {
+      "mass_unit": [
+        "fuel_t"
+      ],
+      "area_unit": [
+        "sapp_m2"
+      ]
+    },
+    "lists": []
+  },
+  "planing": {
+    "numbers": {
+      "length_unit": [
+        "lcg_m",
+        "vcg_m",
+        "f_m"
+      ],
+      "mass_unit": [
+        "displacement_t"
+      ]
+    },
+    "lists": []
+  },
+  "weight-item": {
+    "numbers": {
+      "length_unit": [
+        "lcg_m",
+        "tcg_m",
+        "vcg_m"
+      ],
+      "mass_unit": [
+        "mass_t"
+      ]
+    },
+    "lists": []
+  },
+  "tank": {
+    "numbers": {
+      "length_unit": [
+        "box_x_from_m",
+        "box_x_to_m",
+        "box_y_from_m",
+        "box_y_to_m",
+        "box_z_from_m",
+        "box_z_to_m"
+      ]
+    },
+    "lists": []
+  },
+  "windage-item": {
+    "numbers": {
+      "length_unit": [
+        "z_m"
+      ],
+      "area_unit": [
+        "area_m2"
+      ]
+    },
+    "lists": []
+  },
+  "weather-inputs": {
+    "numbers": {
+      "area_unit": [
+        "bilge_keel_area_m2"
+      ]
+    },
+    "lists": []
+  },
+  "lightship-estimate": {
+    "numbers": {},
+    "lists": [
+      "bulkheads",
+      "inner_decks"
+    ]
+  },
+  "export-cfd": {
+    "numbers": {
+      "length_unit": [
+        "lcg_m"
+      ]
+    },
+    "lists": []
+  },
+  "arrangement-drawing": {
+    "numbers": {},
+    "lists": [
+      "sections"
+    ]
+  }
+}
