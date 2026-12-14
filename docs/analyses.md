@@ -497,7 +497,11 @@ CSV (the table) or JSON (the measured inputs, the inputs used and the table).
 
 **Limits:**
 
-- The method is for displacement hulls. A row above Fn 0.45 gets a note.
+- The method is for displacement hulls. A row above Fn 0.45 gets a note, with the speed of
+  Fn 0.45 in knots. A row above Fn 0.5 gets a note: the hump is not in the method.
+- A hull outside the 1982 data (Cp 0.55 to 0.85, L/B 3.9 to 9.5, B/T 2.1 to 4.0) or with
+  1+k1 above 1.5 gets a note. A row with Rn below 1 × 10⁶ gets a note (laminar flow).
+- An input that cannot give a result (∇ 0, Cb above 1) stops the run. See [validity.md](validity.md).
 - The hull is measured upright. A trim changes only TF and TA.
 - One 1+k2 for all appendages.
 - Holtrop's correlation allowance is for ships. It is large for a small craft.
@@ -522,6 +526,7 @@ same as above.
 | Keller K | **Keller K** | `--keller-k` | - | 0.2 single, 0.1 twin screw |
 | Shaft, gearbox or drive efficiency | **Shaft efficiency**, **Gearbox or electric drive efficiency** | `--eta-s`, `--eta-g` | - | 0.99, 1.0 |
 | Full-scale correction | **Full-scale correction of the propeller** | `--no-scale` (off) | - | On |
+| Installed brake power | **Installed brake power of all engines or motors** | `--max-power` | kW | No check |
 | Fuel | **Fuel on board** or **Fuel tanks** | `--fuel-mass` or `--fuel-tanks` | t | Tanks named FO... or ...fuel... in the condition |
 | SFC, reserve, other loads, sea margin | **SFC**, **Fuel reserve**, **Other loads**, **Sea margin** | `--sfc`, `--reserve`, `--aux-kw`, `--margin` | g/kWh, %, kW, % | 210, 10, 0, 15 |
 | Drawings | **Drawing: power and range charts**, **Drawing: table** | - | - | Off |
@@ -531,7 +536,8 @@ thrust and torque of one propeller, PD, PS and PB of all propellers, the Keller 
 fuel: the fuel use, the endurance and the range.
 
 **Limits:** B-series range (Z 2 to 7, AE/A0 0.30 to 1.05, P/D 0.5 to 1.4); fixed pitch, open
-propellers; Holtrop's w and t are statistics of ships; one SFC for all loads.
+propellers; Holtrop's w and t are statistics of ships; one SFC for all loads. A speed that needs more than
+the installed brake power gets a note. A run with no appendage wetted area gets a note.
 
 ### Planing hull resistance
 
