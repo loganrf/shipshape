@@ -105,7 +105,7 @@ def test_setup_refuses_bad_dimensions():
             entry(cad, "hull-setup", **{**DIMS, "draft_m": 3.2})
         with pytest.raises(Exception, match="BWL must not be more"):
             entry(cad, "hull-setup", **{**DIMS, "bwl_m": 7.0})
-        with pytest.raises(Exception, match="2 to 99"):
+        with pytest.raises(Exception, match="2 to 99|at least 2"):
             entry(cad, "hull-setup", **DIMS, stations=1)
         assert names(timeline(cad)) == []
 

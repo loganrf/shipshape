@@ -81,14 +81,14 @@ LAYOUT = {
     "resistance": [
         ("Hull and method", ["hull", "density", "method", "stern"]),
         ("Draft or loading", ["condition", "draft_mm"]),
-        ("Speeds", ["speed_first_kn", "speed_last_kn", "speed_count"]),
+        ("Speeds", ["speed_first_kn", "speed_last_kn", "speed_count", "hull_speed"]),
         ("Appendages", ["appendages", "sapp_m2", "k2"]),
         ("Holtrop formulas in place of measured values", ["ie_formula", "s_formula"]),
     ],
     "propulsion": [
         ("Hull and method", ["hull", "density", "method", "stern"]),
         ("Draft or loading", ["condition", "draft_mm"]),
-        ("Speeds", ["speed_first_kn", "speed_last_kn", "speed_count", "design_speed_kn"]),
+        ("Speeds", ["speed_first_kn", "speed_last_kn", "speed_count", "hull_speed", "design_speed_kn"]),
         ("Appendages", ["appendages", "sapp_m2", "k2"]),
         ("Holtrop formulas in place of measured values", ["ie_formula", "s_formula"]),
         ("Propeller", ["screws", "diameter_mm", "blades", "hub_mm", "ear", "pitch_ratio", "rpm", "keller_k", "scale"]),

@@ -474,6 +474,7 @@ scantlings.
 | Draft at even keel | **Draft, even keel** | `--draft` | Plugin: mm. Python: m | Plugin: 1000 mm |
 | Loading condition (in place of the draft) | **Loading condition** | `--loading`, `--condition` | - | None |
 | Speeds | **First speed**, **Last speed**, **Speeds** | `--speeds a:b:step` | kn | 2 to 12 kn, 11 speeds |
+| Stop at the hull speed | **Stop at the hull speed** | `--hull-speed` | - | Off. On: speeds above 1.34 √LWL (LWL in ft, about Fn 0.40) are left out, and the hull speed is the last speed |
 | Stern shape (Cstern) | **Stern shape** | `--stern` | - | normal. Also u, v, pram |
 | Appendages | **Appendage bodies** or **Appendage wetted area** | `--appendages` or `--sapp` | m² | None. With no hull bodies: the bodies with the role `appendage` |
 | Appendage form factor 1+k2 | **Appendage form factor 1+k2** | `--k2` | - | 1.5 |
