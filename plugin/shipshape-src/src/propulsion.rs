@@ -222,7 +222,11 @@ fn invalid(reason: String) -> PluginError {
     crate::invalid("propeller", reason)
 }
 
-pub fn propulsion(p: &Particulars, rows: &[Value], prop: &Propeller, design_speed: Option<f64>, fuel: Option<&Fuel>) -> Result<Value, PluginError> {
+pub fn propulsion(p: &Particulars, rows: &[Value], prop: &Propeller, design_speed: Option<f64>, fuel: Option<&Fuel>,
+                  max_power_kw: Option<f64>) -> Result<Value, PluginError> {
+    if max_power_kw.is_some_and(|m| !(m > 0.0)) {
+        return Err(crate::invalid("max_power_kw", "the installed power must be above 0"));
+    }
     let rows: Vec<&Value> = rows.iter().filter(|r| num(&r["v"]) > 0.0).collect();
     if rows.is_empty() {
         return Err(crate::invalid("speed_first_kn", "no speed above 0"));
@@ -235,6 +239,10 @@ pub fn propulsion(p: &Particulars, rows: &[Value], prop: &Propeller, design_spee
     }
     if prop.hub_height() + d / 2.0 > p.ta {
         notes.push("the propeller tip comes above the waterline at AP".into());
+    }
+    if p.sapp <= 0.0 {
+        notes.push("SAPP is 0: RT has no drag of shafts, struts, rudders or thruster bodies; \
+                    give the appendages, they can be a large part of RT on a small craft".into());
     }
     let ds = design_speed.unwrap_or_else(|| rows.iter().map(|r| num(&r["speed"])).fold(f64::MIN, f64::max));
     let drow = *rows.iter().min_by(|a, b| (num(&a["speed"]) - ds).abs().total_cmp(&(num(&b["speed"]) - ds).abs())).unwrap();
@@ -306,6 +314,9 @@ pub fn propulsion(p: &Particulars, rows: &[Value], prop: &Propeller, design_spee
             pn.push(format!("J = {j:.3} is near the end of the B-series data"));
         }
         let speed = num(&r["speed"]);
+        if let Some(m) = max_power_kw.filter(|m| pb > *m) {
+            pn.push(format!("PB {pb:.3} kW is above the installed power {m:.3} kW: the ship cannot make {speed:.2} kn"));
+        }
         let (fkh, end, range) = match fuel {
             Some(f) => {
                 let fkh = (pb * (1.0 + f.margin / 100.0) + f.aux_kw) * f.sfc / 1e3;
@@ -337,8 +348,10 @@ pub fn text(title: &str, res: &Value, cond: &Value, fuel: &Value) -> String {
         out.push_str(&format!("Fuel {:.2} t, SFC {} g/kWh, reserve {} %, sea margin {} %, other loads {} kW\n",
             n(&fuel["mass"]), n(&fuel["sfc"]), n(&fuel["reserve"]), n(&fuel["margin"]), n(&fuel["aux_kw"])));
     }
-    out.push_str("V (kn)  w      t      J      η0     ηD     rpm     PB (kW)  Range (nm)\n");
     let pts = res["points"].as_array().cloned().unwrap_or_default();
+    let (k, pu) = if pts.iter().map(|q| n(&q["pb_kw"])).fold(0.0, f64::max) < 1.0 { (1e3, "W") } else { (1.0, "kW") };
+    out.push_str(&format!("V (kn)  w      t      J      η0     ηD     rpm     PB ({pu})  Range (nm)\n"));
+    let pts = crate::resistance::scaled(&pts, &["pb_kw"], k);
     for q in &pts {
         let range = q["range_nm"].as_f64().map(|v| format!("{v:.0}")).unwrap_or_else(|| "-".into());
         out.push_str(&format!("{:6.2}  {:.3}  {:.3}  {:.3}  {:.3}  {:.3}  {:6.1}  {:7.1}  {range}\n",
