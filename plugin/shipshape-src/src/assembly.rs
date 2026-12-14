@@ -19,6 +19,8 @@ pub const ROLE_KEY: &str = "shipshape.role";
 pub const MASS_KEY: &str = "shipshape.mass_kg";
 pub const CG_KEY: &str = "shipshape.cg_mm";
 pub const ROLES: [&str; 8] = ["envelope", "weight", "mass-item", "appendage", "tank", "opening", "windage", "ignore"];
+/// The roles of the bodies in the windage silhouette (AS-10).
+pub const WINDAGE_ROLES: [&str; 5] = ["envelope", "weight", "mass-item", "appendage", "windage"];
 /// The names of the assembly's weight items in the loading data start with this.
 pub const PREFIX: &str = "Assembly: ";
 pub const CONDITION: &str = "Lightship (assembly)";
@@ -210,6 +212,63 @@ fn suffix(name: &str, occ: &BTreeMap<String, i64>) -> Option<String> {
 
 /// Read the assembly (AS-01 to AS-06). `body_roles`: body name → role, in place of the
 /// component's role.
+type T3 = [[f64; 3]; 3];
+
+fn t3(v: &Value) -> Option<T3> {
+    let r = |i: usize| -> Option<[f64; 3]> {
+        let row = v.get(i)?;
+        Some([row.get(0)?.as_f64()?, row.get(1)?.as_f64()?, row.get(2)?.as_f64()?])
+    };
+    Some([r(0)?, r(1)?, r(2)?])
+}
+
+/// The inertia tensor (g·mm², model axes, about the body's own centre) of each placed body, by
+/// the name that `inspect.measure` gives it (AS-07), as `assembly._inertia_map`.
+fn inertia_map(parts: &BTreeMap<i64, Part>, names: &BTreeMap<String, Value>) -> Result<BTreeMap<String, T3>, PluginError> {
+    let occ_name: BTreeMap<i64, String> = parts.values().flat_map(|p| p.occurrences.iter())
+        .filter_map(|o| Some((o["id"].as_i64()?, o["name"].as_str()?.to_string()))).collect();
+    let r = call("component.properties", json!({"component": 0, "descendants": true}))?;
+    let mut out = BTreeMap::new();
+    for b in r["bodies"].as_array().into_iter().flatten() {
+        let Some(t) = t3(&b["inertia_g_mm2"]) else { continue };
+        let name = b["name"].as_str().unwrap_or_default();
+        let path: Vec<String> = b["path"].as_array().into_iter().flatten()
+            .map(|i| occ_name.get(&i.as_i64().unwrap_or(-1)).cloned().unwrap_or_default()).collect();
+        let long = format!("{name} ({})", path.join("/"));
+        let key = if names.contains_key(&long) { long } else { name.to_string() };
+        if names.contains_key(&key) && !out.contains_key(&key) {
+            out.insert(key, t);
+        }
+    }
+    Ok(out)
+}
+
+/// A tensor in model axes (g·mm²) in the ship axes (t·m²), as JSON.
+fn ship_tensor(frame: &Frame, t: &T3) -> Value {
+    let s = frame.tensor_to_ship(*t);
+    json!(s.iter().map(|r| r.iter().map(|v| v * 1e-12).collect::<Vec<_>>()).collect::<Vec<_>>())
+}
+
+/// The parallel-axis term m·(|d|²·E − d·dᵀ).
+fn shift(m: f64, d: V3) -> T3 {
+    let dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    let mut t = [[0.0; 3]; 3];
+    for i in 0..3 {
+        for j in 0..3 {
+            t[i][j] = m * (if i == j { dd } else { 0.0 } - d[i] * d[j]);
+        }
+    }
+    t
+}
+
+fn add(a: &mut T3, b: &T3, k: f64) {
+    for i in 0..3 {
+        for j in 0..3 {
+            a[i][j] += k * b[i][j];
+        }
+    }
+}
+
 pub fn read(frame: &Frame, body_roles: &BTreeMap<String, String>) -> Result<Assembly, PluginError> {
     let parts = read_parts()?;
     let r = root(&parts);
@@ -251,10 +310,12 @@ pub fn read(frame: &Frame, body_roles: &BTreeMap<String, String>) -> Result<Asse
         bodies.push(BodyRef { name, component: cid, placement: path, group, roles: role, closed });
     }
 
+    let tensors = inertia_map(&parts, &info)?;
     let ship = |p: V3| { let s = frame.to_ship(p); [s[0] / 1e3, s[1] / 1e3, s[2] / 1e3] };
-    let line = |name: &str, group: &str, source: &str, material: &str, mass: f64, c: V3| json!({
+    let own = |name: &str| tensors.get(name).map(|t| ship_tensor(frame, t)).unwrap_or(Value::Null);
+    let line = |name: &str, group: &str, source: &str, material: &str, mass: f64, c: V3, inertia: Value| json!({
         "name": name, "group": group, "source": source, "material": material, "mass": mass,
-        "lcg": c[0], "tcg": c[1], "vcg": c[2]});
+        "lcg": c[0], "tcg": c[1], "vcg": c[2], "inertia": inertia});
     let mut lines = Vec::new();
     let mut items: BTreeMap<(i64, String), Vec<usize>> = BTreeMap::new();
     for (i, b) in bodies.iter().enumerate() {
@@ -280,7 +341,7 @@ pub fn read(frame: &Frame, body_roles: &BTreeMap<String, String>) -> Result<Asse
             warnings.push(format!("{}: no measured mass; not in the lightship", b.name));
             continue;
         }
-        lines.push(line(&b.name, &b.group, "material", material, mass, ship(v3(&d["center_of_mass"]))));
+        lines.push(line(&b.name, &b.group, "material", material, mass, ship(v3(&d["center_of_mass"])), own(&b.name)));
     }
     for ((cid, path), members) in &items {
         let p = &parts[cid];
@@ -293,7 +354,7 @@ pub fn read(frame: &Frame, body_roles: &BTreeMap<String, String>) -> Result<Asse
                 let mass = d["mass_g"].as_f64().unwrap_or(0.0) * 1e-6;
                 if mass > 0.0 {
                     lines.push(line(&bodies[i].name, &group, "material", d["material"].as_str().unwrap_or(DEFAULT_MATERIAL), mass,
-                                    ship(v3(&d["center_of_mass"]))));
+                                    ship(v3(&d["center_of_mass"])), own(&bodies[i].name)));
                 }
             }
             continue;
@@ -319,7 +380,31 @@ pub fn read(frame: &Frame, body_roles: &BTreeMap<String, String>) -> Result<Asse
                 [s[0] / v, s[1] / v, s[2] / v]
             }
         };
-        lines.push(line(&label, &group, "mass-item", "", kg * 1e-3, ship(world)));
+        // Its inertia: that of its bodies about their common centre, scaled to the item's mass.
+        let have: Vec<(f64, V3, &T3)> = members.iter().filter_map(|&i| {
+            let n = &bodies[i].name;
+            let m = info[n]["mass_g"].as_f64().unwrap_or(0.0);
+            tensors.get(n).filter(|_| m > 0.0).map(|t| (m, v3(&info[n]["center_of_mass"]), t))
+        }).collect();
+        let total: f64 = have.iter().map(|h| h.0).sum();
+        let inertia = if total > 0.0 {
+            let c = [0, 1, 2].map(|k| have.iter().map(|h| h.0 * h.1[k]).sum::<f64>() / total);
+            let mut t = [[0.0; 3]; 3];
+            for (m, x, own_t) in &have {
+                add(&mut t, own_t, 1.0);
+                add(&mut t, &shift(*m, [x[0] - c[0], x[1] - c[1], x[2] - c[2]]), 1.0);
+            }
+            let k = kg * 1e3 / total;
+            for r in t.iter_mut() {
+                for v in r.iter_mut() {
+                    *v *= k;
+                }
+            }
+            ship_tensor(frame, &t)
+        } else {
+            Value::Null
+        };
+        lines.push(line(&label, &group, "mass-item", "", kg * 1e-3, ship(world), inertia));
     }
     for p in parts.values() {
         if p.role.iter().any(|r| r == "mass-item") && p.mass_kg.is_some() && !items.keys().any(|k| k.0 == p.id) {
@@ -328,7 +413,7 @@ pub fn read(frame: &Frame, body_roles: &BTreeMap<String, String>) -> Result<Asse
                 continue;
             };
             let world = apply(&placement_matrix(&parts, p.id, ""), cg);
-            lines.push(line(&p.name, &top(&parts, p.id), "mass-item", "", p.mass_kg.unwrap_or(0.0) * 1e-3, ship(world)));
+            lines.push(line(&p.name, &top(&parts, p.id), "mass-item", "", p.mass_kg.unwrap_or(0.0) * 1e-3, ship(world), Value::Null));
         }
     }
     if lines.is_empty() {
@@ -372,8 +457,34 @@ impl Assembly {
         group_of(CONDITION, &self.lines.iter().collect::<Vec<_>>())
     }
 
+    /// The bodies that the wind sees (AS-10): all but the roles tank, opening and ignore.
+    pub fn windage_bodies(&self) -> Vec<String> {
+        self.bodies.iter().filter(|b| b.roles.iter().any(|r| WINDAGE_ROLES.contains(&r.as_str())))
+            .map(|b| b.name.clone()).collect()
+    }
+
+    /// The lightship inertia about G (t·m², ship axes) and the radii of gyration (m), as
+    /// `Assembly.inertia` (AS-07). A line with no inertia of its own is a point mass.
+    pub fn inertia(&self) -> Value {
+        let tot = self.total();
+        let m = num(&tot["mass"]);
+        let g = [num(&tot["lcg"]), num(&tot["tcg"]), num(&tot["vcg"])];
+        let mut t = [[0.0; 3]; 3];
+        let mut points = Vec::new();
+        for l in &self.lines {
+            let d = [num(&l["lcg"]) - g[0], num(&l["tcg"]) - g[1], num(&l["vcg"]) - g[2]];
+            add(&mut t, &shift(num(&l["mass"]), d), 1.0);
+            match t3(&l["inertia"]) {
+                Some(own) => add(&mut t, &own, 1.0),
+                None => points.push(l["name"].clone()),
+            }
+        }
+        let k = |i: usize| if m > 0.0 { json!((t[i][i] / m).sqrt()) } else { Value::Null };
+        json!({"mass": m, "centre": g, "inertia": t, "kxx": k(0), "kyy": k(1), "kzz": k(2), "point_masses": points})
+    }
+
     pub fn to_json(&self) -> Value {
-        json!({"groups": self.groups(), "total": self.total(), "lines": self.lines, "warnings": self.warnings,
+        json!({"groups": self.groups(), "total": self.total(), "inertia": self.inertia(), "lines": self.lines, "warnings": self.warnings,
                "bodies": self.bodies.iter().map(|b| json!({"name": b.name, "group": b.group, "roles": b.roles,
                    "placement": b.placement, "closed": b.closed})).collect::<Vec<_>>()})
     }
@@ -532,6 +643,18 @@ pub fn text(title: &str, asm: &Value, floating: Option<&Value>, envelope: Option
     if let Some(f) = floating {
         t.push_str(&format!("Afloat: draft {:.3} m, trim {:.3} m, heel {:.2}°, GMt {:.3} m\n",
                             num(&f["draft"]), num(&f["trim"]), num(&f["heel"]), num(&f["gmt"])));
+    }
+    let gy = &asm["inertia"];
+    if gy["kxx"].as_f64().is_some_and(|k| k > 0.0) {
+        t.push_str(&format!("Radii of gyration: kxx {:.3}, kyy {:.3}, kzz {:.3} m", num(&gy["kxx"]), num(&gy["kyy"]), num(&gy["kzz"])));
+        if let Some(r) = gy["roll_period"].as_f64() {
+            t.push_str(&format!("; roll period {r:.2} s (no added mass)"));
+        }
+        t.push('\n');
+        if let Some(n) = gy["point_masses"].as_array().filter(|a| !a.is_empty()) {
+            t.push_str(&format!("Warning: point masses (no body inertia): {}\n",
+                                n.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>().join(", ")));
+        }
     }
     if let Some(e) = envelope {
         t.push_str(&format!("Envelope from plates: {:.3} m³ ({} compartments)\n", num(&e["volume"]),

@@ -145,7 +145,8 @@ def test_weather_inputs_entries(cad, design):
     entry(cad, "weather-inputs", bilge_keel_area_m2=2.0, roll_period_s=0)
     w = stored(cad)["weather"]
     assert w == {"windage": [{"name": "House", "area": 10.0, "z": 4.5}, {"name": "Mast", "area": 1.5, "z": 8.0}],
-                 "hull_windage": True, "deck_edge": True, "bilge_keel_area": 2.0, "sharp_bilge": False}
+                 "hull_windage": True, "windage_from_assembly": False, "deck_edge": True, "bilge_keel_area": 2.0,
+                 "sharp_bilge": False}
     entry(cad, "windage-item", name="Mast", remove=True)
     assert [e["name"] for e in stored(cad)["weather"]["windage"]] == ["House"]
     with pytest.raises(Exception, match="lateral area"):

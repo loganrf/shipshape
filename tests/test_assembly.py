@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 
+import numpy as np
+
 import pytest
 
 from shipshape.assembly import PREFIX, make_envelope, read, with_assembly
@@ -201,3 +203,33 @@ def test_cli_envelope_from_plates(workdir):
     assert data["envelope"]["volume"] == pytest.approx(L * B * D * 1e-9, rel=1e-6)
     assert data["hull"]["bodies"] == ["Envelope"]
     assert data["floating"]["draft"] == pytest.approx(m / (SEAWATER * L * B * 1e-6), abs=1e-3)
+
+
+def hand_inertia() -> tuple[float, list[list[float]]]:
+    """The lightship inertia (t·m², about G) of the plates and the two batteries, by hand: a box
+    of mass m and sides a, b, c has m/12·(b²+c²) about its x axis."""
+    m, g = hand_lightship()
+    boxes = [(s[0] * s[1] * s[2] * 1e-9 * STEEL, s, [(c[i] + s[i] / 2) / 1000 for i in range(3)]) for s, c in PLATES.values()]
+    for x in BATTERY_AT:
+        boxes.append((BATTERY_KG / 1000, (1000.0, 600.0, 500.0), [(x + BATTERY_CG[0]) / 1000, 0.0, BATTERY_CG[2] / 1000]))
+    inertia = np.zeros((3, 3))
+    for mass, size, c in boxes:
+        a, b, h = (v / 1000 for v in size)
+        inertia += mass / 12 * np.diag([b * b + h * h, a * a + h * h, a * a + b * b])
+        d = np.array(c) - np.array(g)
+        inertia += mass * (d @ d * np.eye(3) - np.outer(d, d))
+    return m, inertia.tolist()
+
+
+def test_as07_inertia_by_hand(barge):
+    """AS-07: the lightship inertia and radii of gyration against a hand calculation. A mass item
+    has the inertia of its body (the 1000 x 600 x 500 mm battery box) with the item's mass, at the
+    item's centre (``shipshape.cg_mm``)."""
+    m, want = hand_inertia()
+    got = barge.inertia()
+    assert got.mass == pytest.approx(m, rel=1e-3)
+    assert got.point_masses == []
+    for i in range(3):
+        assert got.inertia[i][i] == pytest.approx(want[i][i], rel=1e-3), i
+    assert got.kxx == pytest.approx(np.sqrt(want[0][0] / m), rel=1e-3)
+    assert got.roll_period(1.0) == pytest.approx(2 * np.pi * got.kxx / np.sqrt(9.81))

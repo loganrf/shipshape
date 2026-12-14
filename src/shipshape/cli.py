@@ -302,7 +302,19 @@ def cmd_resistance(args) -> int:
     fl = None
     with _open(args.design, [args.out, args.loading]) as cad:
         t = time.perf_counter()
-        hull = _hull(args)
+        if args.hull:
+            hull = _hull(args)
+        else:
+            # An assembly: the hull is the envelope; the appendage bodies give SAPP.
+            from .assembly import read
+
+            asm = read(cad, _frame(args))
+            env = asm.with_role("envelope")
+            if not env:
+                raise SystemExit("give --hull, or give a component of the assembly the role envelope")
+            hull = Hull(bodies=env, frame=_frame(args), density=density(args.density), openings=asm.with_role("opening"))
+            if not args.appendages and args.sapp is None:
+                kw["appendages"] = asm.with_role("appendage")
         if args.condition:
             fl = afloat(cad, hull, Loading.from_json(json.loads(Path(args.loading).read_text())), args.condition)
             m = at_condition(cad, hull, fl, **kw)
@@ -369,6 +381,8 @@ def cmd_assembly(args) -> int:
                 fl = equilibrium(cad, hull, tot.mass, tot.lcg, tot.tcg, tot.vcg)
                 out["hull"] = {"bodies": hull.bodies, "openings": hull.openings}
                 out["floating"] = {k: float(getattr(fl, k)) for k in ("draft", "draft_ap", "draft_fp", "trim", "heel", "gmt")}
+                if fl.gmt is not None:
+                    out["inertia"]["roll_period"] = asm.inertia().roll_period(fl.gmt)
     _dump(args.out, out)
     if args.write_loading:
         _dump(args.write_loading, with_assembly(data or {}, asm))
@@ -376,6 +390,12 @@ def cmd_assembly(args) -> int:
         print(f"  {g.name:28} {g.mass:10.3f} t  LCG {g.lcg:8.3f}  TCG {g.tcg:7.3f}  VCG {g.vcg:7.3f} m", file=sys.stderr)
     t = asm.total()
     print(f"  {t.name:28} {t.mass:10.3f} t  LCG {t.lcg:8.3f}  TCG {t.tcg:7.3f}  VCG {t.vcg:7.3f} m", file=sys.stderr)
+    if asm.lines:
+        gy = out["inertia"]
+        roll = f"; roll period {gy['roll_period']:.2f} s (no added mass)" if gy.get("roll_period") else ""
+        print(f"  radii of gyration: kxx {gy['kxx']:.3f}  kyy {gy['kyy']:.3f}  kzz {gy['kzz']:.3f} m{roll}", file=sys.stderr)
+        if gy["point_masses"]:
+            print(f"  warning: point masses (no body inertia): {', '.join(gy['point_masses'])}", file=sys.stderr)
     for w in asm.warnings + out.get("envelope", {}).get("notes", []):
         print(f"  warning: {w}", file=sys.stderr)
     return 0
@@ -492,9 +512,10 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--out")
     q.set_defaults(fn=cmd_gate1)
 
-    def hull_args(q, lpp=True):
+    def hull_args(q, lpp=True, required=True):
         q.add_argument("design")
-        q.add_argument("--hull", nargs="+", required=True, help="hull body name(s)")
+        q.add_argument("--hull", nargs="+", required=required,
+                       help="hull body name(s)" + ("" if required else "; default: the assembly's envelope bodies"))
         q.add_argument("--openings", nargs="+", help="bodies open to the sea, such as a moon pool (HS-06)")
         q.add_argument("--density", default="seawater")
         if lpp:
@@ -574,13 +595,14 @@ def main(argv: list[str] | None = None) -> int:
     q.set_defaults(fn=cmd_lightship)
 
     q = sub.add_parser("resistance", help="calm-water resistance and effective power, Holtrop-Mennen (RP-01 to RP-03)")
-    hull_args(q, lpp=False)
+    hull_args(q, lpp=False, required=False)
     q.add_argument("--draft", type=float, help="m, even keel")
     q.add_argument("--loading", help="loading JSON file, for --condition")
     q.add_argument("--condition", help="a loading condition: its floating position gives the drafts at AP and FP")
     q.add_argument("--speeds", default="2:12:1", help="kn: a,b,c or a:b:step")
     q.add_argument("--stern", choices=["pram", "v", "normal", "u"], default="normal", help="stern shape (Cstern)")
-    q.add_argument("--appendages", nargs="+", help="appendage body name(s): their wetted area is SAPP")
+    q.add_argument("--appendages", nargs="+",
+                   help="appendage body name(s): their wetted area is SAPP (default with no --hull: the assembly's appendage bodies)")
     q.add_argument("--sapp", type=float, help="m², appendage wetted area (in place of --appendages)")
     q.add_argument("--k2", type=float, default=1.5, help="1+k2 of the appendages")
     q.add_argument("--ie-formula", action="store_true", help="use Holtrop's formula for iE, not the measured angle")
