@@ -36,7 +36,8 @@ def test_every_dialog_has_sections():
 
 def _cad_entry(cad, pkg, which, **params):
     approval = cad.call("plugin.inspect", path=str(pkg))["approval"]
-    r = cad.call("plugin.run", path=str(pkg), approval=approval, entry=which, params={"note": False, **params})
+    base = {} if which == "drawing-units" else {"note": False}  # drawing-units has no note
+    r = cad.call("plugin.run", path=str(pkg), approval=approval, entry=which, params={**base, **params})
     return r.get("result", r)
 
 
@@ -60,7 +61,10 @@ def test_numbers_follow_the_unit_choices(cad):
         run("weight-item", name="B", group="deadweight", mass_t=2.0, lcg_m=10.0, tcg_m=0.0, vcg_m=1.0)
         assert stored()["items"][1]["mass"] == pytest.approx(2.0) and stored()["items"][1]["lcg"] == pytest.approx(10.0)
         # Drawing units in ft and kg: the hook gives the unit choices that a run leaves out.
-        run("drawing-units", length="ft", mass="kg", small_length="in")
+        res = run("drawing-units", length="ft", mass="kg", small_length="in")
+        # The design units follow the lengths (design_units "lengths", the default).
+        assert res["design_units"] == "ft"
+        assert cad.call("document.inspect")["units"] == "ft"
         run("weight-item", name="C", group="deadweight", mass_t=500.0, lcg_m=10.0, tcg_m=0.0, vcg_m=1.0)
         c = stored()["items"][2]
         assert c["mass"] == pytest.approx(0.5) and c["lcg"] == pytest.approx(3.048)
@@ -71,5 +75,7 @@ def test_numbers_follow_the_unit_choices(cad):
         with pytest.raises(Exception):
             run("weight-item", name="E", mass_t=1.0, lcg_m=1.0, tcg_m=0.0, vcg_m=1.0, length_unit="furlong")
     finally:
-        run("drawing-units", length="m", mass="t", small_length="mm")
+        back = run("drawing-units", length="m", mass="t", small_length="mm", design_units="mm")
+        assert back["design_units"] == "mm"
+        assert run("drawing-units", length="m", design_units="keep")["design_units"] is None
         run("loading-data", data=json.dumps({"items": [], "tanks": [], "conditions": []}), mode="replace")

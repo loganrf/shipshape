@@ -897,8 +897,19 @@ fn drawing_units(p: &Value) -> Result<Value, PluginError> {
     doc["drawing_units"] = u.to_json();
     doc["format"] = json!(1);
     loading::save(&doc)?;
+    // The design units of SolidCraft: the model, its dialogs and the mm fields of the Shipshape dialogs.
+    let design = match p["design_units"].as_str().unwrap_or("lengths") {
+        "lengths" => Some(u.length),
+        "keep" => None,
+        d @ ("mm" | "cm" | "m" | "in" | "ft") => Some(d),
+        d => return Err(invalid("design_units", format!("no design unit `{d}`: use lengths, mm, cm, m, in, ft or keep"))),
+    };
+    let design_units = match design {
+        Some(d) => host::call("document.units", json!({"units": d}))?["units"].clone(),
+        None => Value::Null,
+    };
     let q = units::Q::Immersion;
-    Ok(json!({"done": "drawing units", "drawing_units": u.to_json(),
+    Ok(json!({"done": "drawing units", "drawing_units": u.to_json(), "design_units": design_units,
               "examples": {"length": u.name(units::Q::Len), "mass": u.name(units::Q::Mass), "small_length": u.name(units::Q::Small),
                            "area": u.name(units::Q::Area), "volume": u.name(units::Q::Volume), "immersion": u.name(q),
                            "mct": u.name(units::Q::Mct), "moment": u.name(units::Q::Moment)}}))

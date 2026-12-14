@@ -5,7 +5,7 @@
 //! fields into plugin.json, and the table `dialog_units.json` of the fields that follow each choice.
 //!
 //! - `update_fields` is the dialog hook: it gives each unit choice the units of the entry
-//!   Drawing units as its default.
+//!   Drawing units as its default. In Drawing units itself, it gives the units that the design has.
 //! - `normalize` changes the numbers of a run back to m, t and m² before the entry uses them.
 //!   When a unit choice is not in the parameters, the numbers are already in m, t and m².
 
@@ -51,6 +51,12 @@ fn drawing_units() -> Units {
 
 /// The dialog hook: the default of each unit choice of `entry`, and a hint under each list.
 pub fn update_fields(entry: &str, values: &str) -> Result<String, PluginError> {
+    if entry == "drawing-units" {
+        // The dialog opens with the units that the design has now.
+        let u = drawing_units();
+        return Ok(json!({"length": {"default": u.length}, "mass": {"default": u.mass},
+                         "small_length": {"default": u.small}}).to_string());
+    }
     let t = table();
     let Some(fields) = t[entry].as_object() else { return Ok("{}".into()) };
     let values: Value = serde_json::from_str(values).unwrap_or(Value::Null);

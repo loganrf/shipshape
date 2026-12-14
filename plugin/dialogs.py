@@ -44,6 +44,9 @@ UNIT_OF = {spec["base"]: name for name, spec in UNIT_FIELDS.items()}
 # Text fields with distances in m, separated by spaces.
 LISTS = {"custom_stations", "waterlines", "buttocks", "bulkheads", "inner_decks", "sections"}
 
+# Entries with a dialog hook but no unit choices: Drawing units shows the units that the design has.
+HOOK_ONLY = {"drawing-units"}
+
 NO_CONDITION = {"field": "condition", "eq": ""}
 
 # entry: [(heading, [field, ...]), ...]. RESULTS and AXES are added for the fields they name.
@@ -128,7 +131,8 @@ LAYOUT = {
         ("Windage", ["hull_windage", "windage_from_assembly"]),
         ("Deck edge and roll", ["deck_edge", "bilge_keel_area_m2", "sharp_bilge", "roll_period_s"]),
     ],
-    "drawing-units": [("Units of the drawings and the input dialogs", ["length", "mass", "small_length"])],
+    "drawing-units": [("Units of the drawings and the input dialogs", ["length", "mass", "small_length"]),
+                      ("Design units", ["design_units"])],
     "lightship-estimate": [
         ("Hull and deckhouse", ["hull", "house"]),
         ("Plating", ["material_density_t_m3", "shell_mm", "deck_mm", "transom_mm", "bulkhead_mm", "bulkheads",
@@ -293,6 +297,8 @@ def layout(manifest: dict) -> tuple[dict, dict]:
                 if u in uses:
                     props[u] = {"$ref": f"#/$defs/{u}"}
             table[name] = {}
+            e["dialog_hook"] = True
+        elif name in HOOK_ONLY:
             e["dialog_hook"] = True
         else:
             e.pop("dialog_hook", None)

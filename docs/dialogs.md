@@ -43,6 +43,17 @@ and **Rail sketches start with** in **Hull loft** when **Keel rail** is off.
 
 ## Units
 
+**Drawing units** sets the units for all of the design:
+
+- **Lengths**, **Masses** and **Offsets and plate thickness**: the units on the Shipshape
+  drawings, and the default unit choices of the dialogs (below).
+- **Design units**: the length unit of SolidCraft for this design (the model, the SolidCraft
+  dialogs, and the mm fields of the Shipshape dialogs). The default, **Same as Lengths**, sets
+  m or ft. You can select mm, cm, m, in or ft, or **Do not change**. It is the same as
+  Change Design Units in SolidCraft, and Undo removes it.
+
+When the Drawing units dialog opens, it shows the units that the design has now.
+
 There are two kinds of number with a unit in the dialogs:
 
 - **A length in mm** (drafts, Lpp, spacings, plate thicknesses, origin): SolidCraft shows it in

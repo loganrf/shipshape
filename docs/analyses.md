@@ -745,6 +745,7 @@ Each analysis entry has drawing boxes. A new run replaces the drawing of the sam
 | **Lengths, heights and centres** | m (default), ft |
 | **Masses and displacement** | t (default), kg, LT |
 | **Offsets and plate thickness** | mm (default), cm, m, in, ft |
+| **Design units** | Same as Lengths (default), mm, cm, m, in, ft, Do not change: the SolidCraft design units |
 
 With ft, the drawings show TPI and MCT per inch. The entry dialogs use the same units for their
 numbers in m, t and m² ([dialogs.md](dialogs.md#units)). The calculations, the reply and the
