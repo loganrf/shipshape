@@ -3,7 +3,8 @@
 As of 14 Dec 2026. Phase 6 steps A1 (Python) and A2 (plugin entries `assembly-role` and
 `assembly-weights`) are done. Step A3 (baseline and compare: Python, and the plugin entries
 `baseline` and `baseline-compare`) is done. Step A4 (windage from the assembly, the inertia of
-the lightship, and the appendages in the resistance) is done. The plan is in the
+the lightship, and the appendages in the resistance) is done. Step A5 (the drawings) is done.
+The plan is in the
 scope document "Shipshape: analysis of SolidCraft assemblies (scope)".
 
 A detailed design is an assembly: components (sub-assemblies) that hold bodies, and each
@@ -167,6 +168,22 @@ use the assembly:
 `--appendages`, `--sapp`, **Appendage bodies** or **Appendage wetted area** replace the
 `appendage` bodies. All appendages use one form factor 1+k2.
 
+## Drawings (step A5)
+
+Three drawings show the assembly. The drawing units (**Drawing units**) apply to the masses
+and lengths.
+
+| Drawing | Entry and field | Contents |
+| --- | --- | --- |
+| Shipshape assembly | **Weights from assembly**, **Drawing: table** | The weight table: one row for each weight group and the lightship (number of bodies and items, mass, % of the lightship, LCG, TCG, VCG). Under it: the floating position, the radii of gyration and the roll period, the envelope, and the warnings |
+| Shipshape compare | **Compare with baseline**, **Drawing: table** | The weight groups (baseline, assembly, change, flag), the loading conditions (8 quantities for each condition), the criteria (value and result, baseline and assembly), and the notes |
+| Shipshape arrangement | **Arrangement drawing**, **Sub-assemblies** (on by default) | A thin box round the bodies of each weight group, with its name and mass, and a circled cross at its centre of gravity, in the profile and the plan |
+
+In the arrangement, a weight group replaces the lightship items of the same group (the
+`Assembly: ...` and `Estimate: ...` items): their crosses are not drawn. A design with no roles
+has no sub-assemblies. A weight group with no body (a `mass-item` with no body) shows only its
+name and centre.
+
 ## Baseline and compare (AS-08, AS-09)
 
 Use the compare to see how far the detailed assembly is from the abstract design.
@@ -287,6 +304,5 @@ fails), a hull change, and the command line.
 
 - A leak check that finds the position of a gap. A1 lists the compartments only.
 - A tolerance that closes small gaps (the `offset` option of `solid.combine`).
-- Drawings of the weight groups and of the compare (step A5).
 - Added mass in the roll period.
 - A test on a curved hull of plates.

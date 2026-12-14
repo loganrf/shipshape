@@ -914,8 +914,13 @@ fn assembly_weights(p: &Value) -> Result<Value, PluginError> {
     if p["note"].as_bool().unwrap_or(true) {
         show_note(note::ASSEMBLY, &assembly::text(note::ASSEMBLY, &out, floating.as_ref(), envelope.as_ref(), save), &whole)?;
     }
+    let drawing = if plots::on(p, "draw_table") {
+        Some(assembly::drawing(&out, floating.as_ref(), envelope.as_ref(), &hull.bodies.join(", "))?)
+    } else {
+        None
+    };
     Ok(json!({"assembly": out, "floating": floating, "envelope": envelope, "hull": hull.bodies,
-              "kept_envelope": keep && envelope.is_some(), "saved": save, "frame": hull.frame.to_json()}))
+              "kept_envelope": keep && envelope.is_some(), "saved": save, "frame": hull.frame.to_json(), "drawing": drawing}))
 }
 
 /// The frame and selection fields that a run of `stab-gz` takes from another entry.
@@ -1071,7 +1076,9 @@ fn baseline_compare(p: &Value) -> Result<Value, PluginError> {
     if p["note"].as_bool().unwrap_or(true) {
         show_note(note::COMPARE, &compare::note_text(note::COMPARE, &c), &whole)?;
     }
-    Ok(json!({"compare": c, "conditions": now, "hull": hull.bodies, "files": files, "frame": hull.frame.to_json()}))
+    let drawing = if plots::on(p, "draw_table") { Some(compare::drawing(&c)?) } else { None };
+    Ok(json!({"compare": c, "conditions": now, "hull": hull.bodies, "files": files, "frame": hull.frame.to_json(),
+              "drawing": drawing}))
 }
 
 /// All the bodies of the design, for the place of a note.

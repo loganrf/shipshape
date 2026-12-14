@@ -139,6 +139,9 @@ not draw sections and it does not loft.
    mass (a sail or a screen). Do not also type windage items for these bodies.
 10. For the resistance, leave **Hull bodies** empty (Python: no `--hull`). The `appendage`
     bodies give the appendage wetted area.
+11. For drawings, select **Drawing: table** in **Weights from assembly** (the weight table by
+    group) and in **Compare with baseline** (the compare sheet). **Arrangement drawing** shows
+    each sub-assembly with a box, its name and its centre of gravity.
 
 ```mermaid
 flowchart LR
