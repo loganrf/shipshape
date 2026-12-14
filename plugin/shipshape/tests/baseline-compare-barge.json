@@ -1,0 +1,24 @@
+{
+  "entry": "baseline-compare",
+  "design": "compare-barge.sc",
+  "params": {
+    "baseline": "Concept",
+    "forward": "+X",
+    "note": false
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "hull": ["Moulded hull"],
+        "compare": {
+          "baseline": "Concept",
+          "flags": 0,
+          "hull_changed": false
+        }
+      }
+    },
+    "model": {
+      "body_count": 10
+    }
+  }
+}

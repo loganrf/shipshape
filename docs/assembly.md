@@ -1,8 +1,8 @@
 # Analysis of an assembly (phase 6)
 
 As of 14 Dec 2026. Phase 6 steps A1 (Python) and A2 (plugin entries `assembly-role` and
-`assembly-weights`) are done. Step A3 (baseline and compare) is done in Python; the plugin
-entries come next. The plan is in the
+`assembly-weights`) are done. Step A3 (baseline and compare: Python, and the plugin entries
+`baseline` and `baseline-compare`) is done. The plan is in the
 scope document "Shipshape: analysis of SolidCraft assemblies (scope)".
 
 A detailed design is an assembly: components (sub-assemblies) that hold bodies, and each
@@ -124,10 +124,27 @@ Use the compare to see how far the detailed assembly is from the abstract design
    each criterion).
 3. Make the assembly. Then compare the assembly with the baseline.
 
+In the plugin:
+
+1. Run **Baseline (save, import, export)** with the action **Save**. Give a name and the hull
+   bodies of the abstract design. The entry runs each loading condition (or the ones that you
+   give) and keeps the result in the design, as the file `baselines/<name>.json`.
+2. Make the assembly and give the roles (**Assembly role**).
+3. Run **Compare with baseline**. The result is in the note "Shipshape: compare with
+   baseline". Select **Write the report to the export folder** to also get
+   `compare-<name>.md` and `compare-<name>.json`.
+
+In Python:
+
 ```bash
 shipshape baseline design.sc --hull Hull --loading loading.json --name Concept --out baseline.json
 shipshape compare design.sc --baseline baseline.json --report compare.md --out compare.json
 ```
+
+The baseline JSON is the same in the plugin and in Python. To use a Python baseline in the
+plugin, paste its JSON in **Baseline JSON** and use the action **Import**. To use a plugin
+baseline in Python, use the action **Export**: the entry writes `baseline-<name>.json` in the
+export folder.
 
 The compare runs the conditions of the baseline again on the hull of the assembly. In each
 condition, a weight group of the assembly replaces the baseline items of that group. The
@@ -149,7 +166,13 @@ limit gets a flag:
 | A criterion that passed and now fails | Always a flag | - |
 
 The default limits have no reference. Set your own limits. `shipshape compare` gives exit code 1
-when there is a flag.
+when there is a flag. In the plugin, the draft limit is in mm.
+
+The plugin compares only with the built-in criteria (`is2008-2.2` and `is2008-general`). A
+Python baseline with a criteria file cannot go into the plugin.
+
+A baseline runs the GZ curve of each condition. On the 100 ft hull, one condition takes about
+2 minutes. Give only the conditions that you need.
 
 ## Plugin
 
@@ -157,6 +180,13 @@ The plugin host allows the commands that A2 uses (`component.list`, `component.m
 `component.metadata.set`, `solid.box`, `solid.combine`, `solid.remove`, `body.rename`).
 `tests/test_plugin_assembly.py` compares the plugin with Python on the V-10 barge and on the
 envelope from plates: the weight groups agree to 1e-9, and the floating position to 0.2 mm.
+
+Step A3 adds `storage.delete_blob` to the allowed commands. The baselines are plugin files in
+the design (`storage` interface, `put-blob` and `get-blob`). A plugin file name takes only
+letters, digits, `-` and `_`: the plugin writes any other character of a baseline name as `.`
+and two hex digits (`Concept 2` is `baselines/Concept.202.json`).
+`tests/test_plugin_compare.py` compares the plugin with Python: the baseline (groups to 1e-9,
+draft, trim and GMt to 0.2 mm, the same criteria results), the flags, and the files.
 
 ## Validation: V-10
 
@@ -172,9 +202,9 @@ times.
 
 ## Validation: V-11
 
-`tests/test_compare.py`: a baseline of the abstract box barge, with lightship items equal to the
-weight groups of the V-10 assembly. The compare of the assembly with that baseline gives zero
-change (1e-6) and no flag. The baseline is also written to JSON and read again first. Other
+`tests/test_compare.py` (Python) and `tests/test_plugin_compare.py` (plugin): a baseline of the
+abstract box barge, with lightship items equal to the weight groups of the V-10 assembly. The
+compare of the assembly with that baseline gives zero change (1e-6) and no flag. The baseline is also written to JSON and read again first. Other
 tests check a group that is not modelled, the flags (mass, draft, GMt and a GM0 criterion that
 fails), a hull change, and the command line.
 
@@ -182,6 +212,5 @@ fails), a hull change, and the command line.
 
 - A leak check that finds the position of a gap. A1 lists the compartments only.
 - A tolerance that closes small gaps (the `offset` option of `solid.combine`).
-- Plugin entries for baseline and compare (step A3, second part).
 - Windage and inertia from the assembly (step A4). Drawings of the compare (step A5).
 - A test on a curved hull of plates.

@@ -23,6 +23,9 @@ pub const LIGHTSHIP: &str = "Shipshape: lightship estimate";
 pub const RESISTANCE: &str = "Shipshape: resistance";
 /// The first words of the assembly weights note.
 pub const ASSEMBLY: &str = "Shipshape: assembly weights";
+/// The first words of the baseline and compare notes.
+pub const BASELINE: &str = "Shipshape: baseline";
+pub const COMPARE: &str = "Shipshape: compare with baseline";
 /// The first words of the CFD export note.
 pub const CFD: &str = "Shipshape: CFD export";
 
@@ -89,6 +92,8 @@ pub fn show(title: &str, text: &str, lo: V3, hi: V3) -> Result<(), PluginError> 
                 LOFT => 0.45,
                 RESISTANCE => 0.3,
                 ASSEMBLY => 0.85,
+                BASELINE => 0.15,
+                COMPARE => 0.9,
                 _ => 0.5,
             };
             let at = [lo[0] + t * (hi[0] - lo[0]), lo[1] + t * (hi[1] - lo[1]), hi[2]];

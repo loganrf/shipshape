@@ -1,0 +1,32 @@
+{
+  "entry": "baseline",
+  "design": "compare-barge.sc",
+  "params": {
+    "name": "Concept 2",
+    "hull": [
+      {
+        "type": "body",
+        "name": "Moulded hull"
+      }
+    ],
+    "forward": "+X",
+    "heel_max_deg": 60,
+    "heel_step_deg": 10,
+    "note": false
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "done": "save",
+        "baselines": ["Concept", "Concept 2"],
+        "baseline": {
+          "name": "Concept 2",
+          "criteria": "is2008-2.2"
+        }
+      }
+    },
+    "model": {
+      "body_count": 10
+    }
+  }
+}

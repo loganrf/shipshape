@@ -389,7 +389,8 @@ pub fn with_assembly(doc: &mut Value, groups: &[Value]) {
     for g in groups.iter().filter(|g| num(&g["mass"]) > 0.0) {
         let r = |k: &str| (num(&g[k]) * 1e6).round() / 1e6;
         let name = json!(format!("{PREFIX}{}", g["name"].as_str().unwrap_or_default()));
-        items.push(json!({"name": name, "group": "lightship", "mass": r("mass"), "lcg": r("lcg"), "tcg": r("tcg"), "vcg": r("vcg")}));
+        items.push(json!({"name": name, "group": "lightship", "mass": r("mass"), "lcg": r("lcg"), "tcg": r("tcg"), "vcg": r("vcg"),
+                          "weight_group": g["name"]}));
         new.push(name);
     }
     let mut conds = Vec::new();

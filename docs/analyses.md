@@ -454,8 +454,9 @@ CSV (the table) or JSON (the measured inputs, the inputs used and the table).
 
 ## 16. Assembly analysis
 
-**Plugin:** `assembly-role`, `assembly-weights`. **Python:** `shipshape assembly`,
-`assembly.read`, `assembly.make_envelope`, `shipshape baseline`, `shipshape compare`.
+**Plugin:** `assembly-role`, `assembly-weights`, `baseline`, `baseline-compare`. **Python:**
+`shipshape assembly`, `assembly.read`, `assembly.make_envelope`, `shipshape baseline`,
+`shipshape compare`.
 **Spec:** AS-01 to AS-06, AS-08, AS-09, AS-11. See
 [assembly.md](assembly.md).
 
@@ -495,22 +496,36 @@ see it.
 
 ### Baseline and compare
 
-**Python:** `shipshape baseline`, `shipshape compare`, `shipshape.compare`. **Spec:** AS-08,
-AS-09. **Plugin:** not yet. See [assembly.md](assembly.md#baseline-and-compare-as-08-as-09).
+**Plugin:** `baseline`, `baseline-compare`. **Python:** `shipshape baseline`,
+`shipshape compare`, `shipshape.compare`. **Spec:** AS-08, AS-09. See
+[assembly.md](assembly.md#baseline-and-compare-as-08-as-09).
 
-| Input | Python option | Default |
-| --- | --- | --- |
-| Baseline name | `--name` | Necessary |
-| Hull of the abstract design | `--hull` | Necessary |
-| Loading data | `--loading` | Necessary. Give lightship items a `weight_group` |
-| Conditions | `--conditions` | All |
-| Criteria | `--criteria` | `is2008-2.2`. A criteria file is kept in the baseline |
-| Heel angles | `--heels` | 0:80:5 |
-| Baseline file, for the compare | `--baseline` | Necessary |
-| Hull of the assembly | `--role`, `--envelope-from`, `--cap` | The `envelope` and `appendage` bodies |
-| Flag limits | `--limits mass=5,draft=0.05,gmt=10` | No reference: set your own |
+**Baseline (save, import, export)**:
 
-**Outputs:** the baseline (JSON). The compare (JSON and a Markdown report): the weight groups
+| Input | Plugin field | Python option | Default |
+| --- | --- | --- | --- |
+| Baseline name | **Baseline name** | `--name` | Necessary |
+| What to do | **Action**: Save, Import, Export, Remove, List | - (Python writes a file) | Save |
+| Hull of the abstract design | **Hull bodies** | `--hull` | Plugin: the envelope. Python: necessary |
+| Loading data | the design's loading data | `--loading` | Give lightship items a `weight_group` |
+| Conditions | **Loading conditions** (names, separated by `;`) | `--conditions` | All |
+| Criteria | **Criteria** | `--criteria` | `is2008-2.2`. Python also takes a criteria file |
+| Heel angles | **Last heel**, **Heel step** | `--heels` | 0° to 80°, step 5° |
+| Import | **Baseline JSON** | - | - |
+| Export file | **File name for Export** | - | `baseline-<name>` |
+
+**Compare with baseline**:
+
+| Input | Plugin field | Python option | Default |
+| --- | --- | --- | --- |
+| Baseline | **Baseline name** | `--baseline` (a file) | Plugin: the only baseline |
+| Hull of the assembly | **Make the envelope from these components**, **Top of an open deck** | `--role`, `--envelope-from`, `--cap` | The `envelope` and `appendage` bodies |
+| Flag limits | **Flag: weight change**, **Flag: draft change** (mm), **Flag: GMt change** | `--limits mass=5,draft=0.05,gmt=10` | 5 %, 50 mm, 10 %. No reference: set your own |
+| Report files | **Write the report to the export folder** | `--report`, `--out` | Off |
+
+**Outputs:** the baseline (JSON; the plugin keeps it in the design and shows it in the note
+"Shipshape: baseline"). The compare (JSON and a Markdown report; the plugin shows it in the note
+"Shipshape: compare with baseline"): the weight groups
 (modelled, not modelled, new), the lightship, each condition (displacement, KG with free
 surface, draft, trim, heel, GMt, maximum GZ and its angle) and each criterion, with the change
 and the flags.
