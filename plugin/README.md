@@ -22,6 +22,8 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `stab-gz` (Stability (GZ and criteria)) | For one loading: the free-floating equilibrium with GMt, the GZ curve with free trim, the heel at which each downflooding point goes under, and the IMO 2008 IS Code, Part A, 2.2 checks, and the 2.3 weather criterion if you select it. A long job. |
 | `weight-item` (Weight item) | Adds, changes or removes one weight item: a mass and its centre, or a body whose material gives them. |
 | `tank` (Tank) | Adds, changes or removes one tank: a closed body, or the hull's inside cut by a box. |
+| `compartment` (Compartment (damage)) | Adds, changes or removes one compartment that can flood: a closed body, or the hull's inside cut by a box, with a permeability. **Damage cases with this compartment** puts it in the damage cases that you name (new names make new cases). See [docs/damage.md](../docs/damage.md). |
+| `damage-stability` (Damaged stability and floodable length) | **Analysis: damage case**: for one damage case (or one compartment) at a loading condition, the damaged equilibrium by lost buoyancy, the GM held upright, the GZ curve to the side of the list and the 46 CFR 42.20-12 checks. **Analysis: floodable length curve**: the floodable length at compartment centres, for one permeability. A note. A long job. |
 | `condition` (Loading condition) | Adds, changes or removes one loading condition: the items on board and the tank fills. |
 | `loading-data` (Loading data) | Shows all the loading data in a note. It can also add or replace the data from JSON, and set the downflooding points. |
 | `windage-item` (Windage item) | Adds, changes or removes one windage item of the weather criterion: a deckhouse, mast, sail or deck cargo. |
@@ -193,6 +195,25 @@ of its free surface at that level.
 
 In **Stability**, a **Loading condition** name gives Δ, LCG, TCG, KG and FSM from the data. The
 typed numbers are then not used.
+
+### Damage fields (v0.5.0)
+
+SolidCraft allows 32 entries in a plugin. So the damage cases are a field of `compartment`, and
+the floodable length is an analysis of `damage-stability`.
+
+- **Compartment**: **Name**, **Compartment body** (or a box: **Box x from** to **Box z to**, m),
+  **Permeability μ** (default 0.95), **Damage cases with this compartment**: names with `,`
+  between. Blank: no change. `-`: in no case. A case with no compartments left is removed.
+- **Damaged stability**, analysis **Damage case**: **Loading condition**, **Damage case** (the
+  name of a case, or of one compartment), **Last heel** (default 60°) and **Heel step**, to the
+  side of the list. The downflooding points of the loading data and of the form are the
+  openings.
+- **Damaged stability**, analysis **Floodable length curve**: a **Loading condition** (or
+  displacement, LCG and KG), **Permeability μ**, **Compartment centres** (m from AP, with `,`
+  between; blank: 9 equal steps along the margin line) and **Margin line below the deck edge**
+  (default 76 mm). The margin line uses the deck edge at 11 stations. Each centre needs about 7
+  to 10 equilibrium solutions. On the 100 ft hull the Python run takes about 6 min for each
+  centre; the plugin makes the same host calls.
 
 ### Lightship and KG estimate
 

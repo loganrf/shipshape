@@ -97,7 +97,12 @@ more than one sheet? If not, the plugin writes one PDF from the sheet images.
 
 ## Steps
 
-Status: D1 and D2 are done ([damage.md](damage.md), V-20 and V-21 pass). D3 is next.
+Status: D1, D2 and D3 are done ([damage.md](damage.md), V-20 and V-21 pass). I1 is next.
+
+SolidCraft allows 32 entries in a plugin. After D3 the plugin has 31. So steps I1, I2 and B1
+must share one new entry, or be fields of entries that are there. The plan: one entry
+`iso-12217` for I1 and I2 (the boat type selects Part 1 or Part 2), and the booklet (B1) as an
+option of `loading-report`.
 
 Each step is one pull request. Each step has a check against a closed form or a published
 example. A check that does not pass stops the step.
@@ -106,7 +111,7 @@ example. A check that does not pass stops the step.
 | --- | --- | --- |
 | D1 | Python: compartments, damage cases, damaged equilibrium and GZ, damage criteria (`shipshape.damage`, `shipshape damage`) | V-20: box barge with a bilged compartment, closed form (sinkage, trim, heel, GM) |
 | D2 | Python: margin line and floodable length (`shipshape floodable`) | V-21: box barge floodable length, closed form |
-| D3 | Plugin entries `compartment`, `damage-case`, `damage-stability`, `floodable-length`, with sheets | Plugin results equal the Python results to 1 mm and 0.01° |
+| D3 | Plugin entries `compartment` (with the damage cases) and `damage-stability` (with the floodable length) | Plugin results equal the Python results to 1 mm and 0.01° |
 | I1 | ISO 12217-1:2015 calculation tests (Python and plugin) | A hand calculation from the clauses (the standard has no worked example) |
 | I2 | ISO 12217-2:2013: STIX, AVS, knockdown (Python and plugin) | A hand calculation from the clauses |
 | B1 | Stability booklet PDF (plugin entry `stability-booklet`) | The 100 ft hull booklet: each page is there; the values agree with the single sheets |

@@ -772,7 +772,7 @@ change to the hull or the loading data, then export.
 
 ## 22. Damaged stability
 
-**Plugin:** none yet (step D3). **Python:** `shipshape damage`. **Spec:** DS-01 to DS-05
+**Plugin:** `compartment`, `damage-stability` (analysis **Damage case**). **Python:** `shipshape damage`. **Spec:** DS-01 to DS-05
 (v0.5.0 plan, [stability-plan.md](stability-plan.md)).
 
 | Input | Python | Default |
@@ -798,7 +798,7 @@ stages of flooding, cross-flooding or progressive flooding. See [damage.md](dama
 
 ## 23. Floodable length
 
-**Plugin:** none yet (step D3). **Python:** `shipshape floodable`. **Spec:** DS-06.
+**Plugin:** `damage-stability` (analysis **Floodable length curve**). **Python:** `shipshape floodable`. **Spec:** DS-06.
 
 | Input | Python | Default |
 | --- | --- | --- |

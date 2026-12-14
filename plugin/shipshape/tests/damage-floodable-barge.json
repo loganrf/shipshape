@@ -1,0 +1,10 @@
+{
+  "entry": "damage-stability",
+  "design": "barge-damage.sc",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "forward": "+X", "analysis": "floodable", "condition": "Loaded",
+             "permeability": 1.0, "centres": "10", "note": false},
+  "expect": {
+    "reply": {"result": {"points": [{"x": 10.0, "length": 9.739757, "limited": false}]}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 3.6e11}}
+  }
+}

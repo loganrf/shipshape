@@ -226,14 +226,17 @@ between the two: it shows the JSON, and it can add or replace data from JSON.
 For the meaning of GZ and of each check, see [analyses.md, section 7](analyses.md#7-gz-curve)
 and [section 8](analyses.md#8-stability-criteria).
 
-### 6a. Check damaged stability (Python only, v0.5.0)
+### 6a. Check damaged stability (v0.5.0)
 
-1. Add `compartments` and `damage_cases` to the loading file, or write them in a file of
-   their own. Add the openings that are not weathertight as `downflooding` points.
-2. Run `shipshape damage` with the condition and `--case all`.
+1. Run **Compartment** for each compartment, with its damage cases (Python: add
+   `compartments` and `damage_cases` to the loading file, or write them in a file of their
+   own). Add the openings that are not weathertight as downflooding points.
+2. Run **Damaged stability and floodable length**, analysis **Damage case**, once for each
+   case (Python: `shipshape damage` with the condition and `--case all`).
 3. Read the result of each check (46 CFR 42.20-12, or your set with `--criteria`).
 4. Do steps 2 and 3 again for each loading condition.
-5. For the bulkhead positions, run `shipshape floodable` (floodable length curve). A
+5. For the bulkhead positions, run the analysis **Floodable length curve** (`shipshape
+   floodable`). A
    compartment must not be longer than the floodable length at its centre.
 
 See [analyses.md, section 22](analyses.md#22-damaged-stability) and [damage.md](damage.md).
@@ -304,8 +307,9 @@ CI does steps 1 to 3 on each push and each week against the latest SolidCraft.
 | Free-floating position | `stab-gz` (equilibrium part) | `shipshape equilibrium` |
 | GZ curve and criteria | `stab-gz` | `shipshape gz`, `shipshape condition` |
 | KN cross curves | `kn-table` | `shipshape kn` |
-| Damaged stability | - (step D3) | `shipshape damage` |
-| Floodable length | - (step D3) | `shipshape floodable` |
+| Compartments and damage cases | `compartment` | `compartments`, `damage_cases` in the loading JSON file |
+| Damaged stability | `damage-stability` (Damage case) | `shipshape damage` |
+| Floodable length | `damage-stability` (Floodable length curve) | `shipshape floodable` |
 | Weight items, tanks, conditions | `weight-item`, `tank`, `condition`, `loading-data` | the loading JSON file |
 | Weather criterion inputs | `windage-item`, `weather-inputs` | `weather` in the loading JSON file |
 | Loading report | `loading-report` | `shipshape condition` (one at a time) |

@@ -1612,6 +1612,76 @@
       "type": "boolean",
       "title": "Drawing: resistance chart (CFD and Holtrop)",
       "default": false
+    },
+    "comp_body": {
+      "type": "array",
+      "title": "Compartment body (or give a box)",
+      "description": "A closed body inside the hull that is the compartment.",
+      "minItems": 0,
+      "maxItems": 1,
+      "x-solidcraft-selection": {
+        "version": 1,
+        "accept": [
+          "body"
+        ]
+      }
+    },
+    "permeability": {
+      "type": "number",
+      "title": "Permeability μ (0 to 1)",
+      "default": 0.95,
+      "minimum": 0.01,
+      "maximum": 1
+    },
+    "damage_case_name": {
+      "type": "string",
+      "title": "Damage case (or one compartment name)",
+      "default": ""
+    },
+    "floodable_centres": {
+      "type": "string",
+      "title": "Compartment centres (m from AP, separated by commas; blank: 9 equal steps)",
+      "default": ""
+    },
+    "margin": {
+      "type": "number",
+      "title": "Margin line below the deck edge",
+      "default": 76,
+      "minimum": 0,
+      "unit": "mm"
+    },
+    "damage_heel_max": {
+      "type": "number",
+      "title": "Last heel (to the side of the list)",
+      "default": 60,
+      "minimum": 0,
+      "maximum": 90,
+      "unit": "°"
+    },
+    "lcg_floodable": {
+      "type": "number",
+      "title": "LCG from AP (when no loading condition)",
+      "unit": "m"
+    },
+    "comp_cases": {
+      "type": "string",
+      "title": "Damage cases with this compartment (names, separated by commas; blank: no change; - : none)",
+      "default": ""
+    },
+    "damage_analysis": {
+      "type": "string",
+      "title": "Analysis",
+      "default": "damage",
+      "oneOf": [
+        {
+          "const": "damage",
+          "title": "Damage case: equilibrium, GZ and criteria"
+        },
+        {
+          "const": "floodable",
+          "title": "Floodable length curve"
+        }
+      ]
     }
   },
   "runtime": {
@@ -2484,6 +2554,136 @@
             },
             "remove": {
               "$ref": "#/$defs/remove"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "compartment",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Compartment (damage)",
+          "x-solidcraft-icon": "icons/compartment.svg",
+          "x-solidcraft-field-order": "declared",
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/name"
+            },
+            "body": {
+              "$ref": "#/$defs/comp_body"
+            },
+            "permeability": {
+              "$ref": "#/$defs/permeability"
+            },
+            "cases": {
+              "$ref": "#/$defs/comp_cases"
+            },
+            "box_x_from_m": {
+              "$ref": "#/$defs/box_x_from"
+            },
+            "box_x_to_m": {
+              "$ref": "#/$defs/box_x_to"
+            },
+            "box_y_from_m": {
+              "$ref": "#/$defs/box_y_from"
+            },
+            "box_y_to_m": {
+              "$ref": "#/$defs/box_y_to"
+            },
+            "box_z_from_m": {
+              "$ref": "#/$defs/box_z_from"
+            },
+            "box_z_to_m": {
+              "$ref": "#/$defs/box_z_to"
+            },
+            "remove": {
+              "$ref": "#/$defs/remove"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "damage-stability",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Damaged stability and floodable length",
+          "x-solidcraft-icon": "icons/damage-stability.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "analysis": {
+              "$ref": "#/$defs/damage_analysis"
+            },
+            "condition": {
+              "$ref": "#/$defs/condition_name"
+            },
+            "case": {
+              "$ref": "#/$defs/damage_case_name"
+            },
+            "displacement_t": {
+              "$ref": "#/$defs/displacement"
+            },
+            "lcg_m": {
+              "$ref": "#/$defs/lcg_floodable"
+            },
+            "kg_m": {
+              "$ref": "#/$defs/kg"
+            },
+            "permeability": {
+              "$ref": "#/$defs/permeability"
+            },
+            "centres": {
+              "$ref": "#/$defs/floodable_centres"
+            },
+            "margin_mm": {
+              "$ref": "#/$defs/margin"
+            },
+            "heel_max_deg": {
+              "$ref": "#/$defs/damage_heel_max"
+            },
+            "heel_step_deg": {
+              "$ref": "#/$defs/heel_step"
+            },
+            "flooding": {
+              "$ref": "#/$defs/flooding"
+            },
+            "density": {
+              "$ref": "#/$defs/density"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            },
+            "x_ref_mm": {
+              "$ref": "#/$defs/x_ref"
+            },
+            "lpp_mm": {
+              "$ref": "#/$defs/lpp"
             },
             "note": {
               "$ref": "#/$defs/note"

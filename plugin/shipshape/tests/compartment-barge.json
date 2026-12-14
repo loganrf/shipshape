@@ -1,0 +1,17 @@
+{
+  "entry": "compartment",
+  "design": "barge-loading.sc",
+  "params": {
+    "name": "Fore peak",
+    "box_x_from_m": 17.0,
+    "box_x_to_m": 20.0,
+    "permeability": 0.95,
+    "cases": "Fore peak",
+    "note": false
+  },
+  "expect": {
+    "reply": {"result": {"loading": {"compartments": [{"name": "Fore peak", "permeability": 0.95, "box": {"x": [17.0, 20.0]}}],
+                                     "damage_cases": [{"name": "Fore peak", "compartments": ["Fore peak"]}]}}},
+    "model": {"body_count": 1}
+  }
+}

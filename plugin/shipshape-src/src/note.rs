@@ -183,3 +183,53 @@ pub fn kn_text(out: &Value) -> String {
     }
     s.trim_end().to_string()
 }
+
+/// The first words of the damage notes.
+pub const DAMAGE: &str = "Shipshape: damaged stability";
+pub const FLOODABLE: &str = "Shipshape: floodable length";
+
+/// The `damage-stability` result as text: the damaged equilibrium, the GZ curve and the criteria.
+pub fn damage_text(out: &Value) -> String {
+    let (fl, a) = (&out["floating"], &out["criteria"]);
+    let comps: Vec<String> = out["compartments"].as_array().into_iter().flatten()
+        .map(|c| format!("{} (μ {:.2})", c["name"].as_str().unwrap_or_default(),
+                         c["permeability"].as_f64().unwrap_or(0.95))).collect();
+    let mut s = format!("{DAMAGE}: {} at {}\nFlooded: {}\n", out["case"].as_str().unwrap_or_default(),
+                        out["condition"]["name"].as_str().unwrap_or_default(), comps.join(", "));
+    s.push_str(&format!("Equilibrium: T {:.3} m, T AP {:.3} m, T FP {:.3} m, heel {:.2}°, GMt {} m, GM upright {:.3} m\n",
+                        num(&fl["draft"]), num(&fl["draft_ap"]), num(&fl["draft_fp"]), num(&fl["heel"]),
+                        opt(&fl["gmt"], 3), num(&out["gm_upright"])));
+    s.push_str(&format!("GZ to {} (Heel °, GZ m):", out["side"].as_str().unwrap_or_default()));
+    for q in out["gz"].as_array().into_iter().flatten() {
+        s.push_str(&format!(" {:.0} {:.3};", num(&q["heel"]), clean(num(&q["gz"]))));
+    }
+    s.push('\n');
+    for (k, v) in out["openings"].as_object().into_iter().flatten() {
+        s.push_str(&format!("{k}: {} m above the final waterline\n", opt(v, 3)));
+    }
+    let verdict = if a["passed"].as_bool() == Some(true) { "PASS" } else { "FAIL" };
+    s.push_str(&format!("{}: {verdict}\n", a["set_name"].as_str().unwrap_or_default()));
+    for k in a["checks"].as_array().into_iter().flatten() {
+        let bound = if k["text"] == "Angle of heel" { "max" } else { "min" };
+        s.push_str(&format!("{} {}: {} ({bound} {}) {}  {}  {}\n", k["id"].as_str().unwrap_or_default(),
+                            k["text"].as_str().unwrap_or_default(), opt(&k["value"], 3), num(&k["limit"]),
+                            k["unit"].as_str().unwrap_or_default(),
+                            if k["passed"].as_bool() == Some(true) { "pass" } else { "FAIL" },
+                            k["detail"].as_str().unwrap_or_default()));
+    }
+    s.push_str(a["note"].as_str().unwrap_or_default());
+    s.trim_end().to_string()
+}
+
+/// The `floodable-length` result as text: one line for each centre.
+pub fn floodable_text(out: &Value) -> String {
+    let mut s = format!("{FLOODABLE} (μ {:.2}, Δ {:.2} t, LCG {:.3} m, KG {:.3} m)\nCentre x (m)  Floodable length (m)\n",
+                        num(&out["permeability"]), num(&out["displacement"]), num(&out["lcg"]), num(&out["kg"]));
+    for p in out["points"].as_array().into_iter().flatten() {
+        s.push_str(&format!("{:10.3}  {:10.3}{}\n", num(&p["x"]), num(&p["length"]),
+                            if p["limited"].as_bool() == Some(true) { "  (to the end of the hull)" } else { "" }));
+    }
+    s.push_str(&format!("Margin line: {:.0} mm below the deck edge. Least clearance, intact: {:.3} m",
+                        num(&out["margin_mm"]), num(&out["intact_clearance"])));
+    s.trim_end().to_string()
+}

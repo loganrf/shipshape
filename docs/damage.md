@@ -1,9 +1,28 @@
-# Damaged stability and floodable length (v0.5.0, steps D1 and D2)
+# Damaged stability and floodable length (v0.5.0, steps D1 to D3)
 
-As of 14 Dec 2026. This is steps D1 and D2 of the plan in [stability-plan.md](stability-plan.md):
+As of 14 Dec 2026. This is steps D1 to D3 of the plan in [stability-plan.md](stability-plan.md):
 compartments, damage cases, the damaged equilibrium, the damaged GZ curve and the damage
-criteria (DS-01 to DS-05), and the margin line and floodable length (DS-06), in Python. The
-plugin entries are step D3.
+criteria (DS-01 to DS-05), and the margin line and floodable length (DS-06), in Python (D1,
+D2) and in the plugin (D3).
+
+## Plugin (step D3)
+
+| Entry | Does |
+| --- | --- |
+| `compartment` | Adds, changes or removes a compartment in the loading data, and puts it in damage cases |
+| `damage-stability` | Analysis **Damage case**: as `shipshape damage` for one case. Analysis **Floodable length curve**: as `shipshape floodable` for one permeability |
+
+SolidCraft allows 32 entries in a plugin, so the damage cases are a field of `compartment` and
+the floodable length is an analysis of `damage-stability`. The fields are in
+[plugin/README.md](../plugin/README.md#damage-fields-v050). The plugin margin line uses the
+deck edge at 11 stations (Python: 21).
+
+Check: `pytest tests/test_plugin_damage.py` (box barge). The plugin and Python agree to
+1 × 10⁻⁶ m in the drafts, GM and GZ, and to 1 × 10⁻⁵ ° in φe, φv and φf, for a side
+compartment and for a box with a compartment body. The floodable lengths agree to 0.01 m.
+
+The damage entries make a note, not a drawing sheet. Step B1 (the stability booklet) adds the
+damage sheets.
 
 ## What it does
 

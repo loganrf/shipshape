@@ -27,7 +27,7 @@ const CUT_TOL: f64 = 0.01 + ON_PLANE;
 pub fn load() -> Result<Value, PluginError> {
     let r = call("storage.get", json!({}))?;
     let mut doc = if r["document"].is_object() { r["document"].clone() } else { json!({}) };
-    for k in ["items", "tanks", "conditions"] {
+    for k in ["items", "tanks", "conditions", "compartments", "damage_cases"] {
         if !doc[k].is_array() {
             doc[k] = json!([]);
         }
@@ -68,9 +68,12 @@ pub fn merge(doc: &mut Value, add: &Value) -> Result<(), String> {
     if !add.is_object() {
         return Err("the loading data must be a JSON object".into());
     }
-    for k in ["items", "tanks", "conditions"] {
+    for k in ["items", "tanks", "conditions", "compartments", "damage_cases"] {
         if let Some(v) = add.get(k) {
             let list = v.as_array().ok_or(format!("`{k}` must be a list"))?;
+            if !doc[k].is_array() {
+                doc[k] = json!([]);
+            }
             for e in list {
                 if !e["name"].is_string() {
                     return Err(format!("each entry of `{k}` needs a name"));
@@ -107,6 +110,18 @@ pub fn check(doc: &Value) -> Result<(), String> {
     let names = |k: &str| -> Vec<String> {
         doc[k].as_array().into_iter().flatten().filter_map(|e| e["name"].as_str().map(str::to_string)).collect()
     };
+    for c in doc["compartments"].as_array().into_iter().flatten() {
+        crate::damage::check_compartment(c)?;
+    }
+    let comps = names("compartments");
+    for dc in doc["damage_cases"].as_array().into_iter().flatten() {
+        for c in dc["compartments"].as_array().into_iter().flatten() {
+            let n = c.as_str().unwrap_or_default();
+            if !comps.iter().any(|x| x == n) {
+                return Err(format!("damage case {}: no compartment {n:?}", dc["name"]));
+            }
+        }
+    }
     let (items, tanks) = (names("items"), names("tanks"));
     for c in doc["conditions"].as_array().into_iter().flatten() {
         for i in c["items"].as_array().into_iter().flatten() {
@@ -479,6 +494,24 @@ pub fn summary(doc: &Value) -> String {
             _ => format!("{k} {}%", num(v)),
         }).collect();
         s.push_str(&format!("  {n}: {} item(s); fills: {}\n", items.len(), if fills.is_empty() { "none".into() } else { fills.join(", ") }));
+    }
+    if !list("compartments").is_empty() {
+        s.push_str(&format!("Compartments ({}):\n", list("compartments").len()));
+        for c in list("compartments") {
+            let n = c["name"].as_str().unwrap_or_default();
+            let mu = c["permeability"].as_f64().unwrap_or(crate::damage::PERMEABILITY);
+            match c["body"].as_str() {
+                Some(b) => s.push_str(&format!("  {n}: body {b}, μ {mu}\n")),
+                None => s.push_str(&format!("  {n}: hull inside box {}, μ {mu}\n", c["box"])),
+            }
+        }
+    }
+    if !list("damage_cases").is_empty() {
+        s.push_str(&format!("Damage cases ({}):\n", list("damage_cases").len()));
+        for c in list("damage_cases") {
+            let names: Vec<&str> = c["compartments"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            s.push_str(&format!("  {}: {}\n", c["name"].as_str().unwrap_or_default(), names.join(", ")));
+        }
     }
     let w = &doc["weather"];
     if w.as_object().is_some_and(|o| !o.is_empty()) {
