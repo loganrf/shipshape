@@ -319,11 +319,11 @@ pub fn loading(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, Plug
     draw::publish(LOADING, &title, art).map(Some)
 }
 
-/// The callouts of the marked speeds (cruise, top) for the value `key` of `out["marked"]`.
-/// `k` scales the value (as `resistance::scaled`).
-fn marks(out: &Value, key: &str, unit: &str, dp: usize, k: f64) -> Vec<(String, f64, f64)> {
+/// The callouts of the marked speeds (cruise, top) for the value `key` of `out["marked"]`,
+/// times `scale` (the scale of the chart's values, for example 1000 for N in place of kN).
+fn marks(out: &Value, key: &str, unit: &str, dp: usize, scale: f64) -> Vec<(String, f64, f64)> {
     arr(&out["marked"]).iter().filter(|m| m[key].is_number()).map(|m| {
-        let (v, y) = (f(&m["speed"]), f(&m[key]) * k);
+        let (v, y) = (f(&m["speed"]), f(&m[key]) * scale);
         (format!("{} {} kn: {y:.dp$} {unit}", m["name"].as_str().unwrap_or(""), draw::cell(&json!(v), if v.fract().abs() < 1e-9 { 0 } else { 1 })), v, y)
     }).collect()
 }
