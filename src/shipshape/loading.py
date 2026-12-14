@@ -65,6 +65,7 @@ class Item:
     tcg: float | None = None
     vcg: float | None = None
     body: str | None = None           # a SolidCraft body that gives the mass and the centre
+    weight_group: str | None = None   # the weight group for a compare with an assembly (AS-09)
 
     def resolve(self, cad: Cad | None, frame: AxisMap) -> "Item":
         """The item with mass and centre filled in from its body, when it names one."""
@@ -77,7 +78,7 @@ class Item:
         mass_g, com, _ = cad.inertia([self.body])[self.body]
         c = frame.to_ship(com) * MM
         return Item(self.name, self.group, self.mass if self.mass is not None else mass_g * 1e-6,
-                    float(c[0]), float(c[1]), float(c[2]), self.body)
+                    float(c[0]), float(c[1]), float(c[2]), self.body, self.weight_group)
 
 
 @dataclass

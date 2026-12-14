@@ -22,6 +22,10 @@
                               [--out resistance.json|.csv]
     shipshape assembly design.sc [--role "Hull form=envelope" ...] [--envelope-from "Hull structure" --cap 3.0]
                               [--loading loading.json --write-loading new.json] [--no-afloat] [--out assembly.json]
+    shipshape baseline design.sc --hull Hull --loading loading.json --name Concept [--conditions A B]
+                              [--criteria is2008-2.2] [--heels 0:80:5] [--out baseline.json]
+    shipshape compare design.sc --baseline baseline.json [--role ...] [--envelope-from ... --cap 3.0]
+                              [--limits mass=5,draft=0.05,gmt=10] [--report compare.md] [--out compare.json]
     shipshape gate2 [--hull100 tests/data/hull-100ft.sc] [--out report.md]
 
 Distances on the command line are in m, as in the reports; the design itself is in mm.
@@ -317,35 +321,47 @@ def cmd_resistance(args) -> int:
     return 0
 
 
-def cmd_assembly(args) -> int:
-    from .assembly import make_envelope, read, with_assembly
-    from .stability import equilibrium
-
+def _roles(args) -> dict[str, str]:
     roles = {}
     for text in args.role or []:
         name, sep, role = text.rpartition("=")
         if not sep or not name:
             raise SystemExit(f"give a role as component=role, not {text!r}")
         roles[name.strip()] = role.strip()
+    return roles
+
+
+def _read_assembly(cad, args, frame, out: dict):
+    """Read the assembly; with --envelope-from, make the envelope first (it goes in ``out``)."""
+    from .assembly import make_envelope, read
+
+    roles = _roles(args)
+    body_roles = {}
+    if args.envelope_from:
+        pre = read(cad, frame, roles)
+        plates = [b.name for b in pre.bodies if b.group in args.envelope_from or
+                  pre.parts[b.component].name in args.envelope_from]
+        if not plates:
+            raise SystemExit(f"no bodies in {', '.join(args.envelope_from)}")
+        env = make_envelope(cad, plates, frame, cap=args.cap)
+        out["envelope"] = env.as_dict()
+        body_roles[env.body] = "envelope"
+        for b in pre.bodies:     # an envelope made here replaces the envelopes of the design
+            if "envelope" in b.roles:
+                body_roles[b.name] = ",".join(r for r in b.roles if r != "envelope") or "ignore"
+    return read(cad, frame, roles, body_roles)
+
+
+def cmd_assembly(args) -> int:
+    from .assembly import with_assembly
+    from .stability import equilibrium
+
     frame = _frame(args)
     data = json.loads(Path(args.loading).read_text()) if args.loading else None
     out: dict = {}
     with _open(args.design, [args.out, args.loading, args.write_loading]) as cad:
         with cad.scratch():
-            body_roles = {}
-            if args.envelope_from:
-                pre = read(cad, frame, roles)
-                plates = [b.name for b in pre.bodies if b.group in args.envelope_from or
-                          pre.parts[b.component].name in args.envelope_from]
-                if not plates:
-                    raise SystemExit(f"no bodies in {', '.join(args.envelope_from)}")
-                env = make_envelope(cad, plates, frame, cap=args.cap)
-                out["envelope"] = env.as_dict()
-                body_roles[env.body] = "envelope"
-                for b in pre.bodies:     # an envelope made here replaces the envelopes of the design
-                    if "envelope" in b.roles:
-                        body_roles[b.name] = ",".join(r for r in b.roles if r != "envelope") or "ignore"
-            asm = read(cad, frame, roles, body_roles)
+            asm = _read_assembly(cad, args, frame, out)
             out.update(asm.as_dict())
             if not args.no_afloat and asm.lines:
                 tot = asm.total()
@@ -363,6 +379,61 @@ def cmd_assembly(args) -> int:
     for w in asm.warnings + out.get("envelope", {}).get("notes", []):
         print(f"  warning: {w}", file=sys.stderr)
     return 0
+
+
+def cmd_baseline(args) -> int:
+    from .compare import save_baseline
+
+    data = json.loads(Path(args.loading).read_text())
+    with _open(args.design, [args.out, args.loading]) as cad:
+        with cad.scratch():
+            b = save_baseline(cad, _hull(args), data, args.name, args.criteria, args.conditions, _range(args.heels))
+    _dump(args.out, b.as_dict())
+    for g in b.groups:
+        print(f"  {g['name']:28} {g['mass']:10.3f} t  VCG {g['vcg']:7.3f} m", file=sys.stderr)
+    for c in b.conditions:
+        print(f"  {c['name']:28} {c['displacement']:10.3f} t  T {c['draft']:6.3f} m  GMt {c['gmt']:7.3f} m  "
+              f"{'pass' if c['passed'] else 'FAIL'}", file=sys.stderr)
+    return 0
+
+
+def _limits(text: str | None) -> dict | None:
+    if not text:
+        return None
+    keys = {"mass": "mass_pct", "draft": "draft_m", "gmt": "gmt_pct"}
+    out = {}
+    for part in text.split(","):
+        k, sep, v = part.partition("=")
+        if not sep or k.strip() not in keys:
+            raise SystemExit(f"give limits as mass=5,draft=0.05,gmt=10, not {text!r}")
+        out[keys[k.strip()]] = float(v)
+    return out
+
+
+def cmd_compare(args) -> int:
+    from .compare import Baseline, compare, report
+
+    base = Baseline.from_dict(json.loads(Path(args.baseline).read_text()))
+    frame = _frame(args)
+    out: dict = {}
+    with _open(args.design, [args.out, args.baseline, args.report]) as cad:
+        with cad.scratch():
+            asm = _read_assembly(cad, args, frame, out)
+            hull = asm.hull(density(args.density))
+            c = compare(cad, base, asm, hull, _limits(args.limits))
+    out.update(c.as_dict())
+    if args.out:
+        _dump(args.out, out)
+    text = report(c)
+    if args.report:
+        Path(args.report).write_text(text)
+    elif not args.out:
+        print(text)
+    print(f"  {c.flags} flag(s); lightship {c.lightship['baseline']['mass']:.3f} -> {c.lightship['assembly']['mass']:.3f} t",
+          file=sys.stderr)
+    for n in c.notes + asm.warnings:
+        print(f"  note: {n}", file=sys.stderr)
+    return 1 if c.flags else 0
 
 
 def cmd_gate2(args) -> int:
@@ -528,6 +599,28 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--out")
     frame_args(q)
     q.set_defaults(fn=cmd_assembly)
+
+    q = sub.add_parser("baseline", help="keep the inputs and results of the design as a baseline (AS-08)")
+    hull_args(q)
+    q.add_argument("--loading", required=True, help="loading JSON file; give lightship items a weight_group")
+    q.add_argument("--name", required=True, help="the baseline name, for example Concept")
+    q.add_argument("--conditions", nargs="+", help="the loading conditions (default: all)")
+    q.add_argument("--criteria", default="is2008-2.2", help="is2008-2.2, is2008-general or a criteria JSON file")
+    q.add_argument("--heels", default="0:80:5")
+    q.set_defaults(fn=cmd_baseline)
+
+    q = sub.add_parser("compare", help="compare an assembly with a baseline (AS-09)")
+    q.add_argument("design")
+    q.add_argument("--baseline", required=True, help="baseline JSON file from 'shipshape baseline'")
+    q.add_argument("--role", action="append", help="component=role, in place of the property shipshape.role")
+    q.add_argument("--envelope-from", nargs="+", help="component(s) whose plates and frames make the envelope")
+    q.add_argument("--cap", type=float, help="m above the baseline: the top of an open deck, for --envelope-from")
+    q.add_argument("--density", default="seawater")
+    q.add_argument("--limits", help="flag limits: mass=5 (%% of lightship),draft=0.05 (m),gmt=10 (%%); no reference")
+    q.add_argument("--report", help="write the compare as Markdown here")
+    q.add_argument("--out", help="write the compare as JSON here")
+    frame_args(q)
+    q.set_defaults(fn=cmd_compare)
 
     q = sub.add_parser("gate2", help="run V-03 and V-04 and write the report")
     q.add_argument("--hull100", default="tests/data/hull-100ft.sc")
