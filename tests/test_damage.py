@@ -13,8 +13,7 @@ import pytest
 from scipy.optimize import fsolve
 
 from conftest import BOX
-from shipshape.damage import Compartment, Damage, assess, damage_stability, damaged_equilibrium, upright_gm, \
-    _side_curve
+from shipshape.damage import Compartment, Damage, assess, damage_stability, damaged_equilibrium, upright_gm
 from shipshape.hydrostatics import Hull
 from shipshape.loading import Loading
 
@@ -193,3 +192,42 @@ def test_flooding_angle_wall_sided(cad, barge):
     assert r.gm_upright == pytest.approx(r.floating.gmt, abs=1e-5)
     assert r.deck_dry   # the deck edge is out of the water at φe = 0
     assert r.assessment.checks[3].value == pytest.approx(r.damaged.phi_f, abs=1e-6)   # the range ends at φf
+
+
+# -- V-21: floodable length ---------------------------------------------------------------------
+
+def _margin_ref(l, xc, mu, xs, dm):
+    """Clearance of the margin line (height dm at the stations xs) above the reference waterline."""
+    a0, a1 = max(xc - l / 2, 0.0), min(xc + l / 2, L)
+    try:
+        ex = reference([(-mu, a0, a1, -B / 2, B / 2)])
+    except AssertionError:
+        return -1.0   # the deck or the bottom is at the water: past the margin line in any case
+    T, alpha = ex["draft"], -ex["trim"] / L
+    return min(dm - (T + alpha * (x - L / 2)) for x in xs)
+
+
+@pytest.mark.parametrize("xc, mu", [(10.0, 1.0), (10.0, 0.95), (7.0, 0.95), (14.0, 0.85)])
+def test_v21_floodable_length(cad, barge, xc, mu):
+    """V-21: the floodable length of the box barge to 0.02 m. At the middle the closed form is
+    l = L (1 − T / Dm) / μ, with Dm = D − 0.076 m."""
+    from shipshape.damage import floodable_length, margin_line
+
+    marg = margin_line(cad, barge, n=10)
+    dm = D - 0.076
+    assert all(p[2] == pytest.approx(dm, abs=1e-6) for p in marg)
+    curve = floodable_length(cad, barge, V0 * RHO, G[0], G[2], [xc], permeability=mu, margin=marg)
+    (pt,) = curve.points
+    xs = [p[0] for p in marg]
+    if xc == 10.0:
+        ref = L * (1 - 1.5 / dm) / mu
+    else:
+        lo, hi = 0.0, 2 * min(xc, L - xc)
+        for _ in range(60):   # bisection: the clearance falls as l grows
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if _margin_ref(mid, xc, mu, xs, dm) > 0 else (lo, mid)
+        ref = (lo + hi) / 2
+        assert _margin_ref(ref - 0.01, xc, mu, xs, dm) > 0   # the root is in the valid (wall-sided) range
+    assert not pt.limited
+    assert pt.length == pytest.approx(ref, abs=0.02)
+    assert curve.intact_clearance == pytest.approx(dm - 1.5, abs=1e-5)

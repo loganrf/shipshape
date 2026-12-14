@@ -1,7 +1,7 @@
 {
-  "entry": "cfd-case",
+  "entry": "cfd",
   "design": "hull-100ft.sc",
-  "params": {"hull": [{"type": "body", "name": "Hull"}], "draft_mm": 1200, "forward": "+Y", "speeds": "8, 9, 10",
+  "params": {"step": "case", "hull": [{"type": "body", "name": "Hull"}], "draft_mm": 1200, "forward": "+Y", "speeds": "8, 9, 10",
              "mesh_study": true, "write_files": false, "note": true},
   "expect": {
     "reply": {"result": {"written": false, "case": "hull-openfoam", "setup": {"T": 1.2, "half": true, "layers": 3},

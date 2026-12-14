@@ -1,4 +1,4 @@
-"""The plugin entries cfd-case and cfd-import (CF-01 to CF-11) give the same case and the same
+"""The plugin entry cfd, steps case and import (CF-01 to CF-11), give the same case and the same
 results as ``shipshape cfd-case`` and ``shipshape cfd-import``."""
 
 import json
@@ -53,7 +53,7 @@ def test_case_and_import_100ft(home, package, tmp_path):  # noqa: F811
     out.mkdir()
     with Cad.headless(design=DESIGN_100FT, allow_paths=[DESIGN_100FT.parent, package.parent, out, home, PKG]) as cad:
         plug = install(cad, package, out)
-        res = plug.run("cfd-case", hull=HULL, forward="+Y", draft_mm=1200, speeds="8, 9", name="h100", mesh_study=True,
+        res = plug.run("cfd", step="case", hull=HULL, forward="+Y", draft_mm=1200, speeds="8, 9", name="h100", mesh_study=True,
                        processors=4, note=True)
         assert res["written"] and len(res["runs"]) == 4 and res["setup"]["half"] is True
         notes = [n["text"] for n in cad.call("note.list")["notes"]]
@@ -82,7 +82,7 @@ def test_case_and_import_100ft(home, package, tmp_path):  # noqa: F811
     assert [r.RT for r in runs] == pytest.approx([2.0, 2.8])
     with Cad.headless(design=DESIGN_100FT, allow_paths=[DESIGN_100FT.parent, package.parent, out, home, PKG]) as cad:
         plug = install(cad, package, out)
-        imp = plug.run("cfd-import", name="h100", hull=HULL, forward="+Y", draft_mm=1200, note=True, draw_chart=True,
+        imp = plug.run("cfd", step="import", name="h100", hull=HULL, forward="+Y", draft_mm=1200, note=True, draw_chart=True,
                        draw_table=True)
     assert [r["dir"] for r in imp["runs"]] == [r.dir for r in runs]
     for a, b in zip(imp["runs"], runs):

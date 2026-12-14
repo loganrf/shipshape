@@ -84,7 +84,7 @@ fn roll_angle(w: &Inputs) -> Result<(f64, [f64; 6]), String> {
 }
 
 /// The zeros of f on [lo, hi], each with the sign of f's change (+1: from − to +).
-fn roots(f: &dyn Fn(f64) -> f64, lo: f64, hi: f64) -> Vec<(f64, i32)> {
+pub fn roots(f: &dyn Fn(f64) -> f64, lo: f64, hi: f64) -> Vec<(f64, i32)> {
     let n = 2000;
     let ts: Vec<f64> = (0..=n).map(|i| lo + (hi - lo) * i as f64 / n as f64).collect();
     let vs: Vec<f64> = ts.iter().map(|&t| f(t)).collect();

@@ -115,6 +115,31 @@
     },
     "lists": []
   },
+  "compartment": {
+    "numbers": {
+      "length_unit": [
+        "box_x_from_m",
+        "box_x_to_m",
+        "box_y_from_m",
+        "box_y_to_m",
+        "box_z_from_m",
+        "box_z_to_m"
+      ]
+    },
+    "lists": []
+  },
+  "damage-stability": {
+    "numbers": {
+      "length_unit": [
+        "lcg_m",
+        "kg_m"
+      ],
+      "mass_unit": [
+        "displacement_t"
+      ]
+    },
+    "lists": []
+  },
   "windage-item": {
     "numbers": {
       "length_unit": [

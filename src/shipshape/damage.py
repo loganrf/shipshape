@@ -413,3 +413,121 @@ def damage_stability(cad: Cad, hull: Hull, loading, damage: Damage, condition: s
     return DamageStability(case=case, compartments=[{k: v for k, v in asdict(c).items() if v is not None} for c in comps],
                            condition=res, floating=fl, gm_upright=gm0, curve=curve, damaged=dc, openings=openings,
                            deck_dry=deck_dry, assessment=a)
+
+
+# -- margin line and floodable length (DS-06) --------------------------------------------------
+
+#: The margin line is this far (m) below the bulkhead deck at the side.
+MARGIN = 0.076
+
+
+def margin_line(cad: Cad, hull: Hull, n: int = 20, margin: float = MARGIN) -> list[list[float]]:
+    """Points (m, ship frame) of the margin line: ``margin`` below the deck edge
+    (:func:`shipshape.stability.deck_edge`) at n + 1 stations, on the port side (the line is
+    symmetric; the floodable length has no heel)."""
+    from .stability import deck_edge
+
+    pts = deck_edge(cad, hull, n)
+    return [[p[0], p[1], p[2] - margin] for k, p in sorted(pts.items()) if k.startswith("deck_p")]
+
+
+@dataclass
+class FloodablePoint:
+    x: float                  # m, centre of the compartment
+    length: float             # m, floodable length
+    limited: bool             # True when the compartment reaches an end of the hull before the margin line goes under
+    evaluations: int
+
+
+@dataclass
+class FloodableCurve:
+    """Floodable length (DS-06) for one permeability: at each centre x, the longest compartment
+    (full breadth and depth) that floods with the waterline at or below the margin line."""
+
+    permeability: float
+    displacement: float       # t
+    lcg: float                # m
+    kg: float                 # m
+    margin: list[list[float]]  # the margin line points (m)
+    intact_clearance: float   # m, least height of the margin line above the intact waterline
+    points: list[FloodablePoint] = field(default_factory=list)
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+def _hull_x(cad: Cad, hull: Hull) -> tuple[float, float]:
+    whole = cad.measure(hull.bodies)
+    x0, x1 = _ship_extent(hull.frame, list(whole.values()), 0)
+    return x0 * MM, x1 * MM
+
+
+@with_openings
+def floodable_length(cad: Cad, hull: Hull, displacement: float, lcg: float, kg: float,
+                     centres: Sequence[float], permeability: float = PERMEABILITY,
+                     margin: Sequence[Sequence[float]] | None = None, tol: float = 0.01) -> FloodableCurve:
+    """The floodable length curve (DS-06) for a displacement (t), LCG and KG (m; TCG = 0).
+
+    At each centre x (m), the compartment is x ± l/2, cut at the hull's ends, full breadth and
+    depth, with the permeability μ. Its length l is found by an Illinois search on the clearance
+    c(l): the least height of the margin line above the damaged waterline (free trim, no heel).
+    c falls as l grows; the floodable length is where c = 0 (to ``tol`` m). When the compartment
+    reaches an end of the hull with c > 0, the length is the length to that end (``limited``).
+    A compartment that sinks the ship has c < 0.
+    """
+    x0, x1 = _hull_x(cad, hull)
+    x_ref = (x0 + x1) / 2
+    marg = [list(map(float, p)) for p in (margin if margin is not None else margin_line(cad, hull))]
+
+    def clearance(xc: float, length: float) -> float:
+        if length <= 0:
+            fl = equilibrium(cad, hull, displacement, lcg, 0.0, kg, x_ref=x_ref / MM, gm=False)
+        else:
+            c = Compartment("Floodable", permeability=permeability, box={"x": [xc - length / 2, xc + length / 2]})
+            try:
+                fl = equilibrium(cad, hull, displacement, lcg, 0.0, kg, x_ref=x_ref / MM, gm=False, flood=flood_fn([c]))
+            except (ValueError, CadError):
+                return -1.0   # no equilibrium: the ship sinks or the solver cannot hold it
+        return min(_height(fl, x_ref, p) for p in marg)
+
+    c0 = clearance(0.0, 0.0)
+    if c0 <= 0:
+        raise ValueError(f"the margin line is under the intact waterline ({c0:.3f} m)")
+    curve = FloodableCurve(permeability=permeability, displacement=displacement, lcg=lcg, kg=kg, margin=marg,
+                           intact_clearance=c0)
+    for xc in centres:
+        xc = float(xc)
+        lmax = 2 * min(xc - x0, x1 - xc)
+        if lmax <= 0:
+            raise ValueError(f"the centre {xc} m is not on the hull ({x0:.3f} to {x1:.3f} m)")
+        n = 1
+        f_hi = clearance(xc, lmax)
+        if f_hi > 0:
+            curve.points.append(FloodablePoint(x=xc, length=lmax, limited=True, evaluations=n))
+            continue
+        lo, hi, f_lo = 0.0, lmax, c0
+        side = 0
+        length = lmax * f_lo / (f_lo - f_hi)
+        while hi - lo > tol:
+            f = clearance(xc, length)
+            n += 1
+            if f > 0:
+                lo, f_lo = length, f
+                if side == -1:
+                    f_hi /= 2
+                side = -1
+            else:
+                hi, f_hi = length, f
+                if side == 1:
+                    f_lo /= 2
+                side = 1
+            if abs(f) < 1e-4:
+                lo = hi = length
+                break
+            length = lo + (hi - lo) * f_lo / (f_lo - f_hi)
+            # Keep the next try off the bracket's ends, so that the bracket closes.
+            length = min(max(length, lo + tol / 2), hi - tol / 2) if hi - lo > tol else length
+            if n > 40:
+                raise CadError(f"floodable length at x = {xc} m: no result after 40 tries")
+        curve.points.append(FloodablePoint(x=xc, length=(lo + hi) / 2, limited=False, evaluations=n))
+    return curve

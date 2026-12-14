@@ -1,0 +1,11 @@
+{
+  "entry": "iso-12217",
+  "design": "barge-damage.sc",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "forward": "+X", "heel_max_deg": 30, "heel_step_deg": 10,
+             "data": "{\"option\": 2, \"crew_limit\": 4, \"conditions\": {\"maximum_load\": \"Loaded\", \"offset_load\": \"Loaded\", \"loaded_arrival\": \"Loaded\", \"minimum_operating\": \"Loaded\"}, \"crew_area\": {\"x\": [5.0, 15.0], \"breadth\": 4.0, \"z\": 3.0}, \"hull_windage\": false, \"windage\": [{\"area\": 10.0, \"z\": 3.5}]}",
+             "note": false},
+  "expect": {
+    "reply": {"result": {"standard": "ISO 12217-1:2015", "option": 2, "lh": 20.0}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 3.6e11}}
+  }
+}

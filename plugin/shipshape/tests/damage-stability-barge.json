@@ -1,0 +1,11 @@
+{
+  "entry": "damage-stability",
+  "design": "barge-damage.sc",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "forward": "+X", "condition": "Loaded", "case": "Mid open",
+             "heel_max_deg": 20, "heel_step_deg": 10, "note": false},
+  "expect": {
+    "reply": {"result": {"floating": {"draft": 1.875, "heel": 0.0, "trim": 0.0, "gmt": 0.5375}, "gm_upright": 0.5375,
+                         "side": "starboard"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 3.6e11}}
+  }
+}

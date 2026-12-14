@@ -1,6 +1,0 @@
-{
-  "entry": "cfd-import",
-  "design": "barge-design.json",
-  "params": {"name": "no-case", "note": false},
-  "expect": {"error": "invalid_input", "message": "run cfd-case first"}
-}

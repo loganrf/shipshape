@@ -17,7 +17,7 @@ this plan.
 | DS-06 | Margin line and floodable length curve, with a permeability | Yes |
 | DS-07 | Plugin entries and sheets for DS-01 to DS-06 | Yes |
 | IS-01 | ISO 12217-1 (non-sailing boats, 6 m and more): the calculation tests | Yes |
-| IS-02 | ISO 12217-3 (boats less than 6 m): the calculation tests | Yes |
+| IS-02 | ISO 12217-3 (boats less than 6 m): the calculation tests | No: no copy of the text (Logan, 14 Dec 2026) |
 | IS-03 | ISO 12217-2 (sailing boats): STIX, AVS, knockdown recovery | Yes |
 | SB-01 | Stability booklet: one PDF with the particulars, the hydrostatics, the KN table, the tank tables, each condition and the damage cases | Yes |
 | - | Intermediate stages of flooding, cross-flooding, probabilistic damage (SOLAS s-factor) | No |
@@ -54,11 +54,38 @@ a bracket on the clearance of the margin line.
 
 ### ISO 12217
 
-The standard is not in the project files. Before step I1, Logan must give a copy of the
-current editions (ISO 12217-1:2022, -2:2022, -3:2022) or confirm the values. Values typed
-from memory are not accepted (lesson from the IS Code 2.3.4 tables). Shipshape does the
-calculation option of each test. The user gives the inputs that are not in the design
-(design category, crew limit, sail area, openings).
+Logan gave copies on 14 Dec 2026. The copies are not in the repository (copyright).
+
+- ISO 12217-1:2015 (non-sailing boats, 6 m and more): the full text. Step I1 uses it.
+- ISO 12217-2:2013 (sailing boats, 6 m and more): the full text. Step I2 uses it. (The
+  2022 copy is a preview only.)
+- ISO 12217-3: no full text. Part 3 is not in v0.5.0.
+
+Values typed from memory are not accepted (lesson from the IS Code 2.3.4 tables).
+Shipshape does the calculation option of each test. The user gives the inputs that are not
+in the design: design category, option (Table 2), crew limit, the loading conditions
+(minimum operating, loaded arrival, maximum load), openings with their areas, the windage
+area and the crew positions.
+
+Step I1 (Part 1, 2015) does these tests by calculation:
+
+| Clause | Test | Shipshape input |
+| --- | --- | --- |
+| 5.2 | Sailing or non-sailing (sail area against mass) | Sail area, mass |
+| 6.1.2, Annex A | Required downflooding height (the full method) and the measured height at maximum load | Openings, loading condition |
+| 6.1.3, Annex C | Downflooding angle φDA against Table 3 | Openings and their areas, the GZ curve |
+| 6.2, Annex B | Offset-load test by calculation (simplified and full method), Tables 4 and 5 | Crew limit, crew area |
+| 6.3, Annex E | Resistance to waves and wind (categories A and B): wind heeling moment, roll angle, areas A1 and A2, righting moment and lever limits | Windage area, the GZ curve |
+| 6.4 | Heel due to wind (categories C and D) | Windage area, the GZ curve |
+| 6.5.2 | Recess size: loss of GM by free surface (simplified methods) | Recess bodies |
+
+Not in I1: the flotation tests (6.8, Annexes F and G, physical tests), detection and
+removal of water (6.9), the safety signs and the owner's manual. The result lists them as
+"not checked".
+
+Check for I1: the standard has no worked example with numbers. The check is a hand
+calculation from the clauses for a box barge and for the 100 ft hull's GZ curve, in a test
+that gives each step.
 
 ### Stability booklet
 
@@ -70,7 +97,15 @@ more than one sheet? If not, the plugin writes one PDF from the sheet images.
 
 ## Steps
 
-Status: D1 is done ([damage.md](damage.md), V-20 passes). D2 is next.
+Status: D1, D2 and D3 are done ([damage.md](damage.md), V-20 and V-21 pass). I1 and I2 are done in
+Python and in the plugin entry `iso-12217` ([iso12217.md](iso12217.md)). To make the entry slot,
+the entries `cfd-case` and `cfd-import` became one entry `cfd` with a step field (Logan, 14 Dec
+2026). The plugin has 32 of 32 entries. Next: B1.
+
+SolidCraft allows 32 entries in a plugin. After D3 the plugin has 31. So steps I1, I2 and B1
+must share one new entry, or be fields of entries that are there. The plan: one entry
+`iso-12217` for I1 and I2 (the boat type selects Part 1 or Part 2), and the booklet (B1) as an
+option of `loading-report`.
 
 Each step is one pull request. Each step has a check against a closed form or a published
 example. A check that does not pass stops the step.
@@ -79,9 +114,9 @@ example. A check that does not pass stops the step.
 | --- | --- | --- |
 | D1 | Python: compartments, damage cases, damaged equilibrium and GZ, damage criteria (`shipshape.damage`, `shipshape damage`) | V-20: box barge with a bilged compartment, closed form (sinkage, trim, heel, GM) |
 | D2 | Python: margin line and floodable length (`shipshape floodable`) | V-21: box barge floodable length, closed form |
-| D3 | Plugin entries `compartment`, `damage-case`, `damage-stability`, `floodable-length`, with sheets | Plugin results equal the Python results to 1 mm and 0.01° |
-| I1 | ISO 12217-1 and -3 calculation tests (Python and plugin) | The worked examples in the standard, if it has them; else a hand calculation from the text |
-| I2 | ISO 12217-2: STIX, AVS, knockdown (Python and plugin) | The STIX example in ISO 12217-2 |
+| D3 | Plugin entries `compartment` (with the damage cases) and `damage-stability` (with the floodable length) | Plugin results equal the Python results to 1 mm and 0.01° |
+| I1 | ISO 12217-1:2015 calculation tests (Python and plugin) | A hand calculation from the clauses (the standard has no worked example) |
+| I2 | ISO 12217-2:2013: STIX, AVS, knockdown (Python and plugin) | A hand calculation from the clauses |
 | B1 | Stability booklet PDF (plugin entry `stability-booklet`) | The 100 ft hull booklet: each page is there; the values agree with the single sheets |
 
 ### V-20: damaged box barge
@@ -117,5 +152,6 @@ flag state rule.
 
 ## Open questions
 
-- Q-20: Which editions of ISO 12217 does Logan want, and can Logan give a copy? (Needed for I1.)
-- Q-21: Are the built-in damage criteria (46 CFR 42.20-12) good as the default set?
+- Q-20: Closed 14 Dec 2026: Logan gave ISO 12217-1:2015 and ISO 12217-2:2013. Part 3 is
+  not in v0.5.0.
+- Q-21: Closed 14 Dec 2026: Logan confirmed 46 CFR 42.20-12 as the default damage set.
