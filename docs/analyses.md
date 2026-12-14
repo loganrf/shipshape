@@ -840,7 +840,7 @@ heel) finds l to 0.01 m. See [damage.md](damage.md#floodable-length-step-d2-ds-0
 
 ## 24. ISO 12217-1 and -2
 
-**Python:** `shipshape iso12217`. **Spec:** IS-01 and IS-03 (v0.5.0, steps I1 and I2). Editions:
+**Plugin:** `iso-12217`. **Python:** `shipshape iso12217`. **Spec:** IS-01 and IS-03 (v0.5.0, steps I1 and I2). Editions:
 ISO 12217-1:2015 (non-sailing boats, LH 6 m to 24 m) and ISO 12217-2:2013 (sailing monohulls,
 `"part": 2`: STIX, φV, righting energy, wind stiffness).
 

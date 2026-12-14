@@ -97,9 +97,10 @@ more than one sheet? If not, the plugin writes one PDF from the sheet images.
 
 ## Steps
 
-Status: D1, D2 and D3 are done ([damage.md](damage.md), V-20 and V-21 pass). I1 and I2 in Python
-are done ([iso12217.md](iso12217.md)). The plugin entry `iso-12217` needs a free entry slot
-(32 of 32 after the planing entry); then B1.
+Status: D1, D2 and D3 are done ([damage.md](damage.md), V-20 and V-21 pass). I1 and I2 are done in
+Python and in the plugin entry `iso-12217` ([iso12217.md](iso12217.md)). To make the entry slot,
+the entries `cfd-case` and `cfd-import` became one entry `cfd` with a step field (Logan, 14 Dec
+2026). The plugin has 32 of 32 entries. Next: B1.
 
 SolidCraft allows 32 entries in a plugin. After D3 the plugin has 31. So steps I1, I2 and B1
 must share one new entry, or be fields of entries that are there. The plan: one entry

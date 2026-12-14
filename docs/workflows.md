@@ -251,7 +251,8 @@ more (Part 2, `"part": 2`: also the sail area and its centre).
 2. Add an `iso12217` entry to the loading file: the option of Table 2, the crew limit, the
    condition names, the crew area, the openings with their areas, the windage items and the
    recesses.
-3. Run `shipshape iso12217`. Read the checks of each category and the category given.
+3. Run `shipshape iso12217`, or the plugin entry `iso-12217` (put the `iso12217` object in its
+   JSON field). Read the checks of each category and the category given.
 4. Do the tests that are not calculations (the result lists them) in the usual way.
 
 See [analyses.md, section 24](analyses.md#24-iso-12217-1) and [iso12217.md](iso12217.md).
@@ -329,7 +330,7 @@ CI does steps 1 to 3 on each push and each week against the latest SolidCraft.
 | Compartments and damage cases | `compartment` | `compartments`, `damage_cases` in the loading JSON file |
 | Damaged stability | `damage-stability` (Damage case) | `shipshape damage` |
 | Floodable length | `damage-stability` (Floodable length curve) | `shipshape floodable` |
-| ISO 12217-1 and -2 (small craft, STIX) | - | `shipshape iso12217` |
+| ISO 12217-1 and -2 (small craft, STIX) | `iso-12217` | `shipshape iso12217` |
 | Weight items, tanks, conditions | `weight-item`, `tank`, `condition`, `loading-data` | the loading JSON file |
 | Weather criterion inputs | `windage-item`, `weather-inputs` | `weather` in the loading JSON file |
 | Loading report | `loading-report` | `shipshape condition` (one at a time) |
