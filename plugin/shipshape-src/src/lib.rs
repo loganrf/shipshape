@@ -32,6 +32,7 @@
 wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
 
 pub mod assembly;
+pub mod cfd;
 pub mod compare;
 pub mod criteria;
 pub mod draw;
@@ -74,6 +75,8 @@ impl Guest for Plugin {
             "kn-table" => kn_table(&p)?,
             "resistance" => resistance_entry(&p)?,
             "propulsion" => propulsion_entry(&p)?,
+            "cfd-case" => cfd_case_entry(&p)?,
+            "cfd-import" => cfd_import_entry(&p)?,
             "weight-item" => weight_item(&p)?,
             "tank" => tank(&p)?,
             "condition" => condition(&p)?,
@@ -447,6 +450,167 @@ fn resistance_run(p: &Value) -> Result<ResistanceRun, PluginError> {
     let out = json!({"method": resistance::method_name(method).unwrap_or_default(), "draft": t * 1e-3, "condition": afloat,
                      "measured": measured, "used": used.to_json(), "rows": rows, "frame": hull.frame.to_json()});
     Ok(ResistanceRun { hull, whole, used, rows, lines, out })
+}
+
+/// Speeds (kn) from a text such as "8, 9, 10".
+fn speed_list(p: &Value, key: &str) -> Result<Vec<f64>, PluginError> {
+    let text = p[key].as_str().unwrap_or("");
+    let v: Result<Vec<f64>, _> = text.split([',', ' ', ';']).filter(|t| !t.trim().is_empty()).map(|t| t.trim().parse::<f64>()).collect();
+    match v {
+        Ok(v) if !v.is_empty() && v.iter().all(|x| *x > 0.0 && *x <= 60.0) => Ok(v),
+        _ => Err(invalid(key, "give the speeds in kn, more than 0, such as 8, 9, 10")),
+    }
+}
+
+/// `cfd-case`: an OpenFOAM resistance case of the hull at the draft or the condition (CF-01 to
+/// CF-09, CF-11), in the plugin's export folder, as `shipshape cfd-case`.
+fn cfd_case_entry(p: &Value) -> Result<Value, PluginError> {
+    let speeds = speed_list(p, "speeds")?;
+    let name = export::stem(p, "hull-openfoam")?;
+    let chord = p["chord_mm"].as_f64().unwrap_or(1.0);
+    if !(0.001..=1000.0).contains(&chord) {
+        return Err(invalid("chord_mm", "give a chord tolerance from 0.001 mm to 1000 mm"));
+    }
+    let mut q = p.clone();
+    q["method"] = json!("holtrop");
+    q["speed_count"] = json!(1);
+    let r = resistance_run(&q)?;
+    control::progress(0.6, "mesh");
+    let (model, used_chord) = export::hull_mesh(&r.hull, false, chord)?;
+    let mut f = model.to_ship(&r.hull.frame, 1e-3);
+    if f.signed_volume() < 0.0 {
+        f.flip();
+    }
+    let lpp = f.bounds().1[0];
+    let c = &r.out["condition"];
+    let (ta, tf) = if c.is_null() { (r.used.t(), r.used.t()) } else { (host::num(&c["draft_ap"]), host::num(&c["draft_fp"])) };
+    let wl = |x: f64| [x, 0.0, ta + (tf - ta) * x / lpp];
+    let m = &r.out["measured"];
+    let (xa, xf) = (cfd::to_case(wl(host::num(&m["x_ap"])), ta, tf, lpp)[0], cfd::to_case(wl(host::num(&m["x_fp"])), ta, tf, lpp)[0]);
+    let case = mesh::Mesh { p: f.p.iter().map(|q| cfd::to_case(*q, ta, tf, lpp)).collect(), t: f.t.clone() };
+    let u = &r.used;
+    let setup = cfd::Setup {
+        name: name.clone(), l: u.l, b: u.b, t: u.t(), s: u.s.unwrap_or(0.0), x_ap: xa, x_fp: xf, speeds, rho: u.rho, nu: u.nu,
+        half: !p["full_width"].as_bool().unwrap_or(false), cells: p["cells_per_length"].as_f64().unwrap_or(16.0),
+        hull_level: p["hull_level"].as_u64().unwrap_or(4) as u32, layers: p["layers"].as_u64().unwrap_or(0) as u32,
+        iterations: p["iterations"].as_u64().unwrap_or(2000) as u32, processors: p["processors"].as_u64().unwrap_or(1) as u32,
+        mesh_study: p["mesh_study"].as_bool().unwrap_or(false), design_speed: p["design_speed_kn"].as_f64().filter(|v| *v > 0.0),
+        cofr: None,
+    };
+    setup.check().map_err(|(k, m)| invalid(k, m))?;
+    let files = cfd::case_files(&setup, &case.stl("hull"));
+    let write_files = p["write_files"].as_bool().unwrap_or(true);
+    control::progress(0.8, "files");
+    let mut names = Vec::new();
+    for (path, data) in &files {
+        let path = format!("{name}/{path}");
+        if write_files {
+            export::write(&path, data)?;
+        }
+        names.push(path);
+    }
+    let plan = cfd::plan(&setup);
+    let mut out = json!({"case": name, "files": names, "written": write_files, "setup": setup.to_json(), "meshes": plan.meshes,
+                         "runs": plan.runs, "chord_mm": used_chord, "condition": c, "triangles": case.t.len()});
+    if p["note"].as_bool().unwrap_or(true) {
+        let mut t = format!("{}\nCase folder {name} in the plugin's export folder{}.\n", note::CFD_CASE,
+                            if write_files { "" } else { " (not written)" });
+        t.push_str(&format!("LWL {:.3} m, T {:.3} m, trim {:.3} m, S {:.2} m². {}.\n", setup.l, setup.t, ta - tf, setup.s,
+                            if setup.half { "Port half" } else { "Full width" }));
+        for m in &plan.meshes {
+            t.push_str(&format!("{}: h0 = LWL/{:.1}, {} background cells\n", m["dir"].as_str().unwrap_or(""),
+                                host::num(&m["cells_per_length"]), m["domain"]["cells"]));
+        }
+        for r in &plan.runs {
+            t.push_str(&format!("{}: {:.2} kn, Fn {:.3}\n", r["dir"].as_str().unwrap_or(""), host::num(&r["speed_kn"]), host::num(&r["Fn"])));
+        }
+        t.push_str("Run ./Allrun in the case folder with openfoam.org 13, then the entry cfd-import.");
+        show_note(note::CFD_CASE, &t, &r.whole)?;
+    }
+    Ok(out)
+}
+
+/// `cfd-import`: RT and CT of each run of a case from `cfd-case` (CF-10), the mesh study (CF-11),
+/// and, with a hull, Holtrop at the same speeds; as `shipshape cfd-import`.
+fn cfd_import_entry(p: &Value) -> Result<Value, PluginError> {
+    let name = export::stem(p, "hull-openfoam")?;
+    let read = |rel: &str| craft::plugin::files::read_file(export::GRANT, &format!("{name}/{rel}"));
+    let desc: Value = serde_json::from_slice(&read("shipshape-cfd.json")?).map_err(|e| invalid("name", e))?;
+    if desc["format"] != cfd::FORMAT {
+        return Err(invalid("name", "not a Shipshape OpenFOAM case"));
+    }
+    let setup = &desc["setup"];
+    let mut res = Vec::new();
+    let mut notes: Vec<String> = Vec::new();
+    for r in desc["runs"].as_array().into_iter().flatten() {
+        let dir = r["dir"].as_str().unwrap_or("");
+        // forces.dat: cfd-case writes it empty, and the run's Allrun fills it. (A plugin cannot
+        // look for a file: a read of a missing file stops the run.)
+        let rows = cfd::read_forces(&String::from_utf8_lossy(&read(&format!("{dir}/forces.dat"))?));
+        if rows.is_empty() {
+            notes.push(format!("{dir}: no forces yet"));
+            continue;
+        }
+        let x = cfd::result(setup, r, &rows);
+        notes.extend(x["notes"].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(str::to_string)));
+        res.push(x);
+    }
+    let design = setup["design_speed"].as_f64().unwrap_or_else(|| {
+        let mut s: Vec<f64> = setup["speeds"].as_array().into_iter().flatten().filter_map(Value::as_f64).collect();
+        s.sort_by(|a, b| a.total_cmp(b));
+        s.get(s.len().saturating_sub(1) / 2).copied().unwrap_or(0.0)
+    });
+    let study = cfd::mesh_study(&res, design);
+    // Holtrop at the CFD speeds, when the form gives the hull.
+    let mut holtrop = Value::Null;
+    let mut whole = Vec::new();
+    let mut hull_names = String::new();
+    if p["hull"].as_array().is_some_and(|a| !a.is_empty()) {
+        let mut speeds: Vec<f64> = res.iter().filter(|r| r["mesh"] == "mesh").filter_map(|r| r["speed_kn"].as_f64()).collect();
+        speeds.sort_by(|a, b| a.total_cmp(b));
+        if !speeds.is_empty() {
+            let mut q = p.clone();
+            q["method"] = json!("holtrop");
+            q["speed_count"] = json!(1);
+            let r = resistance_run(&q)?;
+            holtrop = json!(resistance::resistance(&r.used, &speeds, "holtrop")?);
+            whole = r.whole;
+            hull_names = r.hull.bodies.join(", ");
+        }
+    }
+    let mut out = json!({"case": name, "setup": setup, "runs": res, "mesh_study": study, "holtrop": holtrop, "notes": notes});
+    if p["note"].as_bool().unwrap_or(true) {
+        show_note(note::CFD_IMPORT, &cfd_text(&out), &whole)?;
+    }
+    out["drawing"] = json!(plots::cfd(p, &out, if hull_names.is_empty() { &name } else { &hull_names })?);
+    Ok(out)
+}
+
+fn cfd_text(out: &Value) -> String {
+    let mut t = format!("{} ({})\nV (kn)  Fn     RT (kN)  CT×1000  CF×1000  spread %  mesh\n", note::CFD_IMPORT, out["case"].as_str().unwrap_or(""));
+    for r in out["runs"].as_array().into_iter().flatten() {
+        t.push_str(&format!("{:6.2}  {:.3}  {:7.3}  {:7.3}  {:7.3}  {:8.1}  {}\n", host::num(&r["speed_kn"]), host::num(&r["Fn"]),
+                            host::num(&r["RT"]), host::num(&r["CT"]) * 1e3, host::num(&r["CF_ittc"]) * 1e3, host::num(&r["spread"]),
+                            r["mesh"].as_str().unwrap_or("")));
+    }
+    for h in out["holtrop"].as_array().into_iter().flatten() {
+        t.push_str(&format!("Holtrop {:.2} kn: RT {:.3} kN\n", host::num(&h["speed"]), host::num(&h["rt"])));
+    }
+    let s = &out["mesh_study"];
+    if !s.is_null() {
+        t.push_str(&format!("Mesh study at {:.2} kn: R = {}, {}", host::num(&s["speed_kn"]),
+                            s["R"].as_f64().map(|v| format!("{v:.3}")).unwrap_or("-".into()), s["kind"].as_str().unwrap_or("")));
+        if let Some(e) = s["error_fine_pct"].as_f64() {
+            t.push_str(&format!("; error of the fine mesh {e:.2} %"));
+        }
+        t.push('\n');
+    }
+    let notes: Vec<&str> = out["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if !notes.is_empty() {
+        t.push_str(&format!("Notes: {}\n", notes.join("; ")));
+    }
+    t.push_str("Results are not from approved software. Check them before design use.");
+    t
 }
 
 /// True for a tank named FO..., or with "fuel" in its name, as `cli.is_fuel_tank`.

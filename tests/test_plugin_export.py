@@ -68,9 +68,9 @@ class Installed:
 
 def install(cad: Cad, package: Path, out: Path) -> Installed:
     dry = cad.call("plugin.install", path=str(package), dry_run=True)
-    assert dry["permissions"]["files"] == [{"name": "exports", "read": False, "write": True}]
+    assert dry["permissions"]["files"] == [{"name": "exports", "read": True, "write": True}]
     cad.call("plugin.install", path=str(package), approval=dry["approval"], archive=dry["archive"], replace=True,
-             approve={"folders": [{"name": "exports", "path": str(out), "read": False, "write": True}]})
+             approve={"folders": [{"name": "exports", "path": str(out), "read": True, "write": True}]})
     return Installed(cad, Path(dry["folder"]), out)
 
 

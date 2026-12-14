@@ -30,6 +30,9 @@ pub const BASELINE: &str = "Shipshape: baseline";
 pub const COMPARE: &str = "Shipshape: compare with baseline";
 /// The first words of the CFD export note.
 pub const CFD: &str = "Shipshape: CFD export";
+/// The first words of the OpenFOAM case and CFD import notes.
+pub const CFD_CASE: &str = "Shipshape: OpenFOAM case";
+pub const CFD_IMPORT: &str = "Shipshape: CFD results";
 
 /// The table as text: one line for each draft.
 pub fn hydro_text(rows: &[Value], density: f64) -> String {
