@@ -4,1892 +4,257 @@
   "version": "0.4.1",
   "description": "Marine architecture: upright hydrostatics, equilibrium, GZ, KN and IS Code 2.2 criteria of a hull body, and its calm-water resistance. Phase 3 of the Shipshape plugin.",
   "min_host_version": "0.62.0",
-  "capabilities": [
-    "commands@0.2",
-    "host@0.1",
-    "storage@0.1"
-  ],
+  "capabilities": ["commands@0.2", "host@0.1", "storage@0.1", "dialog@0.1"],
   "$defs": {
-    "hull": {
-      "type": "array",
-      "title": "Hull bodies (empty: the assembly's envelope)",
-      "description": "The closed hull body (or bodies). Leave it empty to use the bodies with the role envelope or appendage.",
-      "minItems": 0,
-      "maxItems": 8,
-      "x-solidcraft-selection": {
-        "version": 1,
-        "accept": [
-          "body"
-        ]
-      }
-    },
-    "forward": {
-      "type": "string",
-      "title": "Forward is",
-      "default": "auto",
-      "oneOf": [
-        {
-          "const": "auto",
-          "title": "Auto: the longer side, + end"
-        },
-        {
-          "const": "+X",
-          "title": "+X"
-        },
-        {
-          "const": "-X",
-          "title": "-X"
-        },
-        {
-          "const": "+Y",
-          "title": "+Y"
-        },
-        {
-          "const": "-Y",
-          "title": "-Y"
-        }
-      ]
-    },
-    "up": {
-      "type": "string",
-      "title": "Up is",
-      "default": "+Z",
-      "oneOf": [
-        {
-          "const": "+Z",
-          "title": "+Z"
-        },
-        {
-          "const": "-Z",
-          "title": "-Z"
-        },
-        {
-          "const": "+Y",
-          "title": "+Y"
-        },
-        {
-          "const": "-Y",
-          "title": "-Y"
-        },
-        {
-          "const": "+X",
-          "title": "+X"
-        },
-        {
-          "const": "-X",
-          "title": "-X"
-        }
-      ]
-    },
-    "origin_x": {
-      "type": "number",
-      "title": "AP, baseline origin x",
-      "default": 0,
-      "unit": "mm"
-    },
-    "origin_y": {
-      "type": "number",
-      "title": "AP, baseline origin y",
-      "default": 0,
-      "unit": "mm"
-    },
-    "origin_z": {
-      "type": "number",
-      "title": "AP, baseline origin z",
-      "default": 0,
-      "unit": "mm"
-    },
-    "first": {
-      "type": "number",
-      "title": "First draft",
-      "default": 500,
-      "minimum": 0,
-      "unit": "mm"
-    },
-    "last": {
-      "type": "number",
-      "title": "Last draft",
-      "default": 2500,
-      "minimum": 0,
-      "unit": "mm"
-    },
-    "count": {
-      "type": "integer",
-      "title": "Drafts",
-      "default": 5,
-      "minimum": 1,
-      "maximum": 200
-    },
-    "density": {
-      "type": "number",
-      "title": "Water density",
-      "default": 1.025,
-      "minimum": 0.5,
-      "maximum": 2,
-      "unit": "t/m³"
-    },
-    "midship": {
-      "type": "number",
-      "title": "Midship from AP (blank: middle of the hull)",
-      "unit": "mm"
-    },
-    "lpp": {
-      "type": "number",
-      "title": "Lpp for MCT (blank: LWL)",
-      "minimum": 0,
-      "unit": "mm"
-    },
-    "note": {
-      "type": "boolean",
-      "title": "Show the results in a note",
-      "default": true,
-      "description": "Put the table in a note above the hull. A new run replaces the note."
-    },
-    "displacement": {
-      "type": "number",
-      "title": "Displacement (when no loading condition)",
-      "unit": "t",
-      "minimum": 0
-    },
-    "lcg": {
-      "type": "number",
-      "title": "LCG from AP (blank: upright LCB)",
-      "unit": "m"
-    },
-    "tcg": {
-      "type": "number",
-      "title": "TCG (+ to port)",
-      "default": 0,
-      "unit": "m"
-    },
-    "kg": {
-      "type": "number",
-      "title": "KG above the baseline (when no loading condition)",
-      "unit": "m"
-    },
-    "fsm": {
-      "type": "number",
-      "title": "Free surface moment",
-      "default": 0,
-      "minimum": 0,
-      "unit": "t·m"
-    },
-    "heel_max": {
-      "type": "number",
-      "title": "Last heel",
-      "default": 80,
-      "minimum": 0,
-      "maximum": 90,
-      "unit": "°"
-    },
-    "heel_step": {
-      "type": "number",
-      "title": "Heel step",
-      "default": 5,
-      "maximum": 90,
-      "unit": "°",
-      "minimum": 0
-    },
-    "free_trim": {
-      "type": "boolean",
-      "title": "Free trim",
-      "default": true
-    },
-    "criteria": {
-      "type": "string",
-      "title": "Criteria",
-      "default": "is2008-2.2",
-      "oneOf": [
-        {
-          "const": "is2008-2.2",
-          "title": "IMO 2008 IS Code, Part A, 2.2"
-        },
-        {
-          "const": "is2008-general",
-          "title": "IMO 2008 IS Code, Part A, 2.2 and 2.3 (weather)"
-        },
-        {
-          "const": "none",
-          "title": "None"
-        }
-      ],
-      "description": "2.3 (the weather criterion) takes its inputs from the loading data (Windage item, Weather criterion settings), and needs the GZ curve to 50°."
-    },
-    "flooding": {
-      "type": "string",
-      "title": "Downflooding points",
-      "default": "",
-      "description": "Openings as name x y z in m (x from AP, y to port, z above the baseline), separated by ';'. For example: Vent 20 -2 3; Hatch 12 1.5 2.8 The loading data's downflooding points are added."
-    },
-    "x_ref": {
-      "type": "number",
-      "title": "Reference station from AP (blank: middle of the hull)",
-      "unit": "mm"
-    },
-    "first_t": {
-      "type": "number",
-      "title": "First displacement",
-      "unit": "t",
-      "minimum": 0
-    },
-    "last_t": {
-      "type": "number",
-      "title": "Last displacement",
-      "unit": "t",
-      "minimum": 0
-    },
-    "count_t": {
-      "type": "integer",
-      "title": "Displacements",
-      "default": 5,
-      "minimum": 1,
-      "maximum": 50
-    },
-    "draw_curves": {
-      "type": "boolean",
-      "title": "Drawing: hydrostatic curves",
-      "default": false,
-      "description": "A chart of Δ, KB, BMt, BMl, LCB, LCF, TPC and MCT against draft, in the drawing \"Shipshape hydrostatics\". A new run replaces it."
-    },
-    "draw_table": {
-      "type": "boolean",
-      "title": "Drawing: table",
-      "default": false,
-      "description": "The results table in the drawing of this entry. A new run replaces it."
-    },
-    "draw_gz": {
-      "type": "boolean",
-      "title": "Drawing: GZ curve",
-      "default": false,
-      "description": "The GZ curve with GM, φf and the angle of the largest GZ, in the drawing \"Shipshape stability\". A new run replaces it."
-    },
-    "draw_gz_table": {
-      "type": "boolean",
-      "title": "Drawing: GZ table",
-      "default": false,
-      "description": "GZ, draft, trim and B at each heel, in the drawing \"Shipshape stability\"."
-    },
-    "draw_criteria": {
-      "type": "boolean",
-      "title": "Drawing: criteria table",
-      "default": false,
-      "description": "Each criterion with its value, limit and result, in the drawing \"Shipshape stability\"."
-    },
-    "draw_kn": {
-      "type": "boolean",
-      "title": "Drawing: KN chart",
-      "default": false,
-      "description": "KN against displacement, one curve for each heel, in the drawing \"Shipshape KN\". A new run replaces it."
-    },
-    "draw_side": {
-      "type": "boolean",
-      "title": "Drawing: side view with waterlines",
-      "default": false,
-      "description": "A side view of the hull with a line at each draft (at most 8) and the DWL, in the drawing \"Shipshape hydrostatics\". A new run replaces it."
-    },
-    "side": {
-      "type": "string",
-      "title": "Side view from",
-      "default": "starboard",
-      "oneOf": [
-        {
-          "const": "starboard",
-          "title": "Starboard (bow on the right)"
-        },
-        {
-          "const": "port",
-          "title": "Port (bow on the left)"
-        }
-      ]
-    },
-    "dwl_t": {
-      "type": "number",
-      "title": "Design displacement for the DWL (0: no DWL)",
-      "default": 0,
-      "minimum": 0,
-      "unit": "t"
-    },
-    "name": {
-      "type": "string",
-      "title": "Name",
-      "description": "A new name adds one; the name of one that is there changes it."
-    },
-    "remove": {
-      "type": "boolean",
-      "title": "Remove it",
-      "default": false,
-      "description": "Take the entry with this name out of the loading data."
-    },
-    "group": {
-      "type": "string",
-      "title": "Group",
-      "default": "lightship",
-      "oneOf": [
-        {
-          "const": "lightship",
-          "title": "Lightship"
-        },
-        {
-          "const": "deadweight",
-          "title": "Deadweight"
-        }
-      ]
-    },
-    "one_body": {
-      "type": "array",
-      "title": "Body (optional)",
-      "description": "A body whose material gives the mass and centre. A mass typed below takes the place of the material's.",
-      "minItems": 0,
-      "maxItems": 1,
-      "x-solidcraft-selection": {
-        "version": 1,
-        "accept": [
-          "body"
-        ]
-      }
-    },
-    "tank_body": {
-      "type": "array",
-      "title": "Tank body (or give a box)",
-      "description": "A closed body that is the tank's inside.",
-      "minItems": 0,
-      "maxItems": 1,
-      "x-solidcraft-selection": {
-        "version": 1,
-        "accept": [
-          "body"
-        ]
-      }
-    },
-    "mass_t": {
-      "type": "number",
-      "title": "Mass",
-      "minimum": 0,
-      "unit": "t"
-    },
-    "lcg_item": {
-      "type": "number",
-      "title": "LCG from AP",
-      "unit": "m"
-    },
-    "tcg_item": {
-      "type": "number",
-      "title": "TCG (+ to port)",
-      "unit": "m"
-    },
-    "vcg_item": {
-      "type": "number",
-      "title": "VCG above the baseline",
-      "unit": "m"
-    },
-    "density_tank": {
-      "type": "number",
-      "title": "Content density",
-      "default": 1.0,
-      "minimum": 0.1,
-      "maximum": 3,
-      "unit": "t/m³"
-    },
-    "items_text": {
-      "type": "string",
-      "title": "Items on board",
-      "default": "all",
-      "description": "all, or the item names with commas between."
-    },
-    "fills_text": {
-      "type": "string",
-      "title": "Tank fills",
-      "default": "",
-      "description": "A tank name and its fill in % or m³, with ';' between. For example: FO 1P 98; FW 0.25 m3"
-    },
-    "data_text": {
-      "type": "string",
-      "title": "Loading data (JSON)",
-      "default": "",
-      "description": "A Shipshape loading file: items, tanks, conditions, downflooding, weather. Blank: show the data."
-    },
-    "data_mode": {
-      "type": "string",
-      "title": "Mode",
-      "default": "merge",
-      "oneOf": [
-        {
-          "const": "merge",
-          "title": "Add to the data (same name: replace)"
-        },
-        {
-          "const": "replace",
-          "title": "Replace all the data"
-        }
-      ]
-    },
-    "condition_name": {
-      "type": "string",
-      "title": "Loading condition",
-      "default": "",
-      "description": "The name of a loading condition in the design. Blank: use the numbers below."
-    },
-    "report_condition": {
-      "type": "string",
-      "title": "Loading condition (blank: all)",
-      "default": ""
-    },
-    "box_x_from": {
-      "type": "number",
-      "title": "Box x from",
-      "unit": "m"
-    },
-    "box_x_to": {
-      "type": "number",
-      "title": "Box x to",
-      "unit": "m"
-    },
-    "box_y_from": {
-      "type": "number",
-      "title": "Box y from",
-      "unit": "m"
-    },
-    "box_y_to": {
-      "type": "number",
-      "title": "Box y to",
-      "unit": "m"
-    },
-    "box_z_from": {
-      "type": "number",
-      "title": "Box z from",
-      "unit": "m"
-    },
-    "box_z_to": {
-      "type": "number",
-      "title": "Box z to",
-      "unit": "m"
-    },
-    "hull_windage": {
-      "type": "boolean",
-      "title": "Add the hull's profile from the design",
-      "default": true
-    },
-    "deck_edge": {
-      "type": "boolean",
-      "title": "Find the deck edge from the design (θ0 limit)",
-      "default": true
-    },
-    "bilge_keel_area": {
-      "type": "number",
-      "title": "Bilge keel and bar keel area",
-      "default": 0,
-      "minimum": 0,
-      "unit": "m²"
-    },
-    "sharp_bilge": {
-      "type": "boolean",
-      "title": "Sharp bilges (k = 0.7)",
-      "default": false
-    },
-    "roll_period": {
-      "type": "number",
-      "title": "Roll period (0: the 2.3.4 formula)",
-      "default": 0,
-      "minimum": 0,
-      "unit": "s"
-    },
-    "windage_area": {
-      "type": "number",
-      "title": "Lateral area above the water",
-      "minimum": 0,
-      "unit": "m²",
-      "description": "The side area of the item, as seen from abeam."
-    },
-    "windage_z": {
-      "type": "number",
-      "title": "Centre of the area above the baseline",
-      "unit": "m"
-    },
-    "windage_name": {
-      "type": "string",
-      "title": "Name (for example Wheelhouse, Mast, Sail)",
-      "description": "A new name adds an item; the name of one that is there changes it."
-    },
-    "file_stem": {
-      "type": "string",
-      "title": "File name (no extension)",
-      "default": "hull",
-      "maxLength": 64
-    },
-    "stl_units": {
-      "type": "string",
-      "title": "STL units",
-      "default": "m",
-      "oneOf": [
-        {
-          "const": "m",
-          "title": "Metres"
-        },
-        {
-          "const": "mm",
-          "title": "Millimetres"
-        }
-      ]
-    },
-    "half": {
-      "type": "boolean",
-      "title": "Half hull (port side, closed on the centreplane)",
-      "default": false
-    },
-    "chord": {
-      "type": "number",
-      "title": "Chord tolerance",
-      "default": 1,
-      "minimum": 0.001,
-      "maximum": 1000,
-      "unit": "mm"
-    },
-    "ship_frame": {
-      "type": "boolean",
-      "title": "Ship coordinates (x from AP, y to port, z from the baseline)",
-      "default": true
-    },
-    "cfd_draft": {
-      "type": "number",
-      "title": "Draft for the sidecar data (blank: none)",
-      "minimum": 0,
-      "unit": "mm"
-    },
-    "cfd_lcg": {
-      "type": "number",
-      "title": "LCG from AP for the sidecar (blank: LCB)",
-      "unit": "m"
-    },
-    "openfoam": {
-      "type": "boolean",
-      "title": "Also write an OpenFOAM case stub",
-      "default": false
-    },
-    "write_files": {
-      "type": "boolean",
-      "title": "Write the files (off: only check)",
-      "default": true
-    },
-    "lines_stem": {
-      "type": "string",
-      "title": "File name (no extension)",
-      "default": "lines",
-      "maxLength": 64
-    },
-    "n_stations": {
-      "type": "integer",
-      "title": "Stations from AP to FP (11: St 0 to St 10)",
-      "default": 11,
-      "minimum": 2,
-      "maximum": 41
-    },
-    "wl_spacing": {
-      "type": "number",
-      "title": "Waterline spacing (0: automatic)",
-      "default": 0,
-      "minimum": 0,
-      "unit": "mm"
-    },
-    "bt_spacing": {
-      "type": "number",
-      "title": "Buttock spacing (0: automatic)",
-      "default": 0,
-      "minimum": 0,
-      "unit": "mm"
-    },
-    "dwl_draft": {
-      "type": "number",
-      "title": "DWL draft (0: no DWL)",
-      "default": 0,
-      "minimum": 0,
-      "unit": "mm"
-    },
-    "lines_chord": {
-      "type": "number",
-      "title": "Chord tolerance",
-      "default": 0.25,
-      "minimum": 0.001,
-      "maximum": 1000,
-      "unit": "mm"
-    },
-    "lbp": {
-      "type": "number",
-      "title": "Length between perpendiculars (blank: the bow end of the hull)",
-      "minimum": 0,
-      "unit": "mm"
-    },
-    "hs_loa": {
-      "type": "number",
-      "title": "LOA, length overall",
-      "unit": "m",
-      "minimum": 0
-    },
-    "hs_lwl": {
-      "type": "number",
-      "title": "LWL, length on the design waterline",
-      "unit": "m",
-      "minimum": 0
-    },
-    "hs_lbp": {
-      "type": "number",
-      "title": "LBP, length between perpendiculars",
-      "unit": "m",
-      "minimum": 0
-    },
-    "hs_beam": {
-      "type": "number",
-      "title": "Maximum beam",
-      "unit": "m",
-      "minimum": 0
-    },
-    "hs_bwl": {
-      "type": "number",
-      "title": "BWL, beam on the design waterline",
-      "unit": "m",
-      "minimum": 0
-    },
-    "hs_depth": {
-      "type": "number",
-      "title": "Depth to the sheer amidships",
-      "unit": "m",
-      "minimum": 0
-    },
-    "hs_draft": {
-      "type": "number",
-      "title": "Design draft",
-      "unit": "m",
-      "minimum": 0
-    },
-    "hs_sheer_ap": {
-      "type": "number",
-      "title": "Sheer height at AP (blank: the depth)",
-      "unit": "m",
-      "minimum": 0
-    },
-    "hs_sheer_fp": {
-      "type": "number",
-      "title": "Sheer height at FP (blank: the depth)",
-      "unit": "m",
-      "minimum": 0
-    },
-    "hs_stem_rake": {
-      "type": "number",
-      "title": "Stem rake from the vertical",
-      "unit": "deg",
-      "default": 0,
-      "minimum": 0
-    },
-    "hs_transom_width": {
-      "type": "number",
-      "title": "Transom width",
-      "unit": "m",
-      "default": 0,
-      "minimum": 0
-    },
-    "hs_transom_height": {
-      "type": "number",
-      "title": "Transom height above the baseline",
-      "unit": "m",
-      "default": 0,
-      "minimum": 0
-    },
-    "hs_deadrise": {
-      "type": "number",
-      "title": "Deadrise amidships",
-      "unit": "deg",
-      "default": 0,
-      "minimum": 0
-    },
-    "hs_keel_rise": {
-      "type": "number",
-      "title": "Keel rise forward",
-      "unit": "m",
-      "default": 0,
-      "minimum": 0
-    },
-    "hs_target_cb": {
-      "type": "number",
-      "title": "Target Cb (blank: none)",
-      "minimum": 0
-    },
-    "hs_target_cp": {
-      "type": "number",
-      "title": "Target Cp (blank: none)",
-      "minimum": 0
-    },
-    "hs_target_cm": {
-      "type": "number",
-      "title": "Target Cm (blank: none)",
-      "minimum": 0
-    },
-    "hs_target_lcb": {
-      "type": "number",
-      "title": "Target LCB from AP (blank: none)",
-      "unit": "m",
-      "minimum": 0
-    },
-    "hs_stations": {
-      "type": "integer",
-      "title": "Station spaces from AP to FP",
-      "default": 10,
-      "minimum": 2,
-      "maximum": 99
-    },
-    "hs_half": {
-      "type": "boolean",
-      "title": "Half stations at the ends",
-      "default": false
-    },
-    "hs_custom": {
-      "type": "string",
-      "title": "Custom stations: m from AP, with spaces between (blank: equal spaces)",
-      "default": ""
-    },
-    "hs_wl_spacing": {
-      "type": "number",
-      "title": "Waterline plane spacing (0: none)",
-      "unit": "m",
-      "default": 0,
-      "minimum": 0
-    },
-    "hs_wl_more": {
-      "type": "string",
-      "title": "More waterline heights: m, with spaces between",
-      "default": ""
-    },
-    "hs_bl_spacing": {
-      "type": "number",
-      "title": "Buttock plane spacing (0: none)",
-      "unit": "m",
-      "default": 0,
-      "minimum": 0
-    },
-    "hs_bl_more": {
-      "type": "string",
-      "title": "More buttock distances: m, with spaces between",
-      "default": ""
-    },
-    "hs_forward": {
-      "type": "string",
-      "title": "Forward is",
-      "default": "+X",
-      "oneOf": [
-        {
-          "const": "+X",
-          "title": "+X"
-        },
-        {
-          "const": "-X",
-          "title": "-X"
-        },
-        {
-          "const": "+Y",
-          "title": "+Y"
-        },
-        {
-          "const": "-Y",
-          "title": "-Y"
-        }
-      ]
-    },
-    "hs_section": {
-      "type": "string",
-      "title": "Starting section on each station",
-      "default": "none",
-      "oneOf": [
-        {
-          "const": "none",
-          "title": "None: I draw the sections"
-        },
-        {
-          "const": "round-bilge",
-          "title": "Round bilge"
-        },
-        {
-          "const": "single-chine",
-          "title": "Single chine"
-        },
-        {
-          "const": "double-chine",
-          "title": "Double chine"
-        }
-      ]
-    },
-    "hs_bilge_radius": {
-      "type": "number",
-      "title": "Bilge radius (0: from the section size)",
-      "unit": "m",
-      "default": 0,
-      "minimum": 0
-    },
-    "hs_chine_height": {
-      "type": "number",
-      "title": "Chine height above the keel (0: from the section size)",
-      "unit": "m",
-      "default": 0,
-      "minimum": 0
-    },
-    "hl_prefix": {
-      "type": "string",
-      "title": "Section sketches: their names start with",
-      "default": "Sec_"
-    },
-    "hl_body": {
-      "type": "string",
-      "title": "Name of the hull body",
-      "default": "Hull"
-    },
-    "hl_mirror": {
-      "type": "string",
-      "title": "Mirror about the centreplane",
-      "default": "auto",
-      "oneOf": [
-        {
-          "const": "auto",
-          "title": "Auto: when the loft is a half hull"
-        },
-        {
-          "const": "yes",
-          "title": "Yes"
-        },
-        {
-          "const": "no",
-          "title": "No"
-        }
-      ]
-    },
-    "hl_curves": {
-      "type": "boolean",
-      "title": "Sectional area curve and design waterline in the note",
-      "default": true
-    },
-    "hl_draft": {
-      "type": "number",
-      "title": "Design draft (blank: from Hull setup)",
-      "unit": "mm",
-      "minimum": 0
-    },
-    "paper": {
-      "type": "string",
-      "title": "Sheet",
-      "default": "a2",
-      "oneOf": [
-        {
-          "const": "a3",
-          "title": "A3"
-        },
-        {
-          "const": "a2",
-          "title": "A2"
-        },
-        {
-          "const": "a1",
-          "title": "A1"
-        }
-      ]
-    },
-    "offsets_table": {
-      "type": "boolean",
-      "title": "Table of offsets on a second sheet",
-      "default": true
-    },
-    "ga_sections": {
-      "type": "string",
-      "title": "Sections: m from AP, with spaces between (blank: one at the middle; none: no sections)",
-      "default": ""
-    },
-    "ga_draft": {
-      "type": "number",
-      "title": "DWL draft (blank: no DWL line)",
-      "minimum": 0,
-      "unit": "mm"
-    },
-    "ga_lpp": {
-      "type": "number",
-      "title": "Lpp for the FP mark (blank: no FP mark)",
-      "minimum": 0,
-      "unit": "mm"
-    },
-    "ga_hidden": {
-      "type": "boolean",
-      "title": "Show hidden lines (the bodies inside the hull)",
-      "default": true
-    },
-    "ga_labels": {
-      "type": "boolean",
-      "title": "Names of the tanks and the weight items",
-      "default": true
-    },
-    "ga_groups": {
-      "type": "boolean",
-      "title": "Sub-assemblies: a box, the name and the centre of gravity of each weight group (a design with assembly roles)",
-      "default": true
-    },
-    "tank_name": {
-      "type": "string",
-      "title": "Tank name (blank: all tanks)",
-      "default": ""
-    },
-    "tank_steps": {
-      "type": "integer",
-      "title": "Steps from empty to full",
-      "default": 10,
-      "minimum": 1,
-      "maximum": 50
-    },
-    "draw_tank_table": {
-      "type": "boolean",
-      "title": "Drawing: tank tables",
-      "default": true
-    },
-    "ls_density": {
-      "type": "number",
-      "title": "Plating density (steel 7.85, aluminium 2.66)",
-      "default": 7.85,
-      "exclusiveMinimum": 0,
-      "unit": "t/m³"
-    },
-    "ls_shell": {
-      "type": "number",
-      "title": "Shell plating thickness",
-      "minimum": 0,
-      "unit": "mm",
-      "default": 7.0
-    },
-    "ls_deck": {
-      "type": "number",
-      "title": "Deck plating thickness",
-      "minimum": 0,
-      "unit": "mm",
-      "default": 6.0
-    },
-    "ls_transom": {
-      "type": "number",
-      "title": "Transom thickness (0: as the shell)",
-      "minimum": 0,
-      "unit": "mm",
-      "default": 0
-    },
-    "ls_bulkhead": {
-      "type": "number",
-      "title": "Bulkhead thickness",
-      "minimum": 0,
-      "unit": "mm",
-      "default": 5.0
-    },
-    "ls_bulkheads": {
-      "type": "string",
-      "title": "Bulkheads: m from AP, with spaces between (blank: none)",
-      "default": ""
-    },
-    "ls_inner_deck": {
-      "type": "number",
-      "title": "Inner deck thickness (0: as the deck)",
-      "minimum": 0,
-      "unit": "mm",
-      "default": 0
-    },
-    "ls_inner_decks": {
-      "type": "string",
-      "title": "Inner decks: m above the baseline, with spaces between (blank: none)",
-      "default": ""
-    },
-    "ls_house": {
-      "type": "array",
-      "title": "Deckhouse bodies (optional)",
-      "description": "Bodies of the deckhouse: all their faces are plating, but not the bottom.",
-      "minItems": 0,
-      "maxItems": 8,
-      "x-solidcraft-selection": {
-        "version": 1,
-        "accept": [
-          "body"
-        ]
-      }
-    },
-    "ls_house_mm": {
-      "type": "number",
-      "title": "Deckhouse plating thickness",
-      "minimum": 0,
-      "unit": "mm",
-      "default": 4.0
-    },
-    "ls_framing": {
-      "type": "number",
-      "title": "Framing: % of the plating mass (stiffeners, frames, girders)",
-      "default": 40,
-      "minimum": 0,
-      "maximum": 300
-    },
-    "ls_margin": {
-      "type": "number",
-      "title": "Margin: % of the structure mass",
-      "default": 5,
-      "minimum": 0,
-      "maximum": 100
-    },
-    "ls_kg_margin": {
-      "type": "number",
-      "title": "KG margin (added to the lightship KG)",
-      "default": 0,
-      "unit": "mm"
-    },
-    "ls_dwl": {
-      "type": "number",
-      "title": "DWL draft for the deadweight (blank: not calculated)",
-      "minimum": 0,
-      "unit": "mm"
-    },
-    "ls_afloat": {
-      "type": "boolean",
-      "title": "Find the floating position of the lightship",
-      "default": true
-    },
-    "ls_save": {
-      "type": "boolean",
-      "title": "Put the estimate in the loading data as weight items",
-      "default": true
-    },
-    "draw_lightship_table": {
-      "type": "boolean",
-      "title": "Drawing: lightship table",
-      "default": true
-    },
-    "rs_draft": {
-      "type": "number",
-      "title": "Draft, even keel (when no loading condition)",
-      "default": 1000,
-      "minimum": 0,
-      "unit": "mm"
-    },
-    "rs_condition": {
-      "type": "string",
-      "title": "Loading condition (blank: the draft above)",
-      "default": ""
-    },
-    "rs_first": {
-      "type": "number",
-      "title": "First speed",
-      "default": 2,
-      "minimum": 0,
-      "unit": "kn"
-    },
-    "rs_last": {
-      "type": "number",
-      "title": "Last speed",
-      "default": 12,
-      "minimum": 0,
-      "unit": "kn"
-    },
-    "rs_count": {
-      "type": "integer",
-      "title": "Speeds",
-      "default": 11,
-      "minimum": 1,
-      "maximum": 100
-    },
-    "rs_hull_speed": {
-      "type": "boolean",
-      "title": "Stop at the hull speed (1.34 √LWL ft, about Fn 0.40)",
-      "default": false
-    },
-    "rs_cruise": {
-      "type": "number",
-      "title": "Cruise speed (0: none), marked on the charts",
-      "default": 0,
-      "minimum": 0,
-      "unit": "kn"
-    },
-    "rs_top": {
-      "type": "number",
-      "title": "Top speed (0: none), marked on the charts",
-      "default": 0,
-      "minimum": 0,
-      "unit": "kn"
-    },
-    "rs_stern": {
-      "type": "string",
-      "title": "Stern shape",
-      "default": "normal",
-      "oneOf": [
-        {
-          "const": "normal",
-          "title": "Normal sections (Cstern 0)"
-        },
-        {
-          "const": "u",
-          "title": "U-shaped sections, Hogner stern (Cstern +10)"
-        },
-        {
-          "const": "v",
-          "title": "V-shaped sections (Cstern -10)"
-        },
-        {
-          "const": "pram",
-          "title": "Pram with gondola (Cstern -25)"
-        }
-      ]
-    },
-    "rs_appendages": {
-      "type": "array",
-      "title": "Appendage bodies (optional)",
-      "minItems": 0,
-      "maxItems": 8,
-      "x-solidcraft-selection": {
-        "version": 1,
-        "accept": [
-          "body"
-        ]
-      }
-    },
-    "rs_sapp": {
-      "type": "number",
-      "title": "Appendage wetted area (blank: from the bodies)",
-      "minimum": 0,
-      "unit": "m²"
-    },
-    "rs_k2": {
-      "type": "number",
-      "title": "Appendage form factor 1+k2",
-      "default": 1.5,
-      "minimum": 1,
-      "maximum": 5
-    },
-    "rs_ie_formula": {
-      "type": "boolean",
-      "title": "Entrance angle iE from Holtrop's formula (not measured)",
-      "default": false
-    },
-    "rs_s_formula": {
-      "type": "boolean",
-      "title": "Wetted area S from Holtrop's formula (not measured)",
-      "default": false
-    },
-    "draw_rs_chart": {
-      "type": "boolean",
-      "title": "Drawing: resistance and power charts",
-      "default": false
-    },
-    "units_length": {
-      "type": "string",
-      "title": "Lengths, heights and centres",
-      "default": "m",
-      "oneOf": [
-        {
-          "const": "m",
-          "title": "m"
-        },
-        {
-          "const": "ft",
-          "title": "ft (TPI and MCT per inch)"
-        }
-      ]
-    },
-    "units_mass": {
-      "type": "string",
-      "title": "Masses and displacement",
-      "default": "t",
-      "oneOf": [
-        {
-          "const": "t",
-          "title": "t (tonne)"
-        },
-        {
-          "const": "kg",
-          "title": "kg"
-        },
-        {
-          "const": "LT",
-          "title": "LT (long ton, 1016 kg)"
-        }
-      ]
-    },
-    "units_small": {
-      "type": "string",
-      "title": "Offsets and plate thickness",
-      "default": "mm",
-      "oneOf": [
-        {
-          "const": "mm",
-          "title": "mm"
-        },
-        {
-          "const": "cm",
-          "title": "cm"
-        },
-        {
-          "const": "m",
-          "title": "m"
-        },
-        {
-          "const": "in",
-          "title": "in"
-        },
-        {
-          "const": "ft",
-          "title": "ft"
-        }
-      ]
-    },
-    "as_component": {
-      "type": "string",
-      "title": "Component (name)"
-    },
-    "as_role": {
-      "type": "string",
-      "title": "Role",
-      "default": "weight",
-      "oneOf": [
-        {
-          "const": "envelope",
-          "title": "Envelope: buoyancy, no mass"
-        },
-        {
-          "const": "weight",
-          "title": "Weight: mass from the material"
-        },
-        {
-          "const": "mass-item",
-          "title": "Mass item: mass from the value below"
-        },
-        {
-          "const": "appendage",
-          "title": "Appendage: buoyancy and mass"
-        },
-        {
-          "const": "envelope,weight",
-          "title": "Envelope and weight (a solid hull)"
-        },
-        {
-          "const": "tank",
-          "title": "Tank"
-        },
-        {
-          "const": "opening",
-          "title": "Opening to the sea"
-        },
-        {
-          "const": "windage",
-          "title": "Windage only"
-        },
-        {
-          "const": "ignore",
-          "title": "Ignore"
-        },
-        {
-          "const": "",
-          "title": "No role (take the parent's)"
-        }
-      ]
-    },
-    "as_mass": {
-      "type": "number",
-      "title": "Mass of a mass item (kg, one placement)",
-      "minimum": 0
-    },
-    "as_cg": {
-      "type": "string",
-      "title": "Centre of a mass item (mm, x,y,z in the component's axes; empty: its bodies)"
-    },
-    "as_from": {
-      "type": "string",
-      "title": "Make the envelope from these components (names, separated by ;)"
-    },
-    "as_cap": {
-      "type": "number",
-      "title": "Top of an open deck (mm above the baseline; empty: closed deck)",
-      "unit": "mm",
-      "minimum": 0
-    },
-    "as_keep": {
-      "type": "boolean",
-      "title": "Keep the envelope body in the design",
-      "default": false
-    },
-    "as_save": {
-      "type": "boolean",
-      "title": "Put the weight groups in the loading data as lightship items",
-      "default": false
-    },
-    "bl_name": {
-      "type": "string",
-      "title": "Baseline name",
-      "maxLength": 64,
-      "description": "Save: a new name adds a baseline; a name that is there replaces it."
-    },
-    "bl_action": {
-      "type": "string",
-      "title": "Action",
-      "default": "save",
-      "oneOf": [
-        {
-          "const": "save",
-          "title": "Save: run the conditions now and keep the result"
-        },
-        {
-          "const": "import",
-          "title": "Import: the baseline JSON below"
-        },
-        {
-          "const": "export",
-          "title": "Export: write the baseline JSON to the export folder"
-        },
-        {
-          "const": "remove",
-          "title": "Remove the baseline"
-        },
-        {
-          "const": "list",
-          "title": "List the baselines"
-        }
-      ]
-    },
-    "bl_conditions": {
-      "type": "string",
-      "title": "Loading conditions (names, separated by ;; empty: all)",
-      "default": ""
-    },
-    "bl_criteria": {
-      "type": "string",
-      "title": "Criteria",
-      "default": "is2008-2.2",
-      "oneOf": [
-        {
-          "const": "is2008-2.2",
-          "title": "IMO 2008 IS Code, Part A, 2.2"
-        },
-        {
-          "const": "is2008-general",
-          "title": "IMO 2008 IS Code, Part A, 2.2 and 2.3 (weather)"
-        }
-      ]
-    },
-    "bl_data": {
-      "type": "string",
-      "title": "Baseline JSON (for Import)",
-      "default": ""
-    },
-    "bl_file": {
-      "type": "string",
-      "title": "File name for Export (no extension; empty: baseline-<name>)",
-      "default": "",
-      "maxLength": 64
-    },
-    "cmp_baseline": {
-      "type": "string",
-      "title": "Baseline name (empty: the only one)",
-      "default": ""
-    },
-    "cmp_mass": {
-      "type": "number",
-      "title": "Flag: weight change above this (% of the baseline lightship; no reference)",
-      "default": 5,
-      "minimum": 0,
-      "unit": "%"
-    },
-    "cmp_draft": {
-      "type": "number",
-      "title": "Flag: draft change above this (mm; no reference)",
-      "default": 50,
-      "minimum": 0,
-      "unit": "mm"
-    },
-    "cmp_gmt": {
-      "type": "number",
-      "title": "Flag: GMt change above this (% of the baseline GMt; no reference)",
-      "default": 10,
-      "minimum": 0,
-      "unit": "%"
-    },
-    "cmp_write": {
-      "type": "boolean",
-      "title": "Write the report to the export folder (compare-<name>.md and .json)",
-      "default": false
-    },
-    "windage_from_assembly": {
-      "type": "boolean",
-      "title": "Windage from the assembly (the side silhouette of all its bodies, in place of the hull's profile)",
-      "default": false
-    },
-    "pr_diameter": {
-      "type": "number",
-      "title": "Propeller diameter",
-      "default": 900,
-      "minimum": 1,
-      "unit": "mm"
-    },
-    "pr_blades": {
-      "type": "integer",
-      "title": "Blades",
-      "default": 4,
-      "minimum": 2,
-      "maximum": 7
-    },
-    "pr_screws": {
-      "type": "string",
-      "title": "Propellers",
-      "default": "single",
-      "oneOf": [
-        {
-          "const": "single",
-          "title": "Single screw, conventional stern"
-        },
-        {
-          "const": "twin",
-          "title": "Twin screw"
-        }
-      ]
-    },
-    "pr_hub": {
-      "type": "number",
-      "title": "Shaft centre above the baseline (blank: D/2 + 200 mm)",
-      "minimum": 0,
-      "unit": "mm"
-    },
-    "pr_ear": {
-      "type": "number",
-      "title": "Blade area ratio AE/A0 (blank: Keller)",
-      "minimum": 0.3,
-      "maximum": 1.05
-    },
-    "pr_pd": {
-      "type": "number",
-      "title": "Pitch ratio P/D (blank: from the rpm, or the best efficiency)",
-      "minimum": 0.5,
-      "maximum": 1.4
-    },
-    "pr_rpm": {
-      "type": "number",
-      "title": "Propeller rpm at the design speed (blank: free)",
-      "minimum": 0
-    },
-    "pr_design": {
-      "type": "number",
-      "title": "Design speed (blank: the last speed)",
-      "minimum": 0,
-      "unit": "kn"
-    },
-    "pr_keller_k": {
-      "type": "number",
-      "title": "Keller K (blank: 0.2 single, 0.1 twin screw)",
-      "minimum": 0,
-      "maximum": 0.3
-    },
-    "pr_eta_s": {
-      "type": "number",
-      "title": "Shaft efficiency",
-      "default": 0.99,
-      "minimum": 0.5,
-      "maximum": 1
-    },
-    "pr_eta_g": {
-      "type": "number",
-      "title": "Gearbox or electric drive efficiency",
-      "default": 1.0,
-      "minimum": 0.5,
-      "maximum": 1
-    },
-    "pr_max_power": {
-      "type": "number",
-      "title": "Installed brake power of all engines or motors, kW (blank: no check)",
-      "exclusiveMinimum": 0
-    },
-    "pr_scale": {
-      "type": "boolean",
-      "title": "Full-scale correction of the propeller (1982 paper)",
-      "default": true
-    },
-    "pr_fuel": {
-      "type": "number",
-      "title": "Fuel on board (blank: the fuel tanks of the condition)",
-      "minimum": 0,
-      "unit": "t"
-    },
-    "pr_fuel_tanks": {
-      "type": "string",
-      "title": "Fuel tanks, names with commas (blank: FO... or ...fuel...)",
-      "default": ""
-    },
-    "pr_sfc": {
-      "type": "number",
-      "title": "Fuel use at the brake power (SFC), g/kWh",
-      "default": 210,
-      "minimum": 0
-    },
-    "pr_reserve": {
-      "type": "number",
-      "title": "Fuel reserve, %",
-      "default": 10,
-      "minimum": 0,
-      "maximum": 100
-    },
-    "pr_aux": {
-      "type": "number",
-      "title": "Other loads on the same fuel, kW",
-      "default": 0,
-      "minimum": 0
-    },
-    "pr_margin": {
-      "type": "number",
-      "title": "Sea margin on the brake power for the range, %",
-      "default": 15,
-      "minimum": 0
-    },
-    "draw_pr_chart": {
-      "type": "boolean",
-      "title": "Drawing: power and range charts",
-      "default": false
-    },
-    "rs_method": {
-      "type": "string",
-      "title": "Resistance method",
-      "default": "holtrop",
-      "oneOf": [
-        {
-          "const": "holtrop",
-          "title": "Holtrop-Mennen 1982 (ships, motor yachts)"
-        },
-        {
-          "const": "dsyhs",
-          "title": "Delft yacht series DSYHS (sailing yacht canoe body)"
-        },
-        {
-          "const": "oortmerssen",
-          "title": "Van Oortmerssen 1971 (small ships: tugs, trawlers)"
-        }
-      ]
-    },
-    "cf_speeds": {
-      "type": "string",
-      "title": "Speeds (kn), such as 8, 9, 10: one run each",
-      "default": "9"
-    },
-    "cf_name": {
-      "type": "string",
-      "title": "Case folder name",
-      "default": "hull-openfoam"
-    },
-    "cf_cells": {
-      "type": "number",
-      "title": "Background cells per LWL",
-      "default": 16,
-      "minimum": 4,
-      "maximum": 200
-    },
-    "cf_hull_level": {
-      "type": "integer",
-      "title": "Refinement level at the hull",
-      "default": 4,
-      "minimum": 0,
-      "maximum": 8
-    },
-    "cf_layers": {
-      "type": "integer",
-      "title": "Prism layers on the hull (0: none)",
-      "default": 3,
-      "minimum": 0,
-      "maximum": 10
-    },
-    "cf_iterations": {
-      "type": "integer",
-      "title": "Iterations of each run",
-      "default": 2000,
-      "minimum": 10
-    },
-    "cf_processors": {
-      "type": "integer",
-      "title": "Processors for each run",
-      "default": 1,
-      "minimum": 1,
-      "maximum": 1024
-    },
-    "cf_full": {
-      "type": "boolean",
-      "title": "Full width (not the port half)",
-      "default": false
-    },
-    "cf_study": {
-      "type": "boolean",
-      "title": "Mesh study: add a coarse and a fine mesh",
-      "default": false
-    },
-    "cf_design": {
-      "type": "number",
-      "title": "Design speed for the mesh study (kn; 0: the middle speed)",
-      "default": 0,
-      "minimum": 0
-    },
-    "cf_hull_optional": {
-      "type": "array",
-      "title": "Hull (Make the case: the hull to mesh; Read the results: optional, for Holtrop at the same speeds)",
-      "description": "The closed hull body (or bodies). Leave it empty to use the bodies with the role envelope or appendage.",
-      "minItems": 0,
-      "maxItems": 8,
-      "x-solidcraft-selection": {
-        "version": 1,
-        "accept": [
-          "body"
-        ]
-      }
-    },
-    "draw_cf_chart": {
-      "type": "boolean",
-      "title": "Drawing: resistance chart (CFD and Holtrop)",
-      "default": false
-    },
-    "comp_body": {
-      "type": "array",
-      "title": "Compartment body (or give a box)",
-      "description": "A closed body inside the hull that is the compartment.",
-      "minItems": 0,
-      "maxItems": 1,
-      "x-solidcraft-selection": {
-        "version": 1,
-        "accept": [
-          "body"
-        ]
-      }
-    },
-    "permeability": {
-      "type": "number",
-      "title": "Permeability μ (0 to 1)",
-      "default": 0.95,
-      "minimum": 0.01,
-      "maximum": 1
-    },
-    "damage_case_name": {
-      "type": "string",
-      "title": "Damage case (or one compartment name)",
-      "default": ""
-    },
-    "floodable_centres": {
-      "type": "string",
-      "title": "Compartment centres (m from AP, separated by commas; blank: 9 equal steps)",
-      "default": ""
-    },
-    "margin": {
-      "type": "number",
-      "title": "Margin line below the deck edge",
-      "default": 76,
-      "minimum": 0,
-      "unit": "mm"
-    },
-    "damage_heel_max": {
-      "type": "number",
-      "title": "Last heel (to the side of the list)",
-      "default": 60,
-      "minimum": 0,
-      "maximum": 90,
-      "unit": "°"
-    },
-    "lcg_floodable": {
-      "type": "number",
-      "title": "LCG from AP (when no loading condition)",
-      "unit": "m"
-    },
-    "comp_cases": {
-      "type": "string",
-      "title": "Damage cases with this compartment (names, separated by commas; blank: no change; - : none)",
-      "default": ""
-    },
-    "damage_analysis": {
-      "type": "string",
-      "title": "Analysis",
-      "default": "damage",
-      "oneOf": [
-        {
-          "const": "damage",
-          "title": "Damage case: equilibrium, GZ and criteria"
-        },
-        {
-          "const": "floodable",
-          "title": "Floodable length curve"
-        }
-      ]
-    },
-    "pl_hull": {
-      "type": "array",
-      "title": "Hull bodies (optional: to measure the beam and deadrise, and for a condition)",
-      "description": "The closed hull body (or bodies). Leave it empty to use the bodies with the role envelope or appendage.",
-      "minItems": 0,
-      "maxItems": 8,
-      "x-solidcraft-selection": {
-        "version": 1,
-        "accept": [
-          "body"
-        ]
-      }
-    },
-    "pl_condition": {
-      "type": "string",
-      "title": "Loading condition (blank: the weight and G below)",
-      "default": ""
-    },
-    "pl_disp": {
-      "type": "number",
-      "title": "Displacement (when no loading condition)",
-      "default": 0,
-      "minimum": 0,
-      "unit": "t"
-    },
-    "pl_lcg": {
-      "type": "number",
-      "title": "LCG from AP (no hull: from the transom), m",
-      "default": 0
-    },
-    "pl_vcg": {
-      "type": "number",
-      "title": "VCG above the keel, m (0: the KG of the condition, or the simple case)",
-      "default": 0,
-      "minimum": 0
-    },
-    "pl_simple": {
-      "type": "boolean",
-      "title": "Simple case: all forces through G, thrust horizontal",
-      "default": false
-    },
-    "pl_f": {
-      "type": "number",
-      "title": "Thrust line below G, m (general case)",
-      "default": 0
-    },
-    "pl_eps": {
-      "type": "number",
-      "title": "Thrust line angle to the keel, degrees (general case)",
-      "default": 0
-    },
-    "pl_beam": {
-      "type": "number",
-      "title": "Chine beam (0: measure at the LCG)",
-      "default": 0,
-      "minimum": 0,
-      "unit": "mm"
-    },
-    "pl_beta": {
-      "type": "number",
-      "title": "Deadrise, degrees (0: measure at the LCG)",
-      "default": 0,
-      "minimum": 0,
-      "maximum": 60
-    },
-    "pl_dcf": {
-      "type": "number",
-      "title": "Roughness allowance ΔCF",
-      "default": 0.0004,
-      "minimum": 0
-    },
-    "pl_first": {
-      "type": "number",
-      "title": "First speed (kn)",
-      "default": 10,
-      "minimum": 0
-    },
-    "pl_last": {
-      "type": "number",
-      "title": "Last speed (kn)",
-      "default": 40,
-      "minimum": 0
-    },
-    "pl_count": {
-      "type": "integer",
-      "title": "Number of speeds",
-      "default": 7,
-      "minimum": 1,
-      "maximum": 100
-    },
-    "draw_pl_chart": {
-      "type": "boolean",
-      "title": "Drawing: resistance and trim charts",
-      "default": false
-    },
-    "cf_step": {
-      "type": "string",
-      "title": "Step",
-      "default": "case",
-      "oneOf": [
-        {
-          "const": "case",
-          "title": "Make the OpenFOAM case (meshes and runs)"
-        },
-        {
-          "const": "import",
-          "title": "Read the results of a case (RT, CT, mesh study)"
-        }
-      ]
-    },
-    "iso_data": {
-      "type": "string",
-      "title": "ISO 12217 inputs (JSON)",
-      "default": "",
-      "description": "The iso12217 object: part, option, crew_limit, conditions, crew_area, openings, windage, recesses, sail data (see docs/iso12217.md). Blank: use the inputs kept in the design."
-    },
-    "iso_heel_max": {
-      "type": "number",
-      "title": "Last heel (blank: 70° for part 1, 180° for part 2)",
-      "minimum": 0,
-      "maximum": 180,
-      "unit": "°"
-    }
+    "hull": {"type": "array", "title": "Hull bodies (empty: the assembly's envelope)", "description": "The closed hull body (or bodies). Leave it empty to use the bodies with the role envelope or appendage.", "minItems": 0, "maxItems": 8, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
+    "forward": {"type": "string", "title": "Forward is", "default": "auto", "oneOf": [{"const": "auto", "title": "Auto: the longer side, + end"}, {"const": "+X", "title": "+X"}, {"const": "-X", "title": "-X"}, {"const": "+Y", "title": "+Y"}, {"const": "-Y", "title": "-Y"}]},
+    "up": {"type": "string", "title": "Up is", "default": "+Z", "oneOf": [{"const": "+Z", "title": "+Z"}, {"const": "-Z", "title": "-Z"}, {"const": "+Y", "title": "+Y"}, {"const": "-Y", "title": "-Y"}, {"const": "+X", "title": "+X"}, {"const": "-X", "title": "-X"}]},
+    "origin_x": {"type": "number", "title": "AP, baseline origin x", "default": 0, "unit": "mm"},
+    "origin_y": {"type": "number", "title": "AP, baseline origin y", "default": 0, "unit": "mm"},
+    "origin_z": {"type": "number", "title": "AP, baseline origin z", "default": 0, "unit": "mm"},
+    "first": {"type": "number", "title": "First draft", "default": 500, "minimum": 0, "unit": "mm"},
+    "last": {"type": "number", "title": "Last draft", "default": 2500, "minimum": 0, "unit": "mm"},
+    "count": {"type": "integer", "title": "Drafts", "default": 5, "minimum": 1, "maximum": 200},
+    "density": {"type": "number", "title": "Water density", "default": 1.025, "minimum": 0.5, "maximum": 2, "unit": "t/m³"},
+    "midship": {"type": "number", "title": "Midship from AP (blank: middle of the hull)", "unit": "mm"},
+    "lpp": {"type": "number", "title": "Lpp for MCT (blank: LWL)", "minimum": 0, "unit": "mm"},
+    "note": {"type": "boolean", "title": "Show the results in a note", "default": true, "description": "Put the table in a note above the hull. A new run replaces the note."},
+    "displacement": {"type": "number", "title": "Displacement (when no loading condition)", "unit": "t", "minimum": 0},
+    "lcg": {"type": "number", "title": "LCG from AP (blank: upright LCB)", "unit": "m"},
+    "tcg": {"type": "number", "title": "TCG (+ to port)", "default": 0, "unit": "m"},
+    "kg": {"type": "number", "title": "KG above the baseline (when no loading condition)", "unit": "m"},
+    "fsm": {"type": "number", "title": "Free surface moment", "default": 0, "minimum": 0, "unit": "t·m"},
+    "heel_max": {"type": "number", "title": "Last heel", "default": 80, "minimum": 0, "maximum": 90, "unit": "°"},
+    "heel_step": {"type": "number", "title": "Heel step", "default": 5, "maximum": 90, "unit": "°", "minimum": 0},
+    "free_trim": {"type": "boolean", "title": "Free trim", "default": true},
+    "criteria": {"type": "string", "title": "Criteria", "default": "is2008-2.2", "oneOf": [{"const": "is2008-2.2", "title": "IMO 2008 IS Code, Part A, 2.2"}, {"const": "is2008-general", "title": "IMO 2008 IS Code, Part A, 2.2 and 2.3 (weather)"}, {"const": "none", "title": "None"}], "description": "2.3 (the weather criterion) takes its inputs from the loading data (Windage item, Weather criterion settings), and needs the GZ curve to 50°."},
+    "flooding": {"type": "string", "title": "Downflooding points", "default": "", "description": "Openings as name x y z in m (x from AP, y to port, z above the baseline), separated by ';'. For example: Vent 20 -2 3; Hatch 12 1.5 2.8 The loading data's downflooding points are added."},
+    "x_ref": {"type": "number", "title": "Reference station from AP (blank: middle of the hull)", "unit": "mm"},
+    "first_t": {"type": "number", "title": "First displacement", "unit": "t", "minimum": 0},
+    "last_t": {"type": "number", "title": "Last displacement", "unit": "t", "minimum": 0},
+    "count_t": {"type": "integer", "title": "Displacements", "default": 5, "minimum": 1, "maximum": 50},
+    "draw_curves": {"type": "boolean", "title": "Drawing: hydrostatic curves", "default": false, "description": "A chart of Δ, KB, BMt, BMl, LCB, LCF, TPC and MCT against draft, in the drawing \"Shipshape hydrostatics\". A new run replaces it."},
+    "draw_table": {"type": "boolean", "title": "Drawing: table", "default": false, "description": "The results table in the drawing of this entry. A new run replaces it."},
+    "draw_gz": {"type": "boolean", "title": "Drawing: GZ curve", "default": false, "description": "The GZ curve with GM, φf and the angle of the largest GZ, in the drawing \"Shipshape stability\". A new run replaces it."},
+    "draw_gz_table": {"type": "boolean", "title": "Drawing: GZ table", "default": false, "description": "GZ, draft, trim and B at each heel, in the drawing \"Shipshape stability\"."},
+    "draw_criteria": {"type": "boolean", "title": "Drawing: criteria table", "default": false, "description": "Each criterion with its value, limit and result, in the drawing \"Shipshape stability\"."},
+    "draw_kn": {"type": "boolean", "title": "Drawing: KN chart", "default": false, "description": "KN against displacement, one curve for each heel, in the drawing \"Shipshape KN\". A new run replaces it."},
+    "draw_side": {"type": "boolean", "title": "Drawing: side view with waterlines", "default": false, "description": "A side view of the hull with a line at each draft (at most 8) and the DWL, in the drawing \"Shipshape hydrostatics\". A new run replaces it."},
+    "side": {"type": "string", "title": "Side view from", "default": "starboard", "oneOf": [{"const": "starboard", "title": "Starboard (bow on the right)"}, {"const": "port", "title": "Port (bow on the left)"}]},
+    "dwl_t": {"type": "number", "title": "Design displacement for the DWL (0: no DWL)", "default": 0, "minimum": 0, "unit": "t"},
+    "name": {"type": "string", "title": "Name", "description": "A new name adds one; the name of one that is there changes it."},
+    "remove": {"type": "boolean", "title": "Remove it", "default": false, "description": "Take the entry with this name out of the loading data."},
+    "group": {"type": "string", "title": "Group", "default": "lightship", "oneOf": [{"const": "lightship", "title": "Lightship"}, {"const": "deadweight", "title": "Deadweight"}]},
+    "one_body": {"type": "array", "title": "Body (optional)", "description": "A body whose material gives the mass and centre. A mass typed below takes the place of the material's.", "minItems": 0, "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
+    "tank_body": {"type": "array", "title": "Tank body (or give a box)", "description": "A closed body that is the tank's inside.", "minItems": 0, "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
+    "mass_t": {"type": "number", "title": "Mass", "minimum": 0, "unit": "t"},
+    "lcg_item": {"type": "number", "title": "LCG from AP", "unit": "m"},
+    "tcg_item": {"type": "number", "title": "TCG (+ to port)", "unit": "m"},
+    "vcg_item": {"type": "number", "title": "VCG above the baseline", "unit": "m"},
+    "density_tank": {"type": "number", "title": "Content density", "default": 1.0, "minimum": 0.1, "maximum": 3, "unit": "t/m³"},
+    "items_text": {"type": "string", "title": "Items on board", "default": "all", "description": "all, or the item names with commas between."},
+    "fills_text": {"type": "string", "title": "Tank fills", "default": "", "description": "A tank name and its fill in % or m³, with ';' between. For example: FO 1P 98; FW 0.25 m3"},
+    "data_text": {"type": "string", "title": "Loading data (JSON)", "default": "", "description": "A Shipshape loading file: items, tanks, conditions, downflooding, weather. Blank: show the data."},
+    "data_mode": {"type": "string", "title": "Mode", "default": "merge", "oneOf": [{"const": "merge", "title": "Add to the data (same name: replace)"}, {"const": "replace", "title": "Replace all the data"}]},
+    "condition_name": {"type": "string", "title": "Loading condition", "default": "", "description": "The name of a loading condition in the design. Blank: use the numbers below."},
+    "report_condition": {"type": "string", "title": "Loading condition (blank: all)", "default": ""},
+    "box_x_from": {"type": "number", "title": "Box x from", "unit": "m"},
+    "box_x_to": {"type": "number", "title": "Box x to", "unit": "m"},
+    "box_y_from": {"type": "number", "title": "Box y from", "unit": "m"},
+    "box_y_to": {"type": "number", "title": "Box y to", "unit": "m"},
+    "box_z_from": {"type": "number", "title": "Box z from", "unit": "m"},
+    "box_z_to": {"type": "number", "title": "Box z to", "unit": "m"},
+    "hull_windage": {"type": "boolean", "title": "Add the hull's profile from the design", "default": true},
+    "deck_edge": {"type": "boolean", "title": "Find the deck edge from the design (θ0 limit)", "default": true},
+    "bilge_keel_area": {"type": "number", "title": "Bilge keel and bar keel area", "default": 0, "minimum": 0, "unit": "m²"},
+    "sharp_bilge": {"type": "boolean", "title": "Sharp bilges (k = 0.7)", "default": false},
+    "roll_period": {"type": "number", "title": "Roll period (0: the 2.3.4 formula)", "default": 0, "minimum": 0, "unit": "s"},
+    "windage_area": {"type": "number", "title": "Lateral area above the water", "minimum": 0, "unit": "m²", "description": "The side area of the item, as seen from abeam."},
+    "windage_z": {"type": "number", "title": "Centre of the area above the baseline", "unit": "m"},
+    "windage_name": {"type": "string", "title": "Name (for example Wheelhouse, Mast, Sail)", "description": "A new name adds an item; the name of one that is there changes it."},
+    "file_stem": {"type": "string", "title": "File name (no extension)", "default": "hull", "maxLength": 64},
+    "stl_units": {"type": "string", "title": "STL units", "default": "m", "oneOf": [{"const": "m", "title": "Metres"}, {"const": "mm", "title": "Millimetres"}]},
+    "half": {"type": "boolean", "title": "Half hull (port side, closed on the centreplane)", "default": false},
+    "chord": {"type": "number", "title": "Chord tolerance", "default": 1, "minimum": 0.001, "maximum": 1000, "unit": "mm"},
+    "ship_frame": {"type": "boolean", "title": "Ship coordinates (x from AP, y to port, z from the baseline)", "default": true},
+    "cfd_draft": {"type": "number", "title": "Draft for the sidecar data (blank: none)", "minimum": 0, "unit": "mm"},
+    "cfd_lcg": {"type": "number", "title": "LCG from AP for the sidecar (blank: LCB)", "unit": "m"},
+    "openfoam": {"type": "boolean", "title": "Also write an OpenFOAM case stub", "default": false},
+    "write_files": {"type": "boolean", "title": "Write the files (off: only check)", "default": true},
+    "lines_stem": {"type": "string", "title": "File name (no extension)", "default": "lines", "maxLength": 64},
+    "n_stations": {"type": "integer", "title": "Stations from AP to FP (11: St 0 to St 10)", "default": 11, "minimum": 2, "maximum": 41},
+    "wl_spacing": {"type": "number", "title": "Waterline spacing (0: automatic)", "default": 0, "minimum": 0, "unit": "mm"},
+    "bt_spacing": {"type": "number", "title": "Buttock spacing (0: automatic)", "default": 0, "minimum": 0, "unit": "mm"},
+    "dwl_draft": {"type": "number", "title": "DWL draft (0: no DWL)", "default": 0, "minimum": 0, "unit": "mm"},
+    "lines_chord": {"type": "number", "title": "Chord tolerance", "default": 0.25, "minimum": 0.001, "maximum": 1000, "unit": "mm"},
+    "lbp": {"type": "number", "title": "Length between perpendiculars (blank: the bow end of the hull)", "minimum": 0, "unit": "mm"},
+    "hs_loa": {"type": "number", "title": "LOA, length overall", "unit": "m", "minimum": 0},
+    "hs_lwl": {"type": "number", "title": "LWL, length on the design waterline", "unit": "m", "minimum": 0},
+    "hs_lbp": {"type": "number", "title": "LBP, length between perpendiculars", "unit": "m", "minimum": 0},
+    "hs_beam": {"type": "number", "title": "Maximum beam", "unit": "m", "minimum": 0},
+    "hs_bwl": {"type": "number", "title": "BWL, beam on the design waterline", "unit": "m", "minimum": 0},
+    "hs_depth": {"type": "number", "title": "Depth to the sheer amidships", "unit": "m", "minimum": 0},
+    "hs_draft": {"type": "number", "title": "Design draft", "unit": "m", "minimum": 0},
+    "hs_sheer_ap": {"type": "number", "title": "Sheer height at AP (blank: the depth)", "unit": "m", "minimum": 0},
+    "hs_sheer_fp": {"type": "number", "title": "Sheer height at FP (blank: the depth)", "unit": "m", "minimum": 0},
+    "hs_stem_rake": {"type": "number", "title": "Stem rake from the vertical", "unit": "°", "default": 0, "minimum": 0},
+    "hs_transom_width": {"type": "number", "title": "Transom width", "unit": "m", "default": 0, "minimum": 0},
+    "hs_transom_height": {"type": "number", "title": "Transom height above the baseline", "unit": "m", "default": 0, "minimum": 0},
+    "hs_deadrise": {"type": "number", "title": "Deadrise amidships", "unit": "°", "default": 0, "minimum": 0},
+    "hs_keel_rise": {"type": "number", "title": "Keel rise forward", "unit": "m", "default": 0, "minimum": 0},
+    "hs_target_cb": {"type": "number", "title": "Target Cb (blank: none)", "minimum": 0},
+    "hs_target_cp": {"type": "number", "title": "Target Cp (blank: none)", "minimum": 0},
+    "hs_target_cm": {"type": "number", "title": "Target Cm (blank: none)", "minimum": 0},
+    "hs_target_lcb": {"type": "number", "title": "Target LCB from AP (blank: none)", "unit": "m", "minimum": 0},
+    "hs_stations": {"type": "integer", "title": "Station spaces from AP to FP", "default": 10, "minimum": 2, "maximum": 99},
+    "hs_half": {"type": "boolean", "title": "Half stations at the ends", "default": false},
+    "hs_custom": {"type": "string", "title": "Custom stations from AP, with spaces between (blank: equal spaces)", "default": ""},
+    "hs_wl_spacing": {"type": "number", "title": "Waterline plane spacing (0: none)", "unit": "m", "default": 0, "minimum": 0},
+    "hs_wl_more": {"type": "string", "title": "More waterline heights, with spaces between", "default": ""},
+    "hs_bl_spacing": {"type": "number", "title": "Buttock plane spacing (0: none)", "unit": "m", "default": 0, "minimum": 0},
+    "hs_bl_more": {"type": "string", "title": "More buttock distances, with spaces between", "default": ""},
+    "hs_forward": {"type": "string", "title": "Forward is", "default": "+X", "oneOf": [{"const": "+X", "title": "+X"}, {"const": "-X", "title": "-X"}, {"const": "+Y", "title": "+Y"}, {"const": "-Y", "title": "-Y"}]},
+    "hs_section": {"type": "string", "title": "Starting section on each station", "default": "none", "oneOf": [{"const": "none", "title": "None: I draw the sections"}, {"const": "round-bilge", "title": "Round bilge"}, {"const": "single-chine", "title": "Single chine"}, {"const": "double-chine", "title": "Double chine"}]},
+    "hs_bilge_radius": {"type": "number", "title": "Bilge radius (0: from the section size)", "unit": "m", "default": 0, "minimum": 0},
+    "hs_chine_height": {"type": "number", "title": "Chine height above the keel (0: from the section size)", "unit": "m", "default": 0, "minimum": 0},
+    "hl_prefix": {"type": "string", "title": "Section sketches: their names start with", "default": "Sec_"},
+    "hl_body": {"type": "string", "title": "Name of the hull body", "default": "Hull"},
+    "hl_mirror": {"type": "string", "title": "Mirror about the centreplane", "default": "auto", "oneOf": [{"const": "auto", "title": "Auto: when the loft is a half hull"}, {"const": "yes", "title": "Yes"}, {"const": "no", "title": "No"}]},
+    "hl_curves": {"type": "boolean", "title": "Sectional area curve and design waterline in the note", "default": true},
+    "hl_draft": {"type": "number", "title": "Design draft (blank: from Hull setup)", "unit": "mm", "minimum": 0},
+    "paper": {"type": "string", "title": "Sheet", "default": "a2", "oneOf": [{"const": "a3", "title": "A3"}, {"const": "a2", "title": "A2"}, {"const": "a1", "title": "A1"}]},
+    "offsets_table": {"type": "boolean", "title": "Table of offsets on a second sheet", "default": true},
+    "ga_sections": {"type": "string", "title": "Sections from AP, with spaces between (blank: one at the middle; none: no sections)", "default": ""},
+    "ga_draft": {"type": "number", "title": "DWL draft (blank: no DWL line)", "minimum": 0, "unit": "mm"},
+    "ga_lpp": {"type": "number", "title": "Lpp for the FP mark (blank: no FP mark)", "minimum": 0, "unit": "mm"},
+    "ga_hidden": {"type": "boolean", "title": "Show hidden lines (the bodies inside the hull)", "default": true},
+    "ga_labels": {"type": "boolean", "title": "Names of the tanks and the weight items", "default": true},
+    "ga_groups": {"type": "boolean", "title": "Sub-assemblies: a box, the name and the centre of gravity of each weight group (a design with assembly roles)", "default": true},
+    "tank_name": {"type": "string", "title": "Tank name (blank: all tanks)", "default": ""},
+    "tank_steps": {"type": "integer", "title": "Steps from empty to full", "default": 10, "minimum": 1, "maximum": 50},
+    "draw_tank_table": {"type": "boolean", "title": "Drawing: tank tables", "default": true},
+    "ls_density": {"type": "number", "title": "Plating density (steel 7.85, aluminium 2.66)", "default": 7.85, "exclusiveMinimum": 0, "unit": "t/m³"},
+    "ls_shell": {"type": "number", "title": "Shell plating thickness", "minimum": 0, "unit": "mm", "default": 7.0},
+    "ls_deck": {"type": "number", "title": "Deck plating thickness", "minimum": 0, "unit": "mm", "default": 6.0},
+    "ls_transom": {"type": "number", "title": "Transom thickness (0: as the shell)", "minimum": 0, "unit": "mm", "default": 0},
+    "ls_bulkhead": {"type": "number", "title": "Bulkhead thickness", "minimum": 0, "unit": "mm", "default": 5.0},
+    "ls_bulkheads": {"type": "string", "title": "Bulkheads from AP, with spaces between (blank: none)", "default": ""},
+    "ls_inner_deck": {"type": "number", "title": "Inner deck thickness (0: as the deck)", "minimum": 0, "unit": "mm", "default": 0},
+    "ls_inner_decks": {"type": "string", "title": "Inner decks above the baseline, with spaces between (blank: none)", "default": ""},
+    "ls_house": {"type": "array", "title": "Deckhouse bodies (optional)", "description": "Bodies of the deckhouse: all their faces are plating, but not the bottom.", "minItems": 0, "maxItems": 8, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
+    "ls_house_mm": {"type": "number", "title": "Deckhouse plating thickness", "minimum": 0, "unit": "mm", "default": 4.0},
+    "ls_framing": {"type": "number", "title": "Framing: % of the plating mass (stiffeners, frames, girders)", "default": 40, "minimum": 0, "maximum": 300},
+    "ls_margin": {"type": "number", "title": "Margin: % of the structure mass", "default": 5, "minimum": 0, "maximum": 100},
+    "ls_kg_margin": {"type": "number", "title": "KG margin (added to the lightship KG)", "default": 0, "unit": "mm"},
+    "ls_dwl": {"type": "number", "title": "DWL draft for the deadweight (blank: not calculated)", "minimum": 0, "unit": "mm"},
+    "ls_afloat": {"type": "boolean", "title": "Find the floating position of the lightship", "default": true},
+    "ls_save": {"type": "boolean", "title": "Put the estimate in the loading data as weight items", "default": true},
+    "draw_lightship_table": {"type": "boolean", "title": "Drawing: lightship table", "default": true},
+    "rs_draft": {"type": "number", "title": "Draft, even keel (when no loading condition)", "default": 1000, "minimum": 0, "unit": "mm"},
+    "rs_condition": {"type": "string", "title": "Loading condition (blank: the draft above)", "default": ""},
+    "rs_first": {"type": "number", "title": "First speed", "default": 2, "minimum": 0, "unit": "kn"},
+    "rs_last": {"type": "number", "title": "Last speed", "default": 12, "minimum": 0, "unit": "kn"},
+    "rs_count": {"type": "integer", "title": "Speeds", "default": 11, "minimum": 1, "maximum": 100},
+    "rs_hull_speed": {"type": "boolean", "title": "Stop at the hull speed (1.34 √LWL ft, about Fn 0.40)", "default": false},
+    "rs_cruise": {"type": "number", "title": "Cruise speed (0: none), marked on the charts", "default": 0, "minimum": 0, "unit": "kn"},
+    "rs_top": {"type": "number", "title": "Top speed (0: none), marked on the charts", "default": 0, "minimum": 0, "unit": "kn"},
+    "rs_stern": {"type": "string", "title": "Stern shape", "default": "normal", "oneOf": [{"const": "normal", "title": "Normal sections (Cstern 0)"}, {"const": "u", "title": "U-shaped sections, Hogner stern (Cstern +10)"}, {"const": "v", "title": "V-shaped sections (Cstern -10)"}, {"const": "pram", "title": "Pram with gondola (Cstern -25)"}]},
+    "rs_appendages": {"type": "array", "title": "Appendage bodies (optional)", "minItems": 0, "maxItems": 8, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
+    "rs_sapp": {"type": "number", "title": "Appendage wetted area (blank: from the bodies)", "minimum": 0, "unit": "m²"},
+    "rs_k2": {"type": "number", "title": "Appendage form factor 1+k2", "default": 1.5, "minimum": 1, "maximum": 5},
+    "rs_ie_formula": {"type": "boolean", "title": "Entrance angle iE from Holtrop's formula (not measured)", "default": false},
+    "rs_s_formula": {"type": "boolean", "title": "Wetted area S from Holtrop's formula (not measured)", "default": false},
+    "draw_rs_chart": {"type": "boolean", "title": "Drawing: resistance and power charts", "default": false},
+    "units_length": {"type": "string", "title": "Lengths, heights and centres", "default": "m", "oneOf": [{"const": "m", "title": "m"}, {"const": "ft", "title": "ft (TPI and MCT per inch)"}]},
+    "units_mass": {"type": "string", "title": "Masses and displacement", "default": "t", "oneOf": [{"const": "t", "title": "t (tonne)"}, {"const": "kg", "title": "kg"}, {"const": "LT", "title": "LT (long ton, 1016 kg)"}]},
+    "units_small": {"type": "string", "title": "Offsets and plate thickness", "default": "mm", "oneOf": [{"const": "mm", "title": "mm"}, {"const": "cm", "title": "cm"}, {"const": "m", "title": "m"}, {"const": "in", "title": "in"}, {"const": "ft", "title": "ft"}]},
+    "as_component": {"type": "string", "title": "Component (name)"},
+    "as_role": {"type": "string", "title": "Role", "default": "weight", "oneOf": [{"const": "envelope", "title": "Envelope: buoyancy, no mass"}, {"const": "weight", "title": "Weight: mass from the material"}, {"const": "mass-item", "title": "Mass item: mass from the value below"}, {"const": "appendage", "title": "Appendage: buoyancy and mass"}, {"const": "envelope,weight", "title": "Envelope and weight (a solid hull)"}, {"const": "tank", "title": "Tank"}, {"const": "opening", "title": "Opening to the sea"}, {"const": "windage", "title": "Windage only"}, {"const": "ignore", "title": "Ignore"}, {"const": "", "title": "No role (take the parent's)"}]},
+    "as_mass": {"type": "number", "title": "Mass of a mass item (one placement)", "unit": "kg", "minimum": 0},
+    "as_cg": {"type": "string", "title": "Centre of a mass item (mm, x,y,z in the component's axes; empty: its bodies)"},
+    "as_from": {"type": "string", "title": "Make the envelope from these components (names, separated by ;)"},
+    "as_cap": {"type": "number", "title": "Top of an open deck above the baseline (empty: closed deck)", "unit": "mm", "minimum": 0},
+    "as_keep": {"type": "boolean", "title": "Keep the envelope body in the design", "default": false},
+    "as_save": {"type": "boolean", "title": "Put the weight groups in the loading data as lightship items", "default": false},
+    "bl_name": {"type": "string", "title": "Baseline name", "maxLength": 64, "description": "Save: a new name adds a baseline; a name that is there replaces it."},
+    "bl_action": {"type": "string", "title": "Action", "default": "save", "oneOf": [{"const": "save", "title": "Save: run the conditions now and keep the result"}, {"const": "import", "title": "Import: the baseline JSON below"}, {"const": "export", "title": "Export: write the baseline JSON to the export folder"}, {"const": "remove", "title": "Remove the baseline"}, {"const": "list", "title": "List the baselines"}]},
+    "bl_conditions": {"type": "string", "title": "Loading conditions (names, separated by ;; empty: all)", "default": ""},
+    "bl_criteria": {"type": "string", "title": "Criteria", "default": "is2008-2.2", "oneOf": [{"const": "is2008-2.2", "title": "IMO 2008 IS Code, Part A, 2.2"}, {"const": "is2008-general", "title": "IMO 2008 IS Code, Part A, 2.2 and 2.3 (weather)"}]},
+    "bl_data": {"type": "string", "title": "Baseline JSON (for Import)", "default": ""},
+    "bl_file": {"type": "string", "title": "File name for Export (no extension; empty: baseline-<name>)", "default": "", "maxLength": 64},
+    "cmp_baseline": {"type": "string", "title": "Baseline name (empty: the only one)", "default": ""},
+    "cmp_mass": {"type": "number", "title": "Flag: weight change above this (% of the baseline lightship; no reference)", "default": 5, "minimum": 0, "unit": "%"},
+    "cmp_draft": {"type": "number", "title": "Flag: draft change above this (no reference)", "default": 50, "minimum": 0, "unit": "mm"},
+    "cmp_gmt": {"type": "number", "title": "Flag: GMt change above this (% of the baseline GMt; no reference)", "default": 10, "minimum": 0, "unit": "%"},
+    "cmp_write": {"type": "boolean", "title": "Write the report to the export folder (compare-<name>.md and .json)", "default": false},
+    "windage_from_assembly": {"type": "boolean", "title": "Windage from the assembly (the side silhouette of all its bodies, in place of the hull's profile)", "default": false},
+    "pr_diameter": {"type": "number", "title": "Propeller diameter", "default": 900, "minimum": 1, "unit": "mm"},
+    "pr_blades": {"type": "integer", "title": "Blades", "default": 4, "minimum": 2, "maximum": 7},
+    "pr_screws": {"type": "string", "title": "Propellers", "default": "single", "oneOf": [{"const": "single", "title": "Single screw, conventional stern"}, {"const": "twin", "title": "Twin screw"}]},
+    "pr_hub": {"type": "number", "title": "Shaft centre above the baseline (blank: D/2 + 200 mm)", "minimum": 0, "unit": "mm"},
+    "pr_ear": {"type": "number", "title": "Blade area ratio AE/A0 (blank: Keller)", "minimum": 0.3, "maximum": 1.05},
+    "pr_pd": {"type": "number", "title": "Pitch ratio P/D (blank: from the rpm, or the best efficiency)", "minimum": 0.5, "maximum": 1.4},
+    "pr_rpm": {"type": "number", "title": "Propeller rpm at the design speed (blank: free)", "minimum": 0},
+    "pr_design": {"type": "number", "title": "Design speed (blank: the last speed)", "minimum": 0, "unit": "kn"},
+    "pr_keller_k": {"type": "number", "title": "Keller K (blank: 0.2 single, 0.1 twin screw)", "minimum": 0, "maximum": 0.3},
+    "pr_eta_s": {"type": "number", "title": "Shaft efficiency", "default": 0.99, "minimum": 0.5, "maximum": 1},
+    "pr_eta_g": {"type": "number", "title": "Gearbox or electric drive efficiency", "default": 1.0, "minimum": 0.5, "maximum": 1},
+    "pr_max_power": {"type": "number", "title": "Installed brake power of all engines or motors (blank: no check)", "unit": "kW", "exclusiveMinimum": 0},
+    "pr_scale": {"type": "boolean", "title": "Full-scale correction of the propeller (1982 paper)", "default": true},
+    "pr_fuel": {"type": "number", "title": "Fuel on board (blank: the fuel tanks of the condition)", "minimum": 0, "unit": "t"},
+    "pr_fuel_tanks": {"type": "string", "title": "Fuel tanks, names with commas (blank: FO... or ...fuel...)", "default": ""},
+    "pr_sfc": {"type": "number", "title": "Fuel use at the brake power (SFC)", "unit": "g/kWh", "default": 210, "minimum": 0},
+    "pr_reserve": {"type": "number", "title": "Fuel reserve", "unit": "%", "default": 10, "minimum": 0, "maximum": 100},
+    "pr_aux": {"type": "number", "title": "Other loads on the same fuel", "unit": "kW", "default": 0, "minimum": 0},
+    "pr_margin": {"type": "number", "title": "Sea margin on the brake power for the range", "unit": "%", "default": 15, "minimum": 0},
+    "draw_pr_chart": {"type": "boolean", "title": "Drawing: power and range charts", "default": false},
+    "rs_method": {"type": "string", "title": "Resistance method", "default": "holtrop", "oneOf": [{"const": "holtrop", "title": "Holtrop-Mennen 1982 (ships, motor yachts)"}, {"const": "dsyhs", "title": "Delft yacht series DSYHS (sailing yacht canoe body)"}, {"const": "oortmerssen", "title": "Van Oortmerssen 1971 (small ships: tugs, trawlers)"}]},
+    "cf_speeds": {"type": "string", "title": "Speeds (kn), such as 8, 9, 10: one run each", "default": "9"},
+    "cf_name": {"type": "string", "title": "Case folder name", "default": "hull-openfoam"},
+    "cf_cells": {"type": "number", "title": "Background cells per LWL", "default": 16, "minimum": 4, "maximum": 200},
+    "cf_hull_level": {"type": "integer", "title": "Refinement level at the hull", "default": 4, "minimum": 0, "maximum": 8},
+    "cf_layers": {"type": "integer", "title": "Prism layers on the hull (0: none)", "default": 3, "minimum": 0, "maximum": 10},
+    "cf_iterations": {"type": "integer", "title": "Iterations of each run", "default": 2000, "minimum": 10},
+    "cf_processors": {"type": "integer", "title": "Processors for each run", "default": 1, "minimum": 1, "maximum": 1024},
+    "cf_full": {"type": "boolean", "title": "Full width (not the port half)", "default": false},
+    "cf_study": {"type": "boolean", "title": "Mesh study: add a coarse and a fine mesh", "default": false},
+    "cf_design": {"type": "number", "title": "Design speed for the mesh study (0: the middle speed)", "unit": "kn", "default": 0, "minimum": 0},
+    "cf_hull_optional": {"type": "array", "title": "Hull (Make the case: the hull to mesh; Read the results: optional, for Holtrop at the same speeds)", "description": "The closed hull body (or bodies). Leave it empty to use the bodies with the role envelope or appendage.", "minItems": 0, "maxItems": 8, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
+    "draw_cf_chart": {"type": "boolean", "title": "Drawing: resistance chart (CFD and Holtrop)", "default": false},
+    "comp_body": {"type": "array", "title": "Compartment body (or give a box)", "description": "A closed body inside the hull that is the compartment.", "minItems": 0, "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
+    "permeability": {"type": "number", "title": "Permeability μ (0 to 1)", "default": 0.95, "minimum": 0.01, "maximum": 1},
+    "damage_case_name": {"type": "string", "title": "Damage case (or one compartment name)", "default": ""},
+    "floodable_centres": {"type": "string", "title": "Compartment centres (m from AP, separated by commas; blank: 9 equal steps)", "default": ""},
+    "margin": {"type": "number", "title": "Margin line below the deck edge", "default": 76, "minimum": 0, "unit": "mm"},
+    "damage_heel_max": {"type": "number", "title": "Last heel (to the side of the list)", "default": 60, "minimum": 0, "maximum": 90, "unit": "°"},
+    "lcg_floodable": {"type": "number", "title": "LCG from AP (when no loading condition)", "unit": "m"},
+    "comp_cases": {"type": "string", "title": "Damage cases with this compartment (names, separated by commas; blank: no change; - : none)", "default": ""},
+    "damage_analysis": {"type": "string", "title": "Analysis", "default": "damage", "oneOf": [{"const": "damage", "title": "Damage case: equilibrium, GZ and criteria"}, {"const": "floodable", "title": "Floodable length curve"}]},
+    "pl_hull": {"type": "array", "title": "Hull bodies (optional: to measure the beam and deadrise, and for a condition)", "description": "The closed hull body (or bodies). Leave it empty to use the bodies with the role envelope or appendage.", "minItems": 0, "maxItems": 8, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
+    "pl_condition": {"type": "string", "title": "Loading condition (blank: the weight and G below)", "default": ""},
+    "pl_disp": {"type": "number", "title": "Displacement (when no loading condition)", "default": 0, "minimum": 0, "unit": "t"},
+    "pl_lcg": {"type": "number", "title": "LCG from AP (no hull: from the transom)", "unit": "m", "default": 0},
+    "pl_vcg": {"type": "number", "title": "VCG above the keel (0: the KG of the condition, or the simple case)", "unit": "m", "default": 0, "minimum": 0},
+    "pl_simple": {"type": "boolean", "title": "Simple case: all forces through G, thrust horizontal", "default": false},
+    "pl_f": {"type": "number", "title": "Thrust line below G (general case)", "unit": "m", "default": 0},
+    "pl_eps": {"type": "number", "title": "Thrust line angle to the keel (general case)", "unit": "°", "default": 0},
+    "pl_beam": {"type": "number", "title": "Chine beam (0: measure at the LCG)", "default": 0, "minimum": 0, "unit": "mm"},
+    "pl_beta": {"type": "number", "title": "Deadrise (0: measure at the LCG)", "unit": "°", "default": 0, "minimum": 0, "maximum": 60},
+    "pl_dcf": {"type": "number", "title": "Roughness allowance ΔCF", "default": 0.0004, "minimum": 0},
+    "pl_first": {"type": "number", "title": "First speed", "unit": "kn", "default": 10, "minimum": 0},
+    "pl_last": {"type": "number", "title": "Last speed", "unit": "kn", "default": 40, "minimum": 0},
+    "pl_count": {"type": "integer", "title": "Number of speeds", "default": 7, "minimum": 1, "maximum": 100},
+    "draw_pl_chart": {"type": "boolean", "title": "Drawing: resistance and trim charts", "default": false},
+    "cf_step": {"type": "string", "title": "Step", "default": "case", "oneOf": [{"const": "case", "title": "Make the OpenFOAM case (meshes and runs)"}, {"const": "import", "title": "Read the results of a case (RT, CT, mesh study)"}]},
+    "iso_data": {"type": "string", "title": "ISO 12217 inputs (JSON)", "default": "", "description": "The iso12217 object: part, option, crew_limit, conditions, crew_area, openings, windage, recesses, sail data (see docs/iso12217.md). Blank: use the inputs kept in the design."},
+    "iso_heel_max": {"type": "number", "title": "Last heel (blank: 70° for part 1, 180° for part 2)", "minimum": 0, "maximum": 180, "unit": "°"},
+    "length_unit": {"type": "string", "title": "Lengths", "default": "m", "description": "The unit of the numbers that show it. The default comes from the entry Drawing units.", "oneOf": [{"const": "m", "title": "m"}, {"const": "ft", "title": "ft"}]},
+    "mass_unit": {"type": "string", "title": "Masses", "default": "t", "description": "The unit of the numbers that show it. The default comes from the entry Drawing units.", "oneOf": [{"const": "t", "title": "t"}, {"const": "kg", "title": "kg"}, {"const": "LT", "title": "LT (long ton)"}]},
+    "area_unit": {"type": "string", "title": "Areas", "default": "m²", "description": "The unit of the numbers that show it. The default comes from the entry Drawing units.", "oneOf": [{"const": "m²", "title": "m²"}, {"const": "ft²", "title": "ft²"}]}
   },
   "runtime": {
     "module": "shipshape.wasm",
-    "commands": [
-      "body.rename",
-      "component.list",
-      "component.metadata",
-      "component.metadata.set",
-      "component.properties",
-      "construct.plane.offset",
-      "document.inspect",
-      "drawing.create",
-      "drawing.delete",
-      "drawing.list",
-      "drawing.open",
-      "drawing.sheet.add",
-      "drawing.sheet.set",
-      "drawing.symbol.define",
-      "drawing.symbol.place",
-      "drawing.view.base",
-      "drawing.view.section",
-      "edit.checkpoint",
-      "edit.restore_checkpoint",
-      "inspect.classify_points",
-      "inspect.measure",
-      "inspect.silhouette",
-      "model.faces",
-      "model.mesh",
-      "note.add",
-      "note.list",
-      "note.update",
-      "parameters.add",
-      "parameters.change",
-      "parameters.list",
-      "sketch.create",
-      "sketch.finish",
-      "sketch.inspect",
-      "sketch.line",
-      "sketch.delete",
-      "sketch.point",
-      "sketch.spline.control_point",
-      "sketch.spline.fit_point",
-      "solid.box",
-      "solid.combine",
-      "solid.extrude",
-      "solid.loft",
-      "solid.mirror",
-      "solid.remove",
-      "solid.split_body",
-      "storage.delete_blob",
-      "storage.get",
-      "storage.set",
-      "timeline.delete",
-      "timeline.dependents",
-      "timeline.edit",
-      "timeline.group",
-      "timeline.inspect",
-      "timeline.move_many",
-      "timeline.rename"
-    ],
+    "commands": ["body.rename", "component.list", "component.metadata", "component.metadata.set", "component.properties", "construct.plane.offset", "document.inspect", "document.units", "drawing.create", "drawing.delete", "drawing.list", "drawing.open", "drawing.sheet.add", "drawing.sheet.set", "drawing.symbol.define", "drawing.symbol.place", "drawing.view.base", "drawing.view.section", "edit.checkpoint", "edit.restore_checkpoint", "inspect.classify_points", "inspect.measure", "inspect.silhouette", "model.faces", "model.mesh", "note.add", "note.list", "note.update", "parameters.add", "parameters.change", "parameters.list", "sketch.create", "sketch.delete", "sketch.finish", "sketch.inspect", "sketch.line", "sketch.point", "sketch.spline.control_point", "sketch.spline.fit_point", "solid.box", "solid.combine", "solid.extrude", "solid.loft", "solid.mirror", "solid.remove", "solid.split_body", "storage.delete_blob", "storage.get", "storage.set", "timeline.delete", "timeline.dependents", "timeline.edit", "timeline.group", "timeline.inspect", "timeline.move_many", "timeline.rename"],
     "entries": [
       {
         "name": "hull-setup",
@@ -1900,120 +265,47 @@
           "title": "Hull setup (dimensions, stations)",
           "x-solidcraft-icon": "icons/hull-setup.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "loa_m",
-            "lwl_m",
-            "lbp_m",
-            "beam_m",
-            "bwl_m",
-            "depth_m",
-            "draft_m"
-          ],
+          "required": ["loa_m", "lwl_m", "lbp_m", "beam_m", "bwl_m", "depth_m", "draft_m"],
           "properties": {
-            "loa_m": {
-              "$ref": "#/$defs/hs_loa"
-            },
-            "lwl_m": {
-              "$ref": "#/$defs/hs_lwl"
-            },
-            "lbp_m": {
-              "$ref": "#/$defs/hs_lbp"
-            },
-            "beam_m": {
-              "$ref": "#/$defs/hs_beam"
-            },
-            "bwl_m": {
-              "$ref": "#/$defs/hs_bwl"
-            },
-            "depth_m": {
-              "$ref": "#/$defs/hs_depth"
-            },
-            "draft_m": {
-              "$ref": "#/$defs/hs_draft"
-            },
-            "sheer_ap_m": {
-              "$ref": "#/$defs/hs_sheer_ap"
-            },
-            "sheer_fp_m": {
-              "$ref": "#/$defs/hs_sheer_fp"
-            },
-            "stations": {
-              "$ref": "#/$defs/hs_stations"
-            },
-            "half_stations": {
-              "$ref": "#/$defs/hs_half"
-            },
-            "custom_stations": {
-              "$ref": "#/$defs/hs_custom"
-            },
-            "waterline_spacing_m": {
-              "$ref": "#/$defs/hs_wl_spacing"
-            },
-            "waterlines": {
-              "$ref": "#/$defs/hs_wl_more"
-            },
-            "buttock_spacing_m": {
-              "$ref": "#/$defs/hs_bl_spacing"
-            },
-            "buttocks": {
-              "$ref": "#/$defs/hs_bl_more"
-            },
-            "section": {
-              "$ref": "#/$defs/hs_section"
-            },
-            "bilge_radius_m": {
-              "$ref": "#/$defs/hs_bilge_radius"
-            },
-            "chine_height_m": {
-              "$ref": "#/$defs/hs_chine_height"
-            },
-            "deadrise_deg": {
-              "$ref": "#/$defs/hs_deadrise"
-            },
-            "transom_width_m": {
-              "$ref": "#/$defs/hs_transom_width"
-            },
-            "transom_height_m": {
-              "$ref": "#/$defs/hs_transom_height"
-            },
-            "keel_rise_m": {
-              "$ref": "#/$defs/hs_keel_rise"
-            },
-            "stem_rake_deg": {
-              "$ref": "#/$defs/hs_stem_rake"
-            },
-            "target_cb": {
-              "$ref": "#/$defs/hs_target_cb"
-            },
-            "target_cp": {
-              "$ref": "#/$defs/hs_target_cp"
-            },
-            "target_cm": {
-              "$ref": "#/$defs/hs_target_cm"
-            },
-            "target_lcb_m": {
-              "$ref": "#/$defs/hs_target_lcb"
-            },
-            "forward": {
-              "$ref": "#/$defs/hs_forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
-        }
+            "loa_m": {"$ref": "#/$defs/hs_loa", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-section": "Main dimensions"},
+            "lwl_m": {"$ref": "#/$defs/hs_lwl", "x-solidcraft-unit-from": "length_unit"},
+            "lbp_m": {"$ref": "#/$defs/hs_lbp", "x-solidcraft-unit-from": "length_unit"},
+            "beam_m": {"$ref": "#/$defs/hs_beam", "x-solidcraft-unit-from": "length_unit"},
+            "bwl_m": {"$ref": "#/$defs/hs_bwl", "x-solidcraft-unit-from": "length_unit"},
+            "depth_m": {"$ref": "#/$defs/hs_depth", "x-solidcraft-unit-from": "length_unit"},
+            "draft_m": {"$ref": "#/$defs/hs_draft", "x-solidcraft-unit-from": "length_unit"},
+            "sheer_ap_m": {"$ref": "#/$defs/hs_sheer_ap", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-section": "Sheer, stem, keel and transom"},
+            "sheer_fp_m": {"$ref": "#/$defs/hs_sheer_fp", "x-solidcraft-unit-from": "length_unit"},
+            "stem_rake_deg": {"$ref": "#/$defs/hs_stem_rake"},
+            "keel_rise_m": {"$ref": "#/$defs/hs_keel_rise", "x-solidcraft-unit-from": "length_unit"},
+            "deadrise_deg": {"$ref": "#/$defs/hs_deadrise"},
+            "transom_width_m": {"$ref": "#/$defs/hs_transom_width", "x-solidcraft-unit-from": "length_unit"},
+            "transom_height_m": {"$ref": "#/$defs/hs_transom_height", "x-solidcraft-unit-from": "length_unit"},
+            "stations": {"$ref": "#/$defs/hs_stations", "x-solidcraft-section": "Stations, waterlines and buttocks"},
+            "half_stations": {"$ref": "#/$defs/hs_half"},
+            "custom_stations": {"$ref": "#/$defs/hs_custom"},
+            "waterline_spacing_m": {"$ref": "#/$defs/hs_wl_spacing", "x-solidcraft-unit-from": "length_unit"},
+            "waterlines": {"$ref": "#/$defs/hs_wl_more"},
+            "buttock_spacing_m": {"$ref": "#/$defs/hs_bl_spacing", "x-solidcraft-unit-from": "length_unit"},
+            "buttocks": {"$ref": "#/$defs/hs_bl_more"},
+            "section": {"$ref": "#/$defs/hs_section", "x-solidcraft-section": "Starting sections"},
+            "bilge_radius_m": {"$ref": "#/$defs/hs_bilge_radius", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"field": "section", "eq": "round-bilge"}},
+            "chine_height_m": {"$ref": "#/$defs/hs_chine_height", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"field": "section", "in": ["single-chine", "double-chine"]}},
+            "target_cb": {"$ref": "#/$defs/hs_target_cb", "x-solidcraft-section": "Targets (shown in the Hull loft note)"},
+            "target_cp": {"$ref": "#/$defs/hs_target_cp"},
+            "target_cm": {"$ref": "#/$defs/hs_target_cm"},
+            "target_lcb_m": {"$ref": "#/$defs/hs_target_lcb", "x-solidcraft-unit-from": "length_unit"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "forward": {"$ref": "#/$defs/hs_forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"},
+            "length_unit": {"$ref": "#/$defs/length_unit", "x-solidcraft-section": "Units (from Drawing units)"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "hull-loft",
@@ -2025,35 +317,16 @@
           "x-solidcraft-icon": "icons/hull-loft.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "prefix": {
-              "$ref": "#/$defs/hl_prefix"
-            },
-            "body_name": {
-              "$ref": "#/$defs/hl_body"
-            },
-            "mirror": {
-              "$ref": "#/$defs/hl_mirror"
-            },
-            "keel_rail": {
-              "type": "boolean",
-              "title": "Keel rail: a spline through the keel point of each section",
-              "default": false
-            },
-            "rail_prefix": {
-              "type": "string",
-              "title": "Rail sketches start with",
-              "default": "Rail_"
-            },
-            "curves": {
-              "$ref": "#/$defs/hl_curves"
-            },
-            "draft_mm": {
-              "$ref": "#/$defs/hl_draft"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
+            "prefix": {"$ref": "#/$defs/hl_prefix", "x-solidcraft-section": "Sections and rails"},
+            "body_name": {"$ref": "#/$defs/hl_body"},
+            "mirror": {"$ref": "#/$defs/hl_mirror"},
+            "keel_rail": {"type": "boolean", "title": "Keel rail: a spline through the keel point of each section", "default": false},
+            "rail_prefix": {"type": "string", "title": "Rail sketches start with", "default": "Rail_", "x-solidcraft-enabled-when": {"field": "keel_rail", "eq": true}},
+            "curves": {"$ref": "#/$defs/hl_curves", "x-solidcraft-section": "Results"},
+            "draft_mm": {"$ref": "#/$defs/hl_draft"},
+            "note": {"$ref": "#/$defs/note"}
+          },
+          "x-solidcraft-sections": "collapsible"
         }
       },
       {
@@ -2066,62 +339,29 @@
           "x-solidcraft-icon": "icons/hydro-table.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "hull": {
-              "$ref": "#/$defs/hull"
-            },
-            "first_mm": {
-              "$ref": "#/$defs/first"
-            },
-            "last_mm": {
-              "$ref": "#/$defs/last"
-            },
-            "count": {
-              "$ref": "#/$defs/count"
-            },
-            "density": {
-              "$ref": "#/$defs/density"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            },
-            "midship_mm": {
-              "$ref": "#/$defs/midship"
-            },
-            "lpp_mm": {
-              "$ref": "#/$defs/lpp"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            },
-            "draw_side": {
-              "$ref": "#/$defs/draw_side"
-            },
-            "side": {
-              "$ref": "#/$defs/side"
-            },
-            "dwl_t": {
-              "$ref": "#/$defs/dwl_t"
-            },
-            "draw_curves": {
-              "$ref": "#/$defs/draw_curves"
-            },
-            "draw_table": {
-              "$ref": "#/$defs/draw_table"
-            }
-          }
-        }
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Hull"},
+            "density": {"$ref": "#/$defs/density"},
+            "first_mm": {"$ref": "#/$defs/first", "x-solidcraft-section": "Drafts"},
+            "last_mm": {"$ref": "#/$defs/last"},
+            "count": {"$ref": "#/$defs/count"},
+            "midship_mm": {"$ref": "#/$defs/midship", "x-solidcraft-section": "Reference lengths"},
+            "lpp_mm": {"$ref": "#/$defs/lpp"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "draw_table": {"$ref": "#/$defs/draw_table"},
+            "draw_curves": {"$ref": "#/$defs/draw_curves"},
+            "draw_side": {"$ref": "#/$defs/draw_side"},
+            "side": {"$ref": "#/$defs/side", "x-solidcraft-visible-when": {"field": "draw_side", "eq": true}},
+            "dwl_t": {"$ref": "#/$defs/dwl_t", "x-solidcraft-unit-from": "mass_unit", "x-solidcraft-visible-when": {"field": "draw_side", "eq": true}},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"},
+            "mass_unit": {"$ref": "#/$defs/mass_unit", "x-solidcraft-section": "Units (from Drawing units)"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "stab-gz",
@@ -2133,80 +373,36 @@
           "x-solidcraft-icon": "icons/stab-gz.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "hull": {
-              "$ref": "#/$defs/hull"
-            },
-            "condition": {
-              "$ref": "#/$defs/condition_name"
-            },
-            "displacement_t": {
-              "$ref": "#/$defs/displacement"
-            },
-            "kg_m": {
-              "$ref": "#/$defs/kg"
-            },
-            "lcg_m": {
-              "$ref": "#/$defs/lcg"
-            },
-            "tcg_m": {
-              "$ref": "#/$defs/tcg"
-            },
-            "fsm_tm": {
-              "$ref": "#/$defs/fsm"
-            },
-            "heel_max_deg": {
-              "$ref": "#/$defs/heel_max"
-            },
-            "heel_step_deg": {
-              "$ref": "#/$defs/heel_step"
-            },
-            "free_trim": {
-              "$ref": "#/$defs/free_trim"
-            },
-            "criteria": {
-              "$ref": "#/$defs/criteria"
-            },
-            "flooding": {
-              "$ref": "#/$defs/flooding"
-            },
-            "density": {
-              "$ref": "#/$defs/density"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            },
-            "x_ref_mm": {
-              "$ref": "#/$defs/x_ref"
-            },
-            "lpp_mm": {
-              "$ref": "#/$defs/lpp"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            },
-            "draw_gz": {
-              "$ref": "#/$defs/draw_gz"
-            },
-            "draw_gz_table": {
-              "$ref": "#/$defs/draw_gz_table"
-            },
-            "draw_criteria": {
-              "$ref": "#/$defs/draw_criteria"
-            }
-          }
-        }
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Hull"},
+            "density": {"$ref": "#/$defs/density"},
+            "condition": {"$ref": "#/$defs/condition_name", "x-solidcraft-section": "Loading"},
+            "displacement_t": {"$ref": "#/$defs/displacement", "x-solidcraft-unit-from": "mass_unit", "x-solidcraft-visible-when": {"field": "condition", "eq": ""}},
+            "kg_m": {"$ref": "#/$defs/kg", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"field": "condition", "eq": ""}},
+            "lcg_m": {"$ref": "#/$defs/lcg", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"field": "condition", "eq": ""}},
+            "tcg_m": {"$ref": "#/$defs/tcg", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"field": "condition", "eq": ""}},
+            "fsm_tm": {"$ref": "#/$defs/fsm", "x-solidcraft-visible-when": {"field": "condition", "eq": ""}},
+            "heel_max_deg": {"$ref": "#/$defs/heel_max", "x-solidcraft-section": "Heel and criteria"},
+            "heel_step_deg": {"$ref": "#/$defs/heel_step"},
+            "free_trim": {"$ref": "#/$defs/free_trim"},
+            "criteria": {"$ref": "#/$defs/criteria"},
+            "flooding": {"$ref": "#/$defs/flooding"},
+            "x_ref_mm": {"$ref": "#/$defs/x_ref", "x-solidcraft-section": "Reference lengths"},
+            "lpp_mm": {"$ref": "#/$defs/lpp"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "draw_gz": {"$ref": "#/$defs/draw_gz"},
+            "draw_gz_table": {"$ref": "#/$defs/draw_gz_table"},
+            "draw_criteria": {"$ref": "#/$defs/draw_criteria"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"},
+            "length_unit": {"$ref": "#/$defs/length_unit", "x-solidcraft-section": "Units (from Drawing units)"},
+            "mass_unit": {"$ref": "#/$defs/mass_unit"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "kn-table",
@@ -2217,63 +413,30 @@
           "title": "KN cross curves",
           "x-solidcraft-icon": "icons/kn-table.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "first_t"
-          ],
+          "required": ["first_t"],
           "properties": {
-            "hull": {
-              "$ref": "#/$defs/hull"
-            },
-            "first_t": {
-              "$ref": "#/$defs/first_t"
-            },
-            "last_t": {
-              "$ref": "#/$defs/last_t"
-            },
-            "count": {
-              "$ref": "#/$defs/count_t"
-            },
-            "heel_max_deg": {
-              "$ref": "#/$defs/heel_max"
-            },
-            "heel_step_deg": {
-              "$ref": "#/$defs/heel_step"
-            },
-            "density": {
-              "$ref": "#/$defs/density"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            },
-            "x_ref_mm": {
-              "$ref": "#/$defs/x_ref"
-            },
-            "lpp_mm": {
-              "$ref": "#/$defs/lpp"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            },
-            "draw_kn": {
-              "$ref": "#/$defs/draw_kn"
-            },
-            "draw_table": {
-              "$ref": "#/$defs/draw_table"
-            }
-          }
-        }
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Hull"},
+            "density": {"$ref": "#/$defs/density"},
+            "first_t": {"$ref": "#/$defs/first_t", "x-solidcraft-unit-from": "mass_unit", "x-solidcraft-section": "Displacements and heels"},
+            "last_t": {"$ref": "#/$defs/last_t", "x-solidcraft-unit-from": "mass_unit"},
+            "count": {"$ref": "#/$defs/count_t"},
+            "heel_max_deg": {"$ref": "#/$defs/heel_max"},
+            "heel_step_deg": {"$ref": "#/$defs/heel_step"},
+            "x_ref_mm": {"$ref": "#/$defs/x_ref", "x-solidcraft-section": "Reference lengths"},
+            "lpp_mm": {"$ref": "#/$defs/lpp"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "draw_table": {"$ref": "#/$defs/draw_table"},
+            "draw_kn": {"$ref": "#/$defs/draw_kn"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"},
+            "mass_unit": {"$ref": "#/$defs/mass_unit", "x-solidcraft-section": "Units (from Drawing units)"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "resistance",
@@ -2285,83 +448,36 @@
           "x-solidcraft-icon": "icons/resistance.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "hull": {
-              "$ref": "#/$defs/hull"
-            },
-            "method": {
-              "$ref": "#/$defs/rs_method"
-            },
-            "draft_mm": {
-              "$ref": "#/$defs/rs_draft"
-            },
-            "condition": {
-              "$ref": "#/$defs/rs_condition"
-            },
-            "speed_first_kn": {
-              "$ref": "#/$defs/rs_first"
-            },
-            "speed_last_kn": {
-              "$ref": "#/$defs/rs_last"
-            },
-            "speed_count": {
-              "$ref": "#/$defs/rs_count"
-            },
-            "hull_speed": {
-              "$ref": "#/$defs/rs_hull_speed"
-            },
-            "cruise_speed_kn": {
-              "$ref": "#/$defs/rs_cruise"
-            },
-            "top_speed_kn": {
-              "$ref": "#/$defs/rs_top"
-            },
-            "stern": {
-              "$ref": "#/$defs/rs_stern"
-            },
-            "appendages": {
-              "$ref": "#/$defs/rs_appendages"
-            },
-            "sapp_m2": {
-              "$ref": "#/$defs/rs_sapp"
-            },
-            "k2": {
-              "$ref": "#/$defs/rs_k2"
-            },
-            "ie_formula": {
-              "$ref": "#/$defs/rs_ie_formula"
-            },
-            "s_formula": {
-              "$ref": "#/$defs/rs_s_formula"
-            },
-            "density": {
-              "$ref": "#/$defs/density"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            },
-            "draw_chart": {
-              "$ref": "#/$defs/draw_rs_chart"
-            },
-            "draw_table": {
-              "$ref": "#/$defs/draw_table"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            }
-          }
-        }
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Hull and method"},
+            "density": {"$ref": "#/$defs/density"},
+            "method": {"$ref": "#/$defs/rs_method"},
+            "stern": {"$ref": "#/$defs/rs_stern"},
+            "condition": {"$ref": "#/$defs/rs_condition", "x-solidcraft-section": "Draft or loading"},
+            "draft_mm": {"$ref": "#/$defs/rs_draft", "x-solidcraft-visible-when": {"field": "condition", "eq": ""}},
+            "speed_first_kn": {"$ref": "#/$defs/rs_first", "x-solidcraft-section": "Speeds"},
+            "speed_last_kn": {"$ref": "#/$defs/rs_last"},
+            "speed_count": {"$ref": "#/$defs/rs_count"},
+            "hull_speed": {"$ref": "#/$defs/rs_hull_speed"},
+            "cruise_speed_kn": {"$ref": "#/$defs/rs_cruise"},
+            "top_speed_kn": {"$ref": "#/$defs/rs_top"},
+            "appendages": {"$ref": "#/$defs/rs_appendages", "x-solidcraft-section": "Appendages"},
+            "sapp_m2": {"$ref": "#/$defs/rs_sapp", "x-solidcraft-unit-from": "area_unit"},
+            "k2": {"$ref": "#/$defs/rs_k2"},
+            "ie_formula": {"$ref": "#/$defs/rs_ie_formula", "x-solidcraft-section": "Holtrop formulas in place of measured values"},
+            "s_formula": {"$ref": "#/$defs/rs_s_formula"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "draw_table": {"$ref": "#/$defs/draw_table"},
+            "draw_chart": {"$ref": "#/$defs/draw_rs_chart"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"},
+            "area_unit": {"$ref": "#/$defs/area_unit", "x-solidcraft-section": "Units (from Drawing units)"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "propulsion",
@@ -2373,140 +489,56 @@
           "x-solidcraft-icon": "icons/propulsion.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "hull": {
-              "$ref": "#/$defs/hull"
-            },
-            "method": {
-              "$ref": "#/$defs/rs_method"
-            },
-            "draft_mm": {
-              "$ref": "#/$defs/rs_draft"
-            },
-            "condition": {
-              "$ref": "#/$defs/rs_condition"
-            },
-            "speed_first_kn": {
-              "$ref": "#/$defs/rs_first"
-            },
-            "speed_last_kn": {
-              "$ref": "#/$defs/rs_last"
-            },
-            "speed_count": {
-              "$ref": "#/$defs/rs_count"
-            },
-            "hull_speed": {
-              "$ref": "#/$defs/rs_hull_speed"
-            },
-            "cruise_speed_kn": {
-              "$ref": "#/$defs/rs_cruise"
-            },
-            "top_speed_kn": {
-              "$ref": "#/$defs/rs_top"
-            },
-            "stern": {
-              "$ref": "#/$defs/rs_stern"
-            },
-            "appendages": {
-              "$ref": "#/$defs/rs_appendages"
-            },
-            "sapp_m2": {
-              "$ref": "#/$defs/rs_sapp"
-            },
-            "k2": {
-              "$ref": "#/$defs/rs_k2"
-            },
-            "ie_formula": {
-              "$ref": "#/$defs/rs_ie_formula"
-            },
-            "s_formula": {
-              "$ref": "#/$defs/rs_s_formula"
-            },
-            "diameter_mm": {
-              "$ref": "#/$defs/pr_diameter"
-            },
-            "blades": {
-              "$ref": "#/$defs/pr_blades"
-            },
-            "screws": {
-              "$ref": "#/$defs/pr_screws"
-            },
-            "hub_mm": {
-              "$ref": "#/$defs/pr_hub"
-            },
-            "ear": {
-              "$ref": "#/$defs/pr_ear"
-            },
-            "pitch_ratio": {
-              "$ref": "#/$defs/pr_pd"
-            },
-            "rpm": {
-              "$ref": "#/$defs/pr_rpm"
-            },
-            "design_speed_kn": {
-              "$ref": "#/$defs/pr_design"
-            },
-            "keller_k": {
-              "$ref": "#/$defs/pr_keller_k"
-            },
-            "eta_s": {
-              "$ref": "#/$defs/pr_eta_s"
-            },
-            "eta_g": {
-              "$ref": "#/$defs/pr_eta_g"
-            },
-            "scale": {
-              "$ref": "#/$defs/pr_scale"
-            },
-            "max_power_kw": {
-              "$ref": "#/$defs/pr_max_power"
-            },
-            "fuel_t": {
-              "$ref": "#/$defs/pr_fuel"
-            },
-            "fuel_tanks": {
-              "$ref": "#/$defs/pr_fuel_tanks"
-            },
-            "sfc": {
-              "$ref": "#/$defs/pr_sfc"
-            },
-            "reserve_pct": {
-              "$ref": "#/$defs/pr_reserve"
-            },
-            "aux_kw": {
-              "$ref": "#/$defs/pr_aux"
-            },
-            "margin_pct": {
-              "$ref": "#/$defs/pr_margin"
-            },
-            "density": {
-              "$ref": "#/$defs/density"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            },
-            "draw_chart": {
-              "$ref": "#/$defs/draw_pr_chart"
-            },
-            "draw_table": {
-              "$ref": "#/$defs/draw_table"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            }
-          }
-        }
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Hull and method"},
+            "density": {"$ref": "#/$defs/density"},
+            "method": {"$ref": "#/$defs/rs_method"},
+            "stern": {"$ref": "#/$defs/rs_stern"},
+            "condition": {"$ref": "#/$defs/rs_condition", "x-solidcraft-section": "Draft or loading"},
+            "draft_mm": {"$ref": "#/$defs/rs_draft", "x-solidcraft-visible-when": {"field": "condition", "eq": ""}},
+            "speed_first_kn": {"$ref": "#/$defs/rs_first", "x-solidcraft-section": "Speeds"},
+            "speed_last_kn": {"$ref": "#/$defs/rs_last"},
+            "speed_count": {"$ref": "#/$defs/rs_count"},
+            "hull_speed": {"$ref": "#/$defs/rs_hull_speed"},
+            "cruise_speed_kn": {"$ref": "#/$defs/rs_cruise"},
+            "top_speed_kn": {"$ref": "#/$defs/rs_top"},
+            "design_speed_kn": {"$ref": "#/$defs/pr_design"},
+            "appendages": {"$ref": "#/$defs/rs_appendages", "x-solidcraft-section": "Appendages"},
+            "sapp_m2": {"$ref": "#/$defs/rs_sapp", "x-solidcraft-unit-from": "area_unit"},
+            "k2": {"$ref": "#/$defs/rs_k2"},
+            "ie_formula": {"$ref": "#/$defs/rs_ie_formula", "x-solidcraft-section": "Holtrop formulas in place of measured values"},
+            "s_formula": {"$ref": "#/$defs/rs_s_formula"},
+            "screws": {"$ref": "#/$defs/pr_screws", "x-solidcraft-section": "Propeller"},
+            "diameter_mm": {"$ref": "#/$defs/pr_diameter"},
+            "blades": {"$ref": "#/$defs/pr_blades"},
+            "hub_mm": {"$ref": "#/$defs/pr_hub"},
+            "ear": {"$ref": "#/$defs/pr_ear"},
+            "pitch_ratio": {"$ref": "#/$defs/pr_pd"},
+            "rpm": {"$ref": "#/$defs/pr_rpm"},
+            "keller_k": {"$ref": "#/$defs/pr_keller_k"},
+            "scale": {"$ref": "#/$defs/pr_scale"},
+            "max_power_kw": {"$ref": "#/$defs/pr_max_power", "x-solidcraft-section": "Engines and drive train"},
+            "eta_s": {"$ref": "#/$defs/pr_eta_s"},
+            "eta_g": {"$ref": "#/$defs/pr_eta_g"},
+            "fuel_t": {"$ref": "#/$defs/pr_fuel", "x-solidcraft-unit-from": "mass_unit", "x-solidcraft-section": "Fuel and range"},
+            "fuel_tanks": {"$ref": "#/$defs/pr_fuel_tanks"},
+            "sfc": {"$ref": "#/$defs/pr_sfc"},
+            "reserve_pct": {"$ref": "#/$defs/pr_reserve"},
+            "aux_kw": {"$ref": "#/$defs/pr_aux"},
+            "margin_pct": {"$ref": "#/$defs/pr_margin"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "draw_table": {"$ref": "#/$defs/draw_table"},
+            "draw_chart": {"$ref": "#/$defs/draw_pr_chart"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"},
+            "mass_unit": {"$ref": "#/$defs/mass_unit", "x-solidcraft-section": "Units (from Drawing units)"},
+            "area_unit": {"$ref": "#/$defs/area_unit"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "planing",
@@ -2518,83 +550,37 @@
           "x-solidcraft-icon": "icons/planing.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "hull": {
-              "$ref": "#/$defs/pl_hull"
-            },
-            "condition": {
-              "$ref": "#/$defs/pl_condition"
-            },
-            "displacement_t": {
-              "$ref": "#/$defs/pl_disp"
-            },
-            "lcg_m": {
-              "$ref": "#/$defs/pl_lcg"
-            },
-            "vcg_m": {
-              "$ref": "#/$defs/pl_vcg"
-            },
-            "simple": {
-              "$ref": "#/$defs/pl_simple"
-            },
-            "f_m": {
-              "$ref": "#/$defs/pl_f"
-            },
-            "epsilon_deg": {
-              "$ref": "#/$defs/pl_eps"
-            },
-            "beam_mm": {
-              "$ref": "#/$defs/pl_beam"
-            },
-            "deadrise_deg": {
-              "$ref": "#/$defs/pl_beta"
-            },
-            "dcf": {
-              "$ref": "#/$defs/pl_dcf"
-            },
-            "speed_first_kn": {
-              "$ref": "#/$defs/pl_first"
-            },
-            "speed_last_kn": {
-              "$ref": "#/$defs/pl_last"
-            },
-            "speed_count": {
-              "$ref": "#/$defs/pl_count"
-            },
-            "cruise_speed_kn": {
-              "$ref": "#/$defs/rs_cruise"
-            },
-            "top_speed_kn": {
-              "$ref": "#/$defs/rs_top"
-            },
-            "density": {
-              "$ref": "#/$defs/density"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            },
-            "draw_chart": {
-              "$ref": "#/$defs/draw_pl_chart"
-            },
-            "draw_table": {
-              "$ref": "#/$defs/draw_table"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            }
-          }
-        }
+            "hull": {"$ref": "#/$defs/pl_hull", "x-solidcraft-section": "Hull"},
+            "density": {"$ref": "#/$defs/density"},
+            "condition": {"$ref": "#/$defs/pl_condition", "x-solidcraft-section": "Weight and centre"},
+            "displacement_t": {"$ref": "#/$defs/pl_disp", "x-solidcraft-unit-from": "mass_unit", "x-solidcraft-visible-when": {"field": "condition", "eq": ""}},
+            "lcg_m": {"$ref": "#/$defs/pl_lcg", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"field": "condition", "eq": ""}},
+            "vcg_m": {"$ref": "#/$defs/pl_vcg", "x-solidcraft-unit-from": "length_unit"},
+            "simple": {"$ref": "#/$defs/pl_simple", "x-solidcraft-section": "Thrust line"},
+            "f_m": {"$ref": "#/$defs/pl_f", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-enabled-when": {"field": "simple", "eq": false}},
+            "epsilon_deg": {"$ref": "#/$defs/pl_eps", "x-solidcraft-enabled-when": {"field": "simple", "eq": false}},
+            "beam_mm": {"$ref": "#/$defs/pl_beam", "x-solidcraft-section": "Planing surface"},
+            "deadrise_deg": {"$ref": "#/$defs/pl_beta"},
+            "dcf": {"$ref": "#/$defs/pl_dcf"},
+            "speed_first_kn": {"$ref": "#/$defs/pl_first", "x-solidcraft-section": "Speeds"},
+            "speed_last_kn": {"$ref": "#/$defs/pl_last"},
+            "speed_count": {"$ref": "#/$defs/pl_count"},
+            "cruise_speed_kn": {"$ref": "#/$defs/rs_cruise"},
+            "top_speed_kn": {"$ref": "#/$defs/rs_top"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "draw_table": {"$ref": "#/$defs/draw_table"},
+            "draw_chart": {"$ref": "#/$defs/draw_pl_chart"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"},
+            "length_unit": {"$ref": "#/$defs/length_unit", "x-solidcraft-section": "Units (from Drawing units)"},
+            "mass_unit": {"$ref": "#/$defs/mass_unit"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "cfd",
@@ -2606,82 +592,33 @@
           "x-solidcraft-icon": "icons/cfd-case.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "step": {
-              "$ref": "#/$defs/cf_step"
-            },
-            "hull": {
-              "$ref": "#/$defs/cf_hull_optional"
-            },
-            "draft_mm": {
-              "$ref": "#/$defs/rs_draft"
-            },
-            "condition": {
-              "$ref": "#/$defs/rs_condition"
-            },
-            "speeds": {
-              "$ref": "#/$defs/cf_speeds"
-            },
-            "name": {
-              "$ref": "#/$defs/cf_name"
-            },
-            "cells_per_length": {
-              "$ref": "#/$defs/cf_cells"
-            },
-            "hull_level": {
-              "$ref": "#/$defs/cf_hull_level"
-            },
-            "layers": {
-              "$ref": "#/$defs/cf_layers"
-            },
-            "iterations": {
-              "$ref": "#/$defs/cf_iterations"
-            },
-            "processors": {
-              "$ref": "#/$defs/cf_processors"
-            },
-            "full_width": {
-              "$ref": "#/$defs/cf_full"
-            },
-            "mesh_study": {
-              "$ref": "#/$defs/cf_study"
-            },
-            "design_speed_kn": {
-              "$ref": "#/$defs/cf_design"
-            },
-            "chord_mm": {
-              "$ref": "#/$defs/chord"
-            },
-            "write_files": {
-              "$ref": "#/$defs/write_files"
-            },
-            "density": {
-              "$ref": "#/$defs/density"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            },
-            "draw_chart": {
-              "$ref": "#/$defs/draw_cf_chart"
-            },
-            "draw_table": {
-              "$ref": "#/$defs/draw_table"
-            }
-          }
+            "step": {"$ref": "#/$defs/cf_step", "x-solidcraft-section": "Step"},
+            "hull": {"$ref": "#/$defs/cf_hull_optional", "x-solidcraft-section": "Hull"},
+            "density": {"$ref": "#/$defs/density"},
+            "condition": {"$ref": "#/$defs/rs_condition", "x-solidcraft-section": "Draft or loading"},
+            "draft_mm": {"$ref": "#/$defs/rs_draft", "x-solidcraft-visible-when": {"field": "condition", "eq": ""}},
+            "speeds": {"$ref": "#/$defs/cf_speeds", "x-solidcraft-visible-when": {"field": "step", "eq": "case"}, "x-solidcraft-section": "Runs"},
+            "name": {"$ref": "#/$defs/cf_name"},
+            "iterations": {"$ref": "#/$defs/cf_iterations", "x-solidcraft-visible-when": {"field": "step", "eq": "case"}},
+            "processors": {"$ref": "#/$defs/cf_processors", "x-solidcraft-visible-when": {"field": "step", "eq": "case"}},
+            "cells_per_length": {"$ref": "#/$defs/cf_cells", "x-solidcraft-visible-when": {"field": "step", "eq": "case"}, "x-solidcraft-section": "Mesh"},
+            "hull_level": {"$ref": "#/$defs/cf_hull_level", "x-solidcraft-visible-when": {"field": "step", "eq": "case"}},
+            "layers": {"$ref": "#/$defs/cf_layers", "x-solidcraft-visible-when": {"field": "step", "eq": "case"}},
+            "full_width": {"$ref": "#/$defs/cf_full", "x-solidcraft-visible-when": {"field": "step", "eq": "case"}},
+            "chord_mm": {"$ref": "#/$defs/chord", "x-solidcraft-visible-when": {"field": "step", "eq": "case"}},
+            "mesh_study": {"$ref": "#/$defs/cf_study", "x-solidcraft-visible-when": {"field": "step", "eq": "case"}},
+            "design_speed_kn": {"$ref": "#/$defs/cf_design", "x-solidcraft-visible-when": {"all": [{"field": "step", "eq": "case"}, {"field": "mesh_study", "eq": true}]}},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "draw_chart": {"$ref": "#/$defs/draw_cf_chart", "x-solidcraft-visible-when": {"field": "step", "eq": "import"}},
+            "draw_table": {"$ref": "#/$defs/draw_table", "x-solidcraft-visible-when": {"field": "step", "eq": "import"}},
+            "write_files": {"$ref": "#/$defs/write_files", "x-solidcraft-visible-when": {"field": "step", "eq": "case"}},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"}
+          },
+          "x-solidcraft-sections": "collapsible"
         }
       },
       {
@@ -2692,39 +629,23 @@
           "title": "Weight item",
           "x-solidcraft-icon": "icons/weight-item.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "name"
-          ],
+          "required": ["name"],
           "properties": {
-            "name": {
-              "$ref": "#/$defs/name"
-            },
-            "group": {
-              "$ref": "#/$defs/group"
-            },
-            "body": {
-              "$ref": "#/$defs/one_body"
-            },
-            "mass_t": {
-              "$ref": "#/$defs/mass_t"
-            },
-            "lcg_m": {
-              "$ref": "#/$defs/lcg_item"
-            },
-            "tcg_m": {
-              "$ref": "#/$defs/tcg_item"
-            },
-            "vcg_m": {
-              "$ref": "#/$defs/vcg_item"
-            },
-            "remove": {
-              "$ref": "#/$defs/remove"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
-        }
+            "name": {"$ref": "#/$defs/name", "x-solidcraft-section": "Item"},
+            "group": {"$ref": "#/$defs/group"},
+            "remove": {"$ref": "#/$defs/remove"},
+            "body": {"$ref": "#/$defs/one_body", "x-solidcraft-section": "Mass and centre (or a body)"},
+            "mass_t": {"$ref": "#/$defs/mass_t", "x-solidcraft-unit-from": "mass_unit"},
+            "lcg_m": {"$ref": "#/$defs/lcg_item", "x-solidcraft-unit-from": "length_unit"},
+            "tcg_m": {"$ref": "#/$defs/tcg_item", "x-solidcraft-unit-from": "length_unit"},
+            "vcg_m": {"$ref": "#/$defs/vcg_item", "x-solidcraft-unit-from": "length_unit"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "length_unit": {"$ref": "#/$defs/length_unit", "x-solidcraft-section": "Units (from Drawing units)"},
+            "mass_unit": {"$ref": "#/$defs/mass_unit"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "tank",
@@ -2734,45 +655,24 @@
           "title": "Tank",
           "x-solidcraft-icon": "icons/tank.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "name"
-          ],
+          "required": ["name"],
           "properties": {
-            "name": {
-              "$ref": "#/$defs/name"
-            },
-            "body": {
-              "$ref": "#/$defs/tank_body"
-            },
-            "density_t_m3": {
-              "$ref": "#/$defs/density_tank"
-            },
-            "box_x_from_m": {
-              "$ref": "#/$defs/box_x_from"
-            },
-            "box_x_to_m": {
-              "$ref": "#/$defs/box_x_to"
-            },
-            "box_y_from_m": {
-              "$ref": "#/$defs/box_y_from"
-            },
-            "box_y_to_m": {
-              "$ref": "#/$defs/box_y_to"
-            },
-            "box_z_from_m": {
-              "$ref": "#/$defs/box_z_from"
-            },
-            "box_z_to_m": {
-              "$ref": "#/$defs/box_z_to"
-            },
-            "remove": {
-              "$ref": "#/$defs/remove"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
-        }
+            "name": {"$ref": "#/$defs/name", "x-solidcraft-section": "Tank"},
+            "density_t_m3": {"$ref": "#/$defs/density_tank"},
+            "remove": {"$ref": "#/$defs/remove"},
+            "body": {"$ref": "#/$defs/tank_body", "x-solidcraft-section": "Shape: a body, or a box in the hull"},
+            "box_x_from_m": {"$ref": "#/$defs/box_x_from", "x-solidcraft-unit-from": "length_unit"},
+            "box_x_to_m": {"$ref": "#/$defs/box_x_to", "x-solidcraft-unit-from": "length_unit"},
+            "box_y_from_m": {"$ref": "#/$defs/box_y_from", "x-solidcraft-unit-from": "length_unit"},
+            "box_y_to_m": {"$ref": "#/$defs/box_y_to", "x-solidcraft-unit-from": "length_unit"},
+            "box_z_from_m": {"$ref": "#/$defs/box_z_from", "x-solidcraft-unit-from": "length_unit"},
+            "box_z_to_m": {"$ref": "#/$defs/box_z_to", "x-solidcraft-unit-from": "length_unit"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "length_unit": {"$ref": "#/$defs/length_unit", "x-solidcraft-section": "Units (from Drawing units)"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "compartment",
@@ -2782,48 +682,25 @@
           "title": "Compartment (damage)",
           "x-solidcraft-icon": "icons/compartment.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "name"
-          ],
+          "required": ["name"],
           "properties": {
-            "name": {
-              "$ref": "#/$defs/name"
-            },
-            "body": {
-              "$ref": "#/$defs/comp_body"
-            },
-            "permeability": {
-              "$ref": "#/$defs/permeability"
-            },
-            "cases": {
-              "$ref": "#/$defs/comp_cases"
-            },
-            "box_x_from_m": {
-              "$ref": "#/$defs/box_x_from"
-            },
-            "box_x_to_m": {
-              "$ref": "#/$defs/box_x_to"
-            },
-            "box_y_from_m": {
-              "$ref": "#/$defs/box_y_from"
-            },
-            "box_y_to_m": {
-              "$ref": "#/$defs/box_y_to"
-            },
-            "box_z_from_m": {
-              "$ref": "#/$defs/box_z_from"
-            },
-            "box_z_to_m": {
-              "$ref": "#/$defs/box_z_to"
-            },
-            "remove": {
-              "$ref": "#/$defs/remove"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
-        }
+            "name": {"$ref": "#/$defs/name", "x-solidcraft-section": "Compartment"},
+            "permeability": {"$ref": "#/$defs/permeability"},
+            "cases": {"$ref": "#/$defs/comp_cases"},
+            "remove": {"$ref": "#/$defs/remove"},
+            "body": {"$ref": "#/$defs/comp_body", "x-solidcraft-section": "Shape: a body, or a box in the hull"},
+            "box_x_from_m": {"$ref": "#/$defs/box_x_from", "x-solidcraft-unit-from": "length_unit"},
+            "box_x_to_m": {"$ref": "#/$defs/box_x_to", "x-solidcraft-unit-from": "length_unit"},
+            "box_y_from_m": {"$ref": "#/$defs/box_y_from", "x-solidcraft-unit-from": "length_unit"},
+            "box_y_to_m": {"$ref": "#/$defs/box_y_to", "x-solidcraft-unit-from": "length_unit"},
+            "box_z_from_m": {"$ref": "#/$defs/box_z_from", "x-solidcraft-unit-from": "length_unit"},
+            "box_z_to_m": {"$ref": "#/$defs/box_z_to", "x-solidcraft-unit-from": "length_unit"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "length_unit": {"$ref": "#/$defs/length_unit", "x-solidcraft-section": "Units (from Drawing units)"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "damage-stability",
@@ -2835,74 +712,34 @@
           "x-solidcraft-icon": "icons/damage-stability.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "hull": {
-              "$ref": "#/$defs/hull"
-            },
-            "analysis": {
-              "$ref": "#/$defs/damage_analysis"
-            },
-            "condition": {
-              "$ref": "#/$defs/condition_name"
-            },
-            "case": {
-              "$ref": "#/$defs/damage_case_name"
-            },
-            "displacement_t": {
-              "$ref": "#/$defs/displacement"
-            },
-            "lcg_m": {
-              "$ref": "#/$defs/lcg_floodable"
-            },
-            "kg_m": {
-              "$ref": "#/$defs/kg"
-            },
-            "permeability": {
-              "$ref": "#/$defs/permeability"
-            },
-            "centres": {
-              "$ref": "#/$defs/floodable_centres"
-            },
-            "margin_mm": {
-              "$ref": "#/$defs/margin"
-            },
-            "heel_max_deg": {
-              "$ref": "#/$defs/damage_heel_max"
-            },
-            "heel_step_deg": {
-              "$ref": "#/$defs/heel_step"
-            },
-            "flooding": {
-              "$ref": "#/$defs/flooding"
-            },
-            "density": {
-              "$ref": "#/$defs/density"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            },
-            "x_ref_mm": {
-              "$ref": "#/$defs/x_ref"
-            },
-            "lpp_mm": {
-              "$ref": "#/$defs/lpp"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
-        }
+            "analysis": {"$ref": "#/$defs/damage_analysis", "x-solidcraft-section": "Analysis"},
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Hull"},
+            "density": {"$ref": "#/$defs/density"},
+            "condition": {"$ref": "#/$defs/condition_name", "x-solidcraft-section": "Loading"},
+            "displacement_t": {"$ref": "#/$defs/displacement", "x-solidcraft-unit-from": "mass_unit", "x-solidcraft-visible-when": {"all": [{"field": "analysis", "eq": "floodable"}, {"field": "condition", "eq": ""}]}},
+            "lcg_m": {"$ref": "#/$defs/lcg_floodable", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"all": [{"field": "analysis", "eq": "floodable"}, {"field": "condition", "eq": ""}]}},
+            "kg_m": {"$ref": "#/$defs/kg", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"all": [{"field": "analysis", "eq": "floodable"}, {"field": "condition", "eq": ""}]}},
+            "case": {"$ref": "#/$defs/damage_case_name", "x-solidcraft-visible-when": {"field": "analysis", "eq": "damage"}, "x-solidcraft-section": "Damage case"},
+            "heel_max_deg": {"$ref": "#/$defs/damage_heel_max", "x-solidcraft-visible-when": {"field": "analysis", "eq": "damage"}},
+            "heel_step_deg": {"$ref": "#/$defs/heel_step", "x-solidcraft-visible-when": {"field": "analysis", "eq": "damage"}},
+            "flooding": {"$ref": "#/$defs/flooding", "x-solidcraft-visible-when": {"field": "analysis", "eq": "damage"}},
+            "permeability": {"$ref": "#/$defs/permeability", "x-solidcraft-visible-when": {"field": "analysis", "eq": "floodable"}, "x-solidcraft-section": "Floodable length"},
+            "centres": {"$ref": "#/$defs/floodable_centres", "x-solidcraft-visible-when": {"field": "analysis", "eq": "floodable"}},
+            "margin_mm": {"$ref": "#/$defs/margin", "x-solidcraft-visible-when": {"field": "analysis", "eq": "floodable"}},
+            "x_ref_mm": {"$ref": "#/$defs/x_ref", "x-solidcraft-section": "Reference lengths"},
+            "lpp_mm": {"$ref": "#/$defs/lpp"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"},
+            "length_unit": {"$ref": "#/$defs/length_unit", "x-solidcraft-section": "Units (from Drawing units)"},
+            "mass_unit": {"$ref": "#/$defs/mass_unit"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "iso-12217",
@@ -2914,46 +751,21 @@
           "x-solidcraft-icon": "icons/iso-12217.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "hull": {
-              "$ref": "#/$defs/hull"
-            },
-            "data": {
-              "$ref": "#/$defs/iso_data"
-            },
-            "heel_max_deg": {
-              "$ref": "#/$defs/iso_heel_max"
-            },
-            "heel_step_deg": {
-              "$ref": "#/$defs/heel_step"
-            },
-            "density": {
-              "$ref": "#/$defs/density"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            },
-            "x_ref_mm": {
-              "$ref": "#/$defs/x_ref"
-            },
-            "lpp_mm": {
-              "$ref": "#/$defs/lpp"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Hull"},
+            "density": {"$ref": "#/$defs/density"},
+            "data": {"$ref": "#/$defs/iso_data", "x-solidcraft-section": "Inputs"},
+            "heel_max_deg": {"$ref": "#/$defs/iso_heel_max"},
+            "heel_step_deg": {"$ref": "#/$defs/heel_step"},
+            "x_ref_mm": {"$ref": "#/$defs/x_ref", "x-solidcraft-section": "Reference lengths"},
+            "lpp_mm": {"$ref": "#/$defs/lpp"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"}
+          },
+          "x-solidcraft-sections": "collapsible"
         }
       },
       {
@@ -2964,26 +776,15 @@
           "title": "Loading condition",
           "x-solidcraft-icon": "icons/condition.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "name"
-          ],
+          "required": ["name"],
           "properties": {
-            "name": {
-              "$ref": "#/$defs/name"
-            },
-            "items": {
-              "$ref": "#/$defs/items_text"
-            },
-            "fills": {
-              "$ref": "#/$defs/fills_text"
-            },
-            "remove": {
-              "$ref": "#/$defs/remove"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
+            "name": {"$ref": "#/$defs/name", "x-solidcraft-section": "Condition"},
+            "items": {"$ref": "#/$defs/items_text"},
+            "fills": {"$ref": "#/$defs/fills_text"},
+            "remove": {"$ref": "#/$defs/remove"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"}
+          },
+          "x-solidcraft-sections": "collapsible"
         }
       },
       {
@@ -2996,19 +797,12 @@
           "x-solidcraft-field-order": "declared",
           "required": [],
           "properties": {
-            "data": {
-              "$ref": "#/$defs/data_text"
-            },
-            "mode": {
-              "$ref": "#/$defs/data_mode"
-            },
-            "flooding": {
-              "$ref": "#/$defs/flooding"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
+            "data": {"$ref": "#/$defs/data_text", "x-solidcraft-section": "Loading data"},
+            "mode": {"$ref": "#/$defs/data_mode"},
+            "flooding": {"$ref": "#/$defs/flooding"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"}
+          },
+          "x-solidcraft-sections": "collapsible"
         }
       },
       {
@@ -3019,27 +813,19 @@
           "title": "Windage item",
           "x-solidcraft-icon": "icons/windage-item.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "name"
-          ],
+          "required": ["name"],
           "properties": {
-            "name": {
-              "$ref": "#/$defs/windage_name"
-            },
-            "area_m2": {
-              "$ref": "#/$defs/windage_area"
-            },
-            "z_m": {
-              "$ref": "#/$defs/windage_z"
-            },
-            "remove": {
-              "$ref": "#/$defs/remove"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
-        }
+            "name": {"$ref": "#/$defs/windage_name", "x-solidcraft-section": "Item"},
+            "area_m2": {"$ref": "#/$defs/windage_area", "x-solidcraft-unit-from": "area_unit"},
+            "z_m": {"$ref": "#/$defs/windage_z", "x-solidcraft-unit-from": "length_unit"},
+            "remove": {"$ref": "#/$defs/remove"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "length_unit": {"$ref": "#/$defs/length_unit", "x-solidcraft-section": "Units (from Drawing units)"},
+            "area_unit": {"$ref": "#/$defs/area_unit"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "weather-inputs",
@@ -3051,29 +837,18 @@
           "x-solidcraft-field-order": "declared",
           "required": [],
           "properties": {
-            "hull_windage": {
-              "$ref": "#/$defs/hull_windage"
-            },
-            "windage_from_assembly": {
-              "$ref": "#/$defs/windage_from_assembly"
-            },
-            "deck_edge": {
-              "$ref": "#/$defs/deck_edge"
-            },
-            "bilge_keel_area_m2": {
-              "$ref": "#/$defs/bilge_keel_area"
-            },
-            "sharp_bilge": {
-              "$ref": "#/$defs/sharp_bilge"
-            },
-            "roll_period_s": {
-              "$ref": "#/$defs/roll_period"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
-        }
+            "hull_windage": {"$ref": "#/$defs/hull_windage", "x-solidcraft-section": "Windage"},
+            "windage_from_assembly": {"$ref": "#/$defs/windage_from_assembly"},
+            "deck_edge": {"$ref": "#/$defs/deck_edge", "x-solidcraft-section": "Deck edge and roll"},
+            "bilge_keel_area_m2": {"$ref": "#/$defs/bilge_keel_area", "x-solidcraft-unit-from": "area_unit"},
+            "sharp_bilge": {"$ref": "#/$defs/sharp_bilge"},
+            "roll_period_s": {"$ref": "#/$defs/roll_period"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "area_unit": {"$ref": "#/$defs/area_unit", "x-solidcraft-section": "Units (from Drawing units)"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "drawing-units",
@@ -3081,22 +856,20 @@
         "input_schema": {
           "type": "object",
           "title": "Drawing units",
-          "description": "The units of the numbers on the Shipshape drawings. The design keeps them; the next drawing uses them. Notes stay in SI.",
+          "description": "The units of the numbers on the Shipshape drawings, the default units of the numbers in m, t and m² in the entry dialogs, and (if you select it) the design units of SolidCraft. The design keeps them. Notes stay in SI.",
           "x-solidcraft-icon": "icons/drawing-units.svg",
           "x-solidcraft-field-order": "declared",
           "required": [],
           "properties": {
-            "length": {
-              "$ref": "#/$defs/units_length"
-            },
-            "mass": {
-              "$ref": "#/$defs/units_mass"
-            },
-            "small_length": {
-              "$ref": "#/$defs/units_small"
-            }
-          }
-        }
+            "length": {"$ref": "#/$defs/units_length", "x-solidcraft-section": "Units of the drawings and the input dialogs"},
+            "mass": {"$ref": "#/$defs/units_mass"},
+            "small_length": {"$ref": "#/$defs/units_small"},
+            "design_units": {"type": "string", "title": "Design units (SolidCraft lengths in the model and in dialogs)", "default": "lengths", "description": "Sets the design's length units too, so that the model, the SolidCraft dialogs and the mm fields of the Shipshape dialogs use the same unit.", "oneOf": [{"const": "lengths", "title": "Same as Lengths (m or ft)"}, {"const": "mm", "title": "mm"}, {"const": "cm", "title": "cm"}, {"const": "m", "title": "m"}, {"const": "in", "title": "in"}, {"const": "ft", "title": "ft"}, {"const": "keep", "title": "Do not change"}], "x-solidcraft-section": "Design units"},
+            "remember_inputs": {"type": "boolean", "title": "Dialogs remember the inputs of the last run of each analysis (in this design)", "default": true, "description": "The next dialog of the analysis opens with the values of its last run. Scripts and agents that leave out an input also get the value of the last run.", "x-solidcraft-section": "Dialogs"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "lightship-estimate",
@@ -3108,80 +881,35 @@
           "x-solidcraft-icon": "icons/lightship-estimate.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "hull": {
-              "$ref": "#/$defs/hull"
-            },
-            "material_density_t_m3": {
-              "$ref": "#/$defs/ls_density"
-            },
-            "shell_mm": {
-              "$ref": "#/$defs/ls_shell"
-            },
-            "deck_mm": {
-              "$ref": "#/$defs/ls_deck"
-            },
-            "transom_mm": {
-              "$ref": "#/$defs/ls_transom"
-            },
-            "bulkhead_mm": {
-              "$ref": "#/$defs/ls_bulkhead"
-            },
-            "bulkheads": {
-              "$ref": "#/$defs/ls_bulkheads"
-            },
-            "inner_deck_mm": {
-              "$ref": "#/$defs/ls_inner_deck"
-            },
-            "inner_decks": {
-              "$ref": "#/$defs/ls_inner_decks"
-            },
-            "house": {
-              "$ref": "#/$defs/ls_house"
-            },
-            "house_mm": {
-              "$ref": "#/$defs/ls_house_mm"
-            },
-            "framing_percent": {
-              "$ref": "#/$defs/ls_framing"
-            },
-            "margin_percent": {
-              "$ref": "#/$defs/ls_margin"
-            },
-            "kg_margin_mm": {
-              "$ref": "#/$defs/ls_kg_margin"
-            },
-            "dwl_mm": {
-              "$ref": "#/$defs/ls_dwl"
-            },
-            "afloat": {
-              "$ref": "#/$defs/ls_afloat"
-            },
-            "save_items": {
-              "$ref": "#/$defs/ls_save"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            },
-            "draw_table": {
-              "$ref": "#/$defs/draw_lightship_table"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            }
-          }
-        }
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Hull and deckhouse"},
+            "house": {"$ref": "#/$defs/ls_house"},
+            "material_density_t_m3": {"$ref": "#/$defs/ls_density", "x-solidcraft-section": "Plating"},
+            "shell_mm": {"$ref": "#/$defs/ls_shell"},
+            "deck_mm": {"$ref": "#/$defs/ls_deck"},
+            "transom_mm": {"$ref": "#/$defs/ls_transom"},
+            "bulkhead_mm": {"$ref": "#/$defs/ls_bulkhead"},
+            "bulkheads": {"$ref": "#/$defs/ls_bulkheads"},
+            "inner_deck_mm": {"$ref": "#/$defs/ls_inner_deck"},
+            "inner_decks": {"$ref": "#/$defs/ls_inner_decks"},
+            "house_mm": {"$ref": "#/$defs/ls_house_mm"},
+            "framing_percent": {"$ref": "#/$defs/ls_framing", "x-solidcraft-section": "Margins"},
+            "margin_percent": {"$ref": "#/$defs/ls_margin"},
+            "kg_margin_mm": {"$ref": "#/$defs/ls_kg_margin"},
+            "afloat": {"$ref": "#/$defs/ls_afloat", "x-solidcraft-section": "Floating position"},
+            "dwl_mm": {"$ref": "#/$defs/ls_dwl"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "draw_table": {"$ref": "#/$defs/draw_lightship_table"},
+            "save_items": {"$ref": "#/$defs/ls_save"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"},
+            "length_unit": {"$ref": "#/$defs/length_unit", "x-solidcraft-section": "Units (from Drawing units)"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "loading-report",
@@ -3192,37 +920,18 @@
           "x-solidcraft-icon": "icons/loading-report.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "hull": {
-              "$ref": "#/$defs/hull"
-            },
-            "condition": {
-              "$ref": "#/$defs/report_condition"
-            },
-            "density": {
-              "$ref": "#/$defs/density"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            },
-            "draw_table": {
-              "$ref": "#/$defs/draw_table"
-            }
-          }
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Hull"},
+            "density": {"$ref": "#/$defs/density"},
+            "condition": {"$ref": "#/$defs/report_condition", "x-solidcraft-section": "Conditions"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "draw_table": {"$ref": "#/$defs/draw_table"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"}
+          },
+          "x-solidcraft-sections": "collapsible"
         },
         "job": true
       },
@@ -3236,62 +945,29 @@
           "x-solidcraft-icon": "icons/export-cfd.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "hull": {
-              "$ref": "#/$defs/hull"
-            },
-            "name": {
-              "$ref": "#/$defs/file_stem"
-            },
-            "units": {
-              "$ref": "#/$defs/stl_units"
-            },
-            "half": {
-              "$ref": "#/$defs/half"
-            },
-            "chord_mm": {
-              "$ref": "#/$defs/chord"
-            },
-            "ship_frame": {
-              "$ref": "#/$defs/ship_frame"
-            },
-            "draft_mm": {
-              "$ref": "#/$defs/cfd_draft"
-            },
-            "lcg_m": {
-              "$ref": "#/$defs/cfd_lcg"
-            },
-            "openfoam": {
-              "$ref": "#/$defs/openfoam"
-            },
-            "write_files": {
-              "$ref": "#/$defs/write_files"
-            },
-            "density": {
-              "$ref": "#/$defs/density"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            },
-            "lpp_mm": {
-              "$ref": "#/$defs/lpp"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
-        }
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Hull"},
+            "density": {"$ref": "#/$defs/density"},
+            "name": {"$ref": "#/$defs/file_stem", "x-solidcraft-section": "STL file"},
+            "units": {"$ref": "#/$defs/stl_units"},
+            "half": {"$ref": "#/$defs/half"},
+            "ship_frame": {"$ref": "#/$defs/ship_frame"},
+            "chord_mm": {"$ref": "#/$defs/chord"},
+            "draft_mm": {"$ref": "#/$defs/cfd_draft", "x-solidcraft-section": "Sidecar data"},
+            "lcg_m": {"$ref": "#/$defs/cfd_lcg", "x-solidcraft-unit-from": "length_unit"},
+            "lpp_mm": {"$ref": "#/$defs/lpp"},
+            "openfoam": {"$ref": "#/$defs/openfoam"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "write_files": {"$ref": "#/$defs/write_files"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"},
+            "length_unit": {"$ref": "#/$defs/length_unit", "x-solidcraft-section": "Units (from Drawing units)"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "export-lines",
@@ -3303,65 +979,25 @@
           "x-solidcraft-icon": "icons/export-lines.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "hull": {
-              "$ref": "#/$defs/hull"
-            },
-            "name": {
-              "$ref": "#/$defs/lines_stem"
-            },
-            "stations": {
-              "$ref": "#/$defs/n_stations"
-            },
-            "lpp_mm": {
-              "$ref": "#/$defs/lbp"
-            },
-            "waterline_spacing_mm": {
-              "$ref": "#/$defs/wl_spacing"
-            },
-            "buttock_spacing_mm": {
-              "$ref": "#/$defs/bt_spacing"
-            },
-            "dwl_mm": {
-              "$ref": "#/$defs/dwl_draft"
-            },
-            "diagonals": {
-              "type": "string",
-              "title": "Diagonals: heights at the centreline in mm (auto: at the DWL; none)",
-              "default": "auto"
-            },
-            "diagonal_angle_deg": {
-              "type": "number",
-              "title": "Diagonal angle down from the horizontal",
-              "default": 45,
-              "minimum": 10,
-              "maximum": 80,
-              "unit": "deg"
-            },
-            "chord_mm": {
-              "$ref": "#/$defs/lines_chord"
-            },
-            "write_files": {
-              "$ref": "#/$defs/write_files"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Hull"},
+            "stations": {"$ref": "#/$defs/n_stations", "x-solidcraft-section": "Lines"},
+            "lpp_mm": {"$ref": "#/$defs/lbp"},
+            "waterline_spacing_mm": {"$ref": "#/$defs/wl_spacing"},
+            "buttock_spacing_mm": {"$ref": "#/$defs/bt_spacing"},
+            "dwl_mm": {"$ref": "#/$defs/dwl_draft"},
+            "diagonals": {"type": "string", "title": "Diagonals: heights at the centreline in mm (auto: at the DWL; none)", "default": "auto"},
+            "diagonal_angle_deg": {"type": "number", "title": "Diagonal angle down from the horizontal", "default": 45, "minimum": 10, "maximum": 80, "unit": "°"},
+            "name": {"$ref": "#/$defs/lines_stem", "x-solidcraft-section": "Files"},
+            "chord_mm": {"$ref": "#/$defs/lines_chord"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "write_files": {"$ref": "#/$defs/write_files"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"}
+          },
+          "x-solidcraft-sections": "collapsible"
         }
       },
       {
@@ -3373,42 +1009,13 @@
           "x-solidcraft-icon": "icons/export-tables.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "entries": {
-              "type": "string",
-              "title": "Analyses (blank: all that have run, e.g. hydro-table stab-gz)",
-              "default": ""
-            },
-            "format": {
-              "type": "string",
-              "title": "Format",
-              "default": "both",
-              "oneOf": [
-                {
-                  "const": "both",
-                  "title": "CSV and JSON"
-                },
-                {
-                  "const": "csv",
-                  "title": "CSV (one file for each table)"
-                },
-                {
-                  "const": "json",
-                  "title": "JSON (one file for each analysis)"
-                }
-              ]
-            },
-            "name": {
-              "type": "string",
-              "title": "File name start (no extension)",
-              "default": "shipshape"
-            },
-            "write_files": {
-              "$ref": "#/$defs/write_files"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
+            "entries": {"type": "string", "title": "Analyses (blank: all that have run, e.g. hydro-table stab-gz)", "default": "", "x-solidcraft-section": "Tables"},
+            "format": {"type": "string", "title": "Format", "default": "both", "oneOf": [{"const": "both", "title": "CSV and JSON"}, {"const": "csv", "title": "CSV (one file for each table)"}, {"const": "json", "title": "JSON (one file for each analysis)"}]},
+            "name": {"type": "string", "title": "File name start (no extension)", "default": "shipshape"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "write_files": {"$ref": "#/$defs/write_files"}
+          },
+          "x-solidcraft-sections": "collapsible"
         }
       },
       {
@@ -3421,67 +1028,24 @@
           "x-solidcraft-icon": "icons/bonjean.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "hull": {
-              "$ref": "#/$defs/hull"
-            },
-            "stations": {
-              "$ref": "#/$defs/n_stations"
-            },
-            "lpp_mm": {
-              "$ref": "#/$defs/lbp"
-            },
-            "count": {
-              "type": "integer",
-              "title": "Number of drafts (equal steps from the keel)",
-              "default": 10,
-              "minimum": 1,
-              "maximum": 30
-            },
-            "top_mm": {
-              "type": "number",
-              "title": "Highest draft (0: the top of the hull)",
-              "default": 0,
-              "minimum": 0,
-              "unit": "mm"
-            },
-            "dwl_mm": {
-              "$ref": "#/$defs/dwl_draft"
-            },
-            "chord_mm": {
-              "$ref": "#/$defs/lines_chord"
-            },
-            "draw": {
-              "type": "boolean",
-              "title": "Make the drawing \"Shipshape bonjean\"",
-              "default": true
-            },
-            "paper": {
-              "$ref": "#/$defs/paper"
-            },
-            "table": {
-              "type": "boolean",
-              "title": "Table of areas on a second sheet",
-              "default": true
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Hull"},
+            "stations": {"$ref": "#/$defs/n_stations", "x-solidcraft-section": "Stations and drafts"},
+            "lpp_mm": {"$ref": "#/$defs/lbp"},
+            "count": {"type": "integer", "title": "Number of drafts (equal steps from the keel)", "default": 10, "minimum": 1, "maximum": 30},
+            "top_mm": {"type": "number", "title": "Highest draft (0: the top of the hull)", "default": 0, "minimum": 0, "unit": "mm"},
+            "dwl_mm": {"$ref": "#/$defs/dwl_draft"},
+            "chord_mm": {"$ref": "#/$defs/lines_chord"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "draw": {"type": "boolean", "title": "Make the drawing \"Shipshape bonjean\"", "default": true},
+            "paper": {"$ref": "#/$defs/paper", "x-solidcraft-visible-when": {"field": "draw", "eq": true}},
+            "table": {"type": "boolean", "title": "Table of areas on a second sheet", "default": true, "x-solidcraft-visible-when": {"field": "draw", "eq": true}},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"}
+          },
+          "x-solidcraft-sections": "collapsible"
         }
       },
       {
@@ -3494,59 +1058,23 @@
           "x-solidcraft-icon": "icons/lines-drawing.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "hull": {
-              "$ref": "#/$defs/hull"
-            },
-            "paper": {
-              "$ref": "#/$defs/paper"
-            },
-            "stations": {
-              "$ref": "#/$defs/n_stations"
-            },
-            "lpp_mm": {
-              "$ref": "#/$defs/lbp"
-            },
-            "waterline_spacing_mm": {
-              "$ref": "#/$defs/wl_spacing"
-            },
-            "buttock_spacing_mm": {
-              "$ref": "#/$defs/bt_spacing"
-            },
-            "dwl_mm": {
-              "$ref": "#/$defs/dwl_draft"
-            },
-            "diagonals": {
-              "type": "string",
-              "title": "Diagonals: heights at the centreline in mm (auto: at the DWL; none)",
-              "default": "auto"
-            },
-            "diagonal_angle_deg": {
-              "type": "number",
-              "title": "Diagonal angle down from the horizontal",
-              "default": 45,
-              "minimum": 10,
-              "maximum": 80,
-              "unit": "deg"
-            },
-            "offsets_table": {
-              "$ref": "#/$defs/offsets_table"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            }
-          }
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Hull"},
+            "stations": {"$ref": "#/$defs/n_stations", "x-solidcraft-section": "Lines"},
+            "lpp_mm": {"$ref": "#/$defs/lbp"},
+            "waterline_spacing_mm": {"$ref": "#/$defs/wl_spacing"},
+            "buttock_spacing_mm": {"$ref": "#/$defs/bt_spacing"},
+            "dwl_mm": {"$ref": "#/$defs/dwl_draft"},
+            "diagonals": {"type": "string", "title": "Diagonals: heights at the centreline in mm (auto: at the DWL; none)", "default": "auto"},
+            "diagonal_angle_deg": {"type": "number", "title": "Diagonal angle down from the horizontal", "default": 45, "minimum": 10, "maximum": 80, "unit": "°"},
+            "paper": {"$ref": "#/$defs/paper", "x-solidcraft-section": "Results"},
+            "offsets_table": {"$ref": "#/$defs/offsets_table"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"}
+          },
+          "x-solidcraft-sections": "collapsible"
         }
       },
       {
@@ -3559,47 +1087,24 @@
           "x-solidcraft-icon": "icons/arrangement-drawing.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "hull": {
-              "$ref": "#/$defs/hull"
-            },
-            "paper": {
-              "$ref": "#/$defs/paper"
-            },
-            "sections": {
-              "$ref": "#/$defs/ga_sections"
-            },
-            "draft_mm": {
-              "$ref": "#/$defs/ga_draft"
-            },
-            "lpp_mm": {
-              "$ref": "#/$defs/ga_lpp"
-            },
-            "hidden_lines": {
-              "$ref": "#/$defs/ga_hidden"
-            },
-            "labels": {
-              "$ref": "#/$defs/ga_labels"
-            },
-            "sub_assemblies": {
-              "$ref": "#/$defs/ga_groups"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            }
-          }
-        }
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Hull"},
+            "sections": {"$ref": "#/$defs/ga_sections", "x-solidcraft-section": "Views"},
+            "draft_mm": {"$ref": "#/$defs/ga_draft"},
+            "lpp_mm": {"$ref": "#/$defs/ga_lpp"},
+            "hidden_lines": {"$ref": "#/$defs/ga_hidden"},
+            "labels": {"$ref": "#/$defs/ga_labels"},
+            "sub_assemblies": {"$ref": "#/$defs/ga_groups"},
+            "paper": {"$ref": "#/$defs/paper", "x-solidcraft-section": "Results"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"},
+            "length_unit": {"$ref": "#/$defs/length_unit", "x-solidcraft-section": "Units (from Drawing units)"}
+          },
+          "x-solidcraft-sections": "collapsible"
+        },
+        "dialog_hook": true
       },
       {
         "name": "tank-table",
@@ -3611,37 +1116,18 @@
           "x-solidcraft-icon": "icons/tank-table.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "hull": {
-              "$ref": "#/$defs/hull"
-            },
-            "tank": {
-              "$ref": "#/$defs/tank_name"
-            },
-            "steps": {
-              "$ref": "#/$defs/tank_steps"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            },
-            "draw_table": {
-              "$ref": "#/$defs/draw_tank_table"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            }
-          }
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Hull"},
+            "tank": {"$ref": "#/$defs/tank_name", "x-solidcraft-section": "Tanks"},
+            "steps": {"$ref": "#/$defs/tank_steps"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "draw_table": {"$ref": "#/$defs/draw_tank_table"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"}
+          },
+          "x-solidcraft-sections": "collapsible"
         }
       },
       {
@@ -3652,23 +1138,14 @@
           "title": "Assembly role",
           "x-solidcraft-icon": "icons/assembly-role.svg",
           "x-solidcraft-field-order": "declared",
-          "required": [
-            "component"
-          ],
+          "required": ["component"],
           "properties": {
-            "component": {
-              "$ref": "#/$defs/as_component"
-            },
-            "role": {
-              "$ref": "#/$defs/as_role"
-            },
-            "mass_kg": {
-              "$ref": "#/$defs/as_mass"
-            },
-            "cg_mm": {
-              "$ref": "#/$defs/as_cg"
-            }
-          }
+            "component": {"$ref": "#/$defs/as_component", "x-solidcraft-section": "Component"},
+            "role": {"$ref": "#/$defs/as_role"},
+            "mass_kg": {"$ref": "#/$defs/as_mass", "x-solidcraft-section": "Mass item"},
+            "cg_mm": {"$ref": "#/$defs/as_cg"}
+          },
+          "x-solidcraft-sections": "collapsible"
         }
       },
       {
@@ -3681,37 +1158,18 @@
           "x-solidcraft-icon": "icons/assembly-weights.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "envelope_from": {
-              "$ref": "#/$defs/as_from"
-            },
-            "cap_mm": {
-              "$ref": "#/$defs/as_cap"
-            },
-            "keep_envelope": {
-              "$ref": "#/$defs/as_keep"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "density": {
-              "$ref": "#/$defs/density"
-            },
-            "afloat": {
-              "$ref": "#/$defs/ls_afloat"
-            },
-            "save_items": {
-              "$ref": "#/$defs/as_save"
-            },
-            "draw_table": {
-              "$ref": "#/$defs/draw_table"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
+            "envelope_from": {"$ref": "#/$defs/as_from", "x-solidcraft-section": "Envelope"},
+            "cap_mm": {"$ref": "#/$defs/as_cap"},
+            "keep_envelope": {"$ref": "#/$defs/as_keep"},
+            "density": {"$ref": "#/$defs/density", "x-solidcraft-section": "Lightship"},
+            "afloat": {"$ref": "#/$defs/ls_afloat"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "draw_table": {"$ref": "#/$defs/draw_table"},
+            "save_items": {"$ref": "#/$defs/as_save"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"}
+          },
+          "x-solidcraft-sections": "collapsible"
         }
       },
       {
@@ -3724,55 +1182,24 @@
           "x-solidcraft-icon": "icons/baseline.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "name": {
-              "$ref": "#/$defs/bl_name"
-            },
-            "action": {
-              "$ref": "#/$defs/bl_action"
-            },
-            "hull": {
-              "$ref": "#/$defs/hull"
-            },
-            "conditions": {
-              "$ref": "#/$defs/bl_conditions"
-            },
-            "criteria": {
-              "$ref": "#/$defs/bl_criteria"
-            },
-            "heel_max_deg": {
-              "$ref": "#/$defs/heel_max"
-            },
-            "heel_step_deg": {
-              "$ref": "#/$defs/heel_step"
-            },
-            "data": {
-              "$ref": "#/$defs/bl_data"
-            },
-            "file": {
-              "$ref": "#/$defs/bl_file"
-            },
-            "density": {
-              "$ref": "#/$defs/density"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
+            "name": {"$ref": "#/$defs/bl_name", "x-solidcraft-section": "Baseline"},
+            "action": {"$ref": "#/$defs/bl_action"},
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Save"},
+            "density": {"$ref": "#/$defs/density"},
+            "conditions": {"$ref": "#/$defs/bl_conditions", "x-solidcraft-visible-when": {"field": "action", "eq": "save"}},
+            "criteria": {"$ref": "#/$defs/bl_criteria", "x-solidcraft-visible-when": {"field": "action", "eq": "save"}},
+            "heel_max_deg": {"$ref": "#/$defs/heel_max", "x-solidcraft-visible-when": {"field": "action", "eq": "save"}},
+            "heel_step_deg": {"$ref": "#/$defs/heel_step", "x-solidcraft-visible-when": {"field": "action", "eq": "save"}},
+            "data": {"$ref": "#/$defs/bl_data", "x-solidcraft-visible-when": {"field": "action", "eq": "import"}, "x-solidcraft-section": "Import"},
+            "file": {"$ref": "#/$defs/bl_file", "x-solidcraft-visible-when": {"field": "action", "eq": "export"}, "x-solidcraft-section": "Export"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"}
+          },
+          "x-solidcraft-sections": "collapsible"
         }
       },
       {
@@ -3785,52 +1212,23 @@
           "x-solidcraft-icon": "icons/baseline-compare.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "baseline": {
-              "$ref": "#/$defs/cmp_baseline"
-            },
-            "envelope_from": {
-              "$ref": "#/$defs/as_from"
-            },
-            "cap_mm": {
-              "$ref": "#/$defs/as_cap"
-            },
-            "mass_pct": {
-              "$ref": "#/$defs/cmp_mass"
-            },
-            "draft_mm": {
-              "$ref": "#/$defs/cmp_draft"
-            },
-            "gmt_pct": {
-              "$ref": "#/$defs/cmp_gmt"
-            },
-            "write_report": {
-              "$ref": "#/$defs/cmp_write"
-            },
-            "draw_table": {
-              "$ref": "#/$defs/draw_table"
-            },
-            "density": {
-              "$ref": "#/$defs/density"
-            },
-            "forward": {
-              "$ref": "#/$defs/forward"
-            },
-            "up": {
-              "$ref": "#/$defs/up"
-            },
-            "origin_x_mm": {
-              "$ref": "#/$defs/origin_x"
-            },
-            "origin_y_mm": {
-              "$ref": "#/$defs/origin_y"
-            },
-            "origin_z_mm": {
-              "$ref": "#/$defs/origin_z"
-            },
-            "note": {
-              "$ref": "#/$defs/note"
-            }
-          }
+            "baseline": {"$ref": "#/$defs/cmp_baseline", "x-solidcraft-section": "Baseline"},
+            "density": {"$ref": "#/$defs/density"},
+            "envelope_from": {"$ref": "#/$defs/as_from", "x-solidcraft-section": "Envelope"},
+            "cap_mm": {"$ref": "#/$defs/as_cap"},
+            "mass_pct": {"$ref": "#/$defs/cmp_mass", "x-solidcraft-section": "Flags"},
+            "draft_mm": {"$ref": "#/$defs/cmp_draft"},
+            "gmt_pct": {"$ref": "#/$defs/cmp_gmt"},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "draw_table": {"$ref": "#/$defs/draw_table"},
+            "write_report": {"$ref": "#/$defs/cmp_write"},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up"},
+            "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+            "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+            "origin_z_mm": {"$ref": "#/$defs/origin_z"}
+          },
+          "x-solidcraft-sections": "collapsible"
         }
       }
     ],

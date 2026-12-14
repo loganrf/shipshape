@@ -65,7 +65,7 @@ def test_compartment_entry(cad, design):
     assert stored(cad)["damage_cases"] == [{"name": "ER and aft", "compartments": ["Aft"]}]
     entry(cad, "compartment", name="Aft", remove=True)
     assert stored(cad)["damage_cases"] == []
-    with pytest.raises(Exception, match="permeability"):
+    with pytest.raises(Exception, match="permeability|at most 1"):
         entry(cad, "compartment", name="Bad", box_x_from_m=1.0, box_x_to_m=2.0, permeability=1.5)
 
 

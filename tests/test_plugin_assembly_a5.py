@@ -19,7 +19,9 @@ pytestmark = pytest.mark.cad
 
 def entry(cad, which, **params):
     approval = cad.call("plugin.inspect", path=str(PKG))["approval"]
-    r = cad.call("plugin.run", path=str(PKG), approval=approval, entry=which, params={"note": False, **params})
+    # Entries with a dialog hook refuse inputs that they do not have, and arrangement-drawing has no note.
+    base = {} if which == "arrangement-drawing" else {"note": False}
+    r = cad.call("plugin.run", path=str(PKG), approval=approval, entry=which, params={**base, **params})
     return r.get("result", r)
 
 

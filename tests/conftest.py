@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from shipshape.cad import Cad
+from shipshape.cad import Cad, CadError
 from shipshape.testbodies import Box, Wigley
 
 # The validation bodies (mm). The box is a 20 m x 6 m x 3 m barge. The Wigley hull has the
@@ -28,6 +28,21 @@ def cad(workdir):
         yield c
 
 
+def _plugin_defaults(c: Cad) -> None:
+    """The plugin dialogs remember the inputs of the last run in the design (docs/dialogs.md),
+    and a run that leaves out an input gets them. The tests give their inputs against the
+    plugin's own defaults, so this design does not remember them."""
+    pkg = Path(__file__).resolve().parents[1] / "plugin" / "shipshape"
+    if not (pkg / "shipshape.wasm").exists():
+        return
+    try:
+        approval = c.call("plugin.inspect", path=str(pkg))["approval"]
+    except CadError:
+        return  # a session that may not read the plugin folder cannot run the plugin either
+    c.call("plugin.run", path=str(pkg), approval=approval, entry="drawing-units",
+           params={"design_units": "keep", "remember_inputs": False})
+
+
 @pytest.fixture(scope="module")
 def bodies(cad, workdir):
     """The box barge and the Wigley hull, side by side in one design."""
@@ -35,3 +50,18 @@ def bodies(cad, workdir):
     (name,) = cad.insert_step(WIGLEY.write_step(workdir / "wigley.step"))
     assert name == "Wigley"
     return {"box": "Barge", "wigley": "Wigley"}
+
+
+_headless = Cad.headless.__func__
+
+
+def _headless_without_kept_inputs(cls, *args, plugin_defaults: bool = True, **kwargs) -> Cad:
+    """`plugin_defaults=False`: run no plugin before the test (the test checks a design without it)."""
+    c = _headless(cls, *args, **kwargs)
+    if plugin_defaults:
+        _plugin_defaults(c)
+    return c
+
+
+# Every headless SolidCraft of the tests, also the ones that a test opens itself.
+Cad.headless = classmethod(_headless_without_kept_inputs)
