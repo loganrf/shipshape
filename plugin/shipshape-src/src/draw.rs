@@ -6,6 +6,8 @@
 
 use serde_json::{Value, json};
 
+use std::cell::RefCell;
+
 use crate::PluginError;
 use crate::host::{call, num};
 
@@ -157,6 +159,64 @@ pub fn chart(art: &mut Art, r: Rect, title: &str, x_title: &str, y_title: &str, 
     map
 }
 
+/// Names placed on a view so that they do not overlap: each name goes at its point or, if that
+/// place is taken, at the nearest free place above or below it, with a thin leader line back to
+/// the point. A text is centred vertically on its `at`.
+#[derive(Default)]
+pub struct Labels {
+    /// The boxes that are taken: [x0, y0, x1, y1] on paper (mm).
+    taken: Vec<[f64; 4]>,
+}
+
+/// The width (mm) of a text of `n` characters at the cap height `cap` (an upper limit for the
+/// built-in font).
+pub fn text_width(n: usize, cap: f64) -> f64 {
+    0.7 * cap * n as f64
+}
+
+impl Labels {
+    /// Marks a box on paper as taken, for example a cross or a name that must stay where it is.
+    pub fn keep(&mut self, b: [f64; 4]) {
+        self.taken.push(b);
+    }
+
+    fn free(&self, b: [f64; 4]) -> bool {
+        self.taken.iter().all(|t| b[2] <= t[0] || b[0] >= t[2] || b[3] <= t[1] || b[1] >= t[3])
+    }
+
+    /// Puts `text` at `at` (`align` left or centre), or as near to it as it can go: up or down in
+    /// steps of the line pitch, then on the other side of the point. A name that moved gets a
+    /// leader line from `point`. Returns where the text went.
+    pub fn put(&mut self, art: &mut Art, point: [f64; 2], at: [f64; 2], text: &str, cap: f64, align: &str) -> [f64; 2] {
+        let wid = text_width(text.chars().count(), cap);
+        let bx = |q: [f64; 2], al: &str| {
+            let x0 = match al { "centre" => q[0] - wid / 2.0, "right" => q[0] - wid, _ => q[0] };
+            [x0 - 0.3, q[1] - cap * 0.8, x0 + wid + 0.3, q[1] + cap * 0.8]
+        };
+        let pitch = cap * LINE_PITCH;
+        let other = [2.0 * point[0] - at[0], at[1]];
+        let mut tries: Vec<([f64; 2], &str)> = vec![(at, align)];
+        for k in 1..=24 {
+            let d = k as f64 * pitch;
+            tries.push(([at[0], at[1] + d], align));
+            tries.push(([at[0], at[1] - d], align));
+            if align == "left" && k <= 2 {
+                tries.push(([other[0], at[1] + (k - 1) as f64 * pitch], "right"));
+            }
+        }
+        let (q, al) = tries.iter().copied().find(|(q, al)| self.free(bx(*q, al))).unwrap_or((at, align));
+        let b = bx(q, al);
+        self.taken.push(b);
+        if (q[1] - at[1]).abs() > 1e-6 {
+            // The leader goes from the point to the near end of the name.
+            let end = if q[0] >= point[0] { [b[0], q[1]] } else { [b[2], q[1]] };
+            art.line(&[point, end], "thin");
+        }
+        art.text(q, text, cap, al);
+        q
+    }
+}
+
 /// Heights (mm, rising) moved apart to at least `gap`, as near to the wanted heights as can be.
 pub fn spread(want: &[f64], gap: f64) -> Vec<f64> {
     let mut ys = want.to_vec();
@@ -273,6 +333,45 @@ pub fn paper_size(paper: &str) -> Option<[f64; 2]> {
 /// margin (mm), as seen on the built-in sheets of 0.62.
 pub const TITLE_BLOCK: [f64; 2] = [194.0, 74.0];
 
+thread_local! {
+    /// The document type of the drawing that `start_on` made last, for the sheets added to it.
+    static DOC_TYPE: RefCell<String> = RefCell::new(String::new());
+}
+
+/// The document type in the title block of the drawing `name` (24 characters at most).
+pub fn doc_type(name: &str) -> String {
+    let short = name.trim_start_matches("Shipshape").trim().to_lowercase();
+    let known = match short.as_str() {
+        "lines" => "Lines plan",
+        "arrangement" => "General arrangement",
+        "tanks" => "Tank calibration tables",
+        "hydrostatics" => "Hydrostatic curves",
+        "stability" => "Stability (GZ curves)",
+        "kn" => "KN cross curves",
+        "loading" => "Loading conditions",
+        "resistance" => "Resistance and power",
+        "lightship" => "Lightship estimate",
+        "bonjean" => "Bonjean curves",
+        _ => "",
+    };
+    let t = if known.is_empty() {
+        let mut c = short.chars();
+        c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_else(|| "Drawing".into())
+    } else {
+        known.to_string()
+    };
+    t.chars().take(24).collect()
+}
+
+/// Puts the document type in the title block of a sheet, and clears the cells of the part
+/// template that do not apply to a ship drawing: material, mass (of the model with its default
+/// material) and the general tolerances of a machined part.
+fn title_block(sheet: &Value, kind: &str) -> Result<(), PluginError> {
+    call("drawing.sheet.set", json!({"sheet": sheet, "title_block_overrides": {
+        "document_type": kind, "material": "", "mass": "", "general_tolerances": ""}}))?;
+    Ok(())
+}
+
 /// As `start`, on a landscape sheet of the size `paper` (a3, a2 or a1).
 pub fn start_on(name: &str, paper: &str) -> Result<(Value, Value), PluginError> {
     for d in call("drawing.list", json!({}))?["drawings"].as_array().cloned().unwrap_or_default() {
@@ -285,6 +384,9 @@ pub fn start_on(name: &str, paper: &str) -> Result<(Value, Value), PluginError> 
     // Symbols are defined in the open drawing. In the app, a drawing that is open from an
     // earlier run stays open after drawing.create, so open the new one.
     call("drawing.open", json!({"drawing": dr["id"]}))?;
+    let kind = doc_type(name);
+    title_block(&sheet, &kind)?;
+    DOC_TYPE.with(|d| *d.borrow_mut() = kind);
     Ok((dr["id"].clone(), sheet))
 }
 
@@ -325,7 +427,9 @@ pub fn place(name: &str, sheet: &Value, art: Art) -> Result<usize, PluginError> 
 
 /// A new sheet at the end of the open drawing, with the paper of the sheet before it.
 pub fn add_sheet(name: &str) -> Result<Value, PluginError> {
-    Ok(call("drawing.sheet.add", json!({"name": name}))?["sheet"].clone())
+    let sheet = call("drawing.sheet.add", json!({"name": name}))?["sheet"].clone();
+    title_block(&sheet, &DOC_TYPE.with(|d| d.borrow().clone()))?;
+    Ok(sheet)
 }
 
 /// A polyline on paper without the points that are nearer than `gap` mm to the point before.

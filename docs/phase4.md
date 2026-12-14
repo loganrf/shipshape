@@ -52,6 +52,18 @@ the baseline, the centreline, the DWL, the AP and FP marks, and the names:
 - a tank that is a box in the hull: a dashed rectangle and its name, in the profile and plan;
 - a weight item: a cross at its centre of gravity and its name.
 
+A name does not go on top of another name, a cross or a section letter. When its place is
+taken, the name moves up or down to the nearest free place, and a thin leader line connects it
+to its cross or tank. This is necessary on the centreline of the plan, where many weight items
+have their centres.
+
+## Title block
+
+All drawings of the plugin use the built-in ISO title block of SolidCraft. The plugin writes
+the document type (for example "Lines plan" or "General arrangement") in the title block. It
+clears the cells of the part template that do not apply to a ship drawing: material, mass
+and general tolerances. The title is the name of the design.
+
 The views are normal SolidCraft views. You can add dimensions and notes to them in the Drawing
 workspace, and they follow the model.
 

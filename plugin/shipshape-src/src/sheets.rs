@@ -262,7 +262,19 @@ pub fn arrangement(p: &Value, hull: &Hull, whole: &[Body], all: &[Body]) -> Resu
 
     // The tanks and the weight items of the loading data.
     let mut names = 0;
+    let mut labels = draw::Labels::default();
     if p["labels"].as_bool().unwrap_or(true) {
+        let mut tank_names: Vec<(String, [f64; 2], [f64; 2])> = Vec::new();
+        // The letters that SolidCraft draws at the ends of each section line, and the names of
+        // the views and the reference lines, stay clear of the names.
+        for x in &cuts {
+            let (a, b) = (pp(*x, z1), pp(*x, z0));
+            labels.keep([a[0] - 1.5, a[1], a[0] + 7.0, a[1] + 10.0]);
+            labels.keep([b[0] - 1.5, b[1] - 10.0, b[0] + 7.0, b[1]]);
+        }
+        for (q, n) in [([p0[0], top + 7.0], 25), ([q0[0], top - d - gap_y + 7.0], 20)] {
+            labels.keep([q[0], q[1] - CAP, q[0] + draw::text_width(n, CAP), q[1] + CAP]);
+        }
         let doc = loading::load()?;
         let body_box = |name: &str| all.iter().find(|b| b.name == name)
             .map(|b| (fr.extent(b.lo, b.hi, 0), fr.extent(b.lo, b.hi, 1), fr.extent(b.lo, b.hi, 2)));
@@ -285,11 +297,11 @@ pub fn arrangement(p: &Value, hull: &Hull, whole: &[Body], all: &[Body]) -> Resu
                 }
             };
             if let Some((rx, ry, rz)) = bx {
-                art.text(pp(mid(rx), mid(rz)), name, CAP_SMALL, "centre");
-                art.text(clear(pl(mid(rx), mid(ry))), name, CAP_SMALL, "centre");
+                tank_names.push((name.to_string(), pp(mid(rx), mid(rz)), pl(mid(rx), mid(ry))));
                 names += 1;
             }
         }
+        let mut crosses: Vec<(String, [f64; 2], [f64; 2])> = Vec::new();
         for it in doc["items"].as_array().into_iter().flatten() {
             let name = it["name"].as_str().unwrap_or_default();
             let at = match (it["lcg"].as_f64(), it["tcg"].as_f64(), it["vcg"].as_f64()) {
@@ -297,13 +309,28 @@ pub fn arrangement(p: &Value, hull: &Hull, whole: &[Body], all: &[Body]) -> Resu
                 _ => it["body"].as_str().and_then(body_box).map(|(rx, ry, rz)| [mid(rx), mid(ry), mid(rz)]),
             };
             let Some(c) = at else { continue };
-            for (q, plan_view) in [(pp(c[0], c[2]), false), (pl(c[0], c[1]), true)] {
+            crosses.push((name.to_string(), pp(c[0], c[2]), pl(c[0], c[1])));
+            names += 1;
+        }
+        // Many weight items have their centres near each other (on the centreline of the plan
+        // above all). The names go where they do not overlap, with leader lines (draw::Labels).
+        // The crosses and the tank names are placed first, so that no name covers them.
+        for (_, a, b) in &crosses {
+            for q in [a, b] {
                 art.line(&[[q[0] - 1.2, q[1]], [q[0] + 1.2, q[1]]], "visible");
                 art.line(&[[q[0], q[1] - 1.2], [q[0], q[1] + 1.2]], "visible");
-                let at = if plan_view { clear([q[0] + 2.0, q[1]]) } else { [q[0] + 2.0, q[1]] };
-                art.text(at, name, CAP_SMALL, "left");
+                labels.keep([q[0] - 1.2, q[1] - 1.2, q[0] + 1.2, q[1] + 1.2]);
             }
-            names += 1;
+        }
+        for (name, a, b) in &tank_names {
+            labels.put(&mut art, *a, *a, name, CAP_SMALL, "centre");
+            labels.put(&mut art, *b, clear(*b), name, CAP_SMALL, "centre");
+        }
+        // From aft to forward, so that the names that move go the same way.
+        crosses.sort_by(|a, b| a.1[0].total_cmp(&b.1[0]));
+        for (name, a, b) in &crosses {
+            labels.put(&mut art, *a, [a[0] + 2.0, a[1]], name, CAP_SMALL, "left");
+            labels.put(&mut art, *b, clear([b[0] + 2.0, b[1]]), name, CAP_SMALL, "left");
         }
     }
     art.text([18.0, h - 16.0], &format!(

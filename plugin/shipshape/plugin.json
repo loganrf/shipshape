@@ -1403,6 +1403,7 @@
       "drawing.list",
       "drawing.open",
       "drawing.sheet.add",
+      "drawing.sheet.set",
       "drawing.symbol.define",
       "drawing.symbol.place",
       "drawing.view.base",
