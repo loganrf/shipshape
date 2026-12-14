@@ -15,8 +15,11 @@ from typing import Any, Iterator, Sequence
 import numpy as np
 import solidcraft as sc
 
-#: The bindings this adapter was written and tested against.
-SOLIDCRAFT_VERSION = "0.62"
+#: The SolidCraft versions (major.minor) this adapter is tested against. They must agree with
+#: plugin/hosts.json (tests/test_hosts.py checks it). Rules: docs/solidcraft-versions.md.
+SOLIDCRAFT_VERSIONS = ("0.62", "0.64")
+#: The newest tested version.
+SOLIDCRAFT_VERSION = SOLIDCRAFT_VERSIONS[-1]
 
 
 class CadError(RuntimeError):
@@ -64,9 +67,10 @@ class Cad:
         self.s = session
         self.stats = Stats()
         version = getattr(session, "server_version", "") or ""
-        if version and not version.startswith(SOLIDCRAFT_VERSION):
+        if version and ".".join(version.split(".")[:2]) not in SOLIDCRAFT_VERSIONS:
             # Not fatal: commands are checked by the server. Tests pin the version.
-            self.version_warning = f"shipshape is tested with SolidCraft {SOLIDCRAFT_VERSION}.x, the server is {version}"
+            tested = ", ".join(f"{v}.x" for v in SOLIDCRAFT_VERSIONS)
+            self.version_warning = f"shipshape is tested with SolidCraft {tested}, the server is {version}"
         else:
             self.version_warning = ""
 

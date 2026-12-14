@@ -8,8 +8,9 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | --- | --- |
 | `shipshape/` | The package folder: `plugin.json`, the icons and the test cases. `build.sh` writes `shipshape.wasm` here. |
 | `shipshape-src/` | The Rust crate that builds the component |
-| `shipshape-src/wit/deps/` | The WIT files from SolidCraft's source at tag `v0.62.0`, unchanged (as in `spike/`) |
-| `build.sh`, `package.sh` | Build the component; make `dist/shipshape.zip` for Install |
+| `shipshape-src/wit/deps/` | The WIT files from SolidCraft's source at tag `v0.62.0`, unchanged (as in `spike/`). They are the same at `v0.64.0`. |
+| `hosts.json`, `hosts.py` | The supported SolidCraft versions ([docs/solidcraft-versions.md](../docs/solidcraft-versions.md)) |
+| `build.sh`, `package.sh` | Build the component; make `dist/shipshape.zip` for Install, or one zip for each SolidCraft version (`package.sh --all`) |
 
 ## Entries
 
@@ -366,6 +367,7 @@ that fit and says how many lines are not shown.
 rustup target add wasm32-unknown-unknown
 cargo install --locked wasm-tools
 plugin/package.sh                      # makes plugin/dist/shipshape.zip
+plugin/package.sh 0.64.0               # makes plugin/dist/shipshape-solidcraft-0.64.zip
 source .venv/bin/activate
 solidcraft plugin check plugin/shipshape
 solidcraft plugin test plugin/shipshape
@@ -375,21 +377,28 @@ python -m pytest -q tests/test_plugin.py tests/test_plugin_loading.py tests/test
 Install `plugin/dist/shipshape.zip` as the README describes for the spike (step 4), with the
 id `shipshape`. The plugin asks for one folder with write access (`exports`), for the files of
 CFD export: give the folder at Install. From the command line, approve it in `plugin.install`:
-`"approve": {"folders": [{"name": "exports", "path": "/abs/folder", "read": true, "write": true}]}`. CI also attaches the zip to each run (the `shipshape-plugin` artifact).
+`"approve": {"folders": [{"name": "exports", "path": "/abs/folder", "read": true, "write": true}]}`. CI also attaches a zip for each supported SolidCraft version to each run (the
+`shipshape-plugin-solidcraft-<major.minor>` artifacts).
 
 ## Releases
 
-The workflow `.github/workflows/release.yml` builds the package, runs the plugin's test cases
-and `solidcraft plugin check`, and makes a GitHub release with two files:
-`shipshape-plugin-<version>.zip` (the file for Install) and its SHA-256 sum.
+The workflow `.github/workflows/release.yml` builds one package for each SolidCraft version in
+`plugin/hosts.json`. For each, it runs the plugin's test cases and `solidcraft plugin check` on
+that SolidCraft version. It makes a GitHub release with two files for each version:
+`shipshape-plugin-<version>-solidcraft-<major.minor>.zip` (the file for Install) and its SHA-256
+sum. Releases before 0.4.1 have one file, `shipshape-plugin-<version>.zip`. The supported
+versions and the weekly steps are in [docs/solidcraft-versions.md](../docs/solidcraft-versions.md).
 
 To make a release:
 
-1. Set `version` in `plugin/shipshape/plugin.json`, and merge that change.
+1. Set `version` in `plugin/shipshape/plugin.json`, `pyproject.toml`,
+   `src/shipshape/__init__.py` and `plugin/shipshape-src/Cargo.toml` (`tests/test_hosts.py`
+   checks that they agree), and merge that change.
 2. Push the tag `v<version>` on that commit, for example `git tag v0.1.0 && git push origin v0.1.0`.
    Or, on GitHub, open Actions, select the `release` workflow, click Run workflow and give the
    tag: the workflow then makes the tag.
 
 The workflow stops if the tag does not agree with the version in `plugin.json`. A run with no
-tag only builds: the package is the workflow artifact `shipshape-plugin-<version>`. A second
+tag only builds: each package is the workflow artifact
+`shipshape-plugin-<version>-solidcraft-<major.minor>`. A second
 run for the same tag replaces the files of the release.
