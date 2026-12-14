@@ -50,6 +50,18 @@ K2 = {
 CP_MAX = 0.95
 #: Above this Froude number the 1982 wave resistance formula is outside its data.
 FN_MAX = 0.45
+#: Above this Froude number a hull is past hull speed, near the resistance hump: the dynamic trim
+#: and sinkage are large, and no displacement method of this module models them.
+FN_HUMP = 0.5
+#: The envelope of the "limits of the method" table attributed to Holtrop and Mennen (all ship
+#: types, tankers to destroyers). Sources and status: docs/validity.md.
+HOLTROP_RANGE = {"Cp": (0.55, 0.85), "L/B": (3.9, 9.5), "B/T": (2.1, 4.0)}
+#: 1+k1 of ships is about 1.1 to 1.5. A higher value comes from proportions outside the data
+#: (for example T/L above about 0.06): then the friction with the form factor is too high.
+K1_MAX = 1.5
+#: Below this Reynolds number the flow can be laminar on a large part of a smooth hull. The
+#: ITTC-1957 line is for turbulent flow, so RF is not accurate.
+RN_LAMINAR = 1e6
 
 
 def cf_ittc57(rn: float) -> float:
@@ -60,6 +72,48 @@ def cf_ittc57(rn: float) -> float:
 def viscosity(density_t_m3: float) -> float:
     """Kinematic viscosity (m²/s) at 15 °C: seawater for a density of 1.01 t/m³ or more, else fresh water."""
     return NU_SEAWATER_15C if density_t_m3 >= 1.01 else NU_FRESHWATER_15C
+
+
+def check(p: "Particulars") -> None:
+    """Stop with a clear message when an input cannot give a valid resistance (for example a
+    displacement of 0 at a draft below the keel)."""
+    for name, value, unit in (("L", p.L, "m"), ("B", p.B, "m"), ("T", p.T, "m"), ("volume", p.volume, "m³")):
+        if not value > 0:
+            raise ValueError(f"{name} is {value:.6g} {unit}: it must be above 0; check the draft and the hull bodies")
+    if p.S is not None and not p.S > 0:
+        raise ValueError(f"S is {p.S:.6g} m²: it must be above 0")
+    for name, value in (("Cm", p.cm), ("Cwp", p.cwp), ("Cb", p.cb)):
+        if not 0 < value <= 1 + 1e-9:
+            raise ValueError(f"{name} is {value:.4f}: it must be above 0 and not above 1; check the hull and the draft")
+    if p.TF < 0 or p.TA < 0:
+        raise ValueError(f"the drafts at FP and AP ({p.TF:.4f} m, {p.TA:.4f} m) must not be below 0")
+    if p.at < 0 or p.abt < 0 or p.sapp < 0:
+        raise ValueError("AT, ABT and SAPP must not be below 0")
+
+
+def speed_at_fn(L: float, fn: float) -> float:
+    """The speed (kn) at a Froude number for a waterline length L (m)."""
+    return fn * math.sqrt(G * L) / KNOT
+
+
+def laminar_note(rn: float) -> list[str]:
+    """A note when Rn is below ``RN_LAMINAR``."""
+    if 0 < rn < RN_LAMINAR:
+        return [f"Rn {rn / 1e6:.2f}·10⁶ is below {_num(RN_LAMINAR / 1e6)}·10⁶: the flow can be laminar on a large "
+                "part of the hull, and ITTC-1957 is for turbulent flow"]
+    return []
+
+
+def holtrop_hull_notes(p: "Particulars") -> list[str]:
+    """The notes on the hull form for Holtrop-Mennen: the proportions outside the limits table and
+    a form factor that is too high."""
+    vals = {"Cp": p.cp, "L/B": p.L / p.B, "B/T": p.B / p.T}
+    notes = _range_notes(vals, HOLTROP_RANGE, "Holtrop-Mennen")
+    k1 = p.k1
+    if k1 > K1_MAX:
+        notes.append(f"1+k1 = {k1:.3f} is above {_num(K1_MAX)}, the usual value of ships (T/L = {p.T / p.L:.3f}): "
+                     "RF(1+k1) is probably too high")
+    return notes
 
 
 @dataclass
@@ -172,8 +226,10 @@ COLUMNS = [f for f in Row.__dataclass_fields__ if f != "notes"]
 
 def holtrop_mennen(p: Particulars, speeds_kn: Sequence[float]) -> list[Row]:
     """The resistance components at each speed (kn), by Holtrop and Mennen (1982)."""
+    check(p)
     if not p.cp < CP_MAX:
         raise ValueError(f"Cp is {p.cp:.3f}: Holtrop-Mennen is for ship forms with Cp below {CP_MAX}")
+    hull_notes = holtrop_hull_notes(p)
     L, B, T, TF, V = p.L, p.B, p.T, p.TF, p.volume
     cp, cb, cm = p.cp, p.cb, p.cm
     S = p.S if p.S is not None else p.s_formula
@@ -203,7 +259,7 @@ def holtrop_mennen(p: Particulars, speeds_kn: Sequence[float]) -> list[Row]:
     rows = []
     for kn in speeds_kn:
         v = kn * KNOT
-        notes: list[str] = []
+        notes: list[str] = list(hull_notes)
         if v <= 0:
             rows.append(Row(kn, v, 0.0, 0.0, 0.0, k1, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, notes))
             continue
@@ -228,6 +284,11 @@ def holtrop_mennen(p: Particulars, speeds_kn: Sequence[float]) -> list[Row]:
         rt = rf * k1 + rapp + rw + rb + rtr + ra
         if fn > FN_MAX:
             notes.append(f"Fn {fn:.3f} is above {FN_MAX}: the 1982 wave resistance formula is outside its data")
+            notes.append(f"Fn {FN_MAX} is {speed_at_fn(L, FN_MAX):.2f} kn at this LWL: speeds above it are extrapolated")
+        if fn > FN_HUMP:
+            notes.append(f"Fn {fn:.3f} is above {FN_HUMP}: the resistance hump, trim and sinkage are not in the method; "
+                         "use planing for a planing form, else a tow test or CFD")
+        notes += laminar_note(rn)
         rows.append(Row(speed=kn, v=v, fn=fn, rn=rn, cf=cf, k1=k1, rf=rf / 1e3, rapp=rapp / 1e3, rw=rw / 1e3,
                         rb=rb / 1e3, rtr=rtr / 1e3, ra=ra / 1e3, rt=rt / 1e3, pe=rt * v / 1e3,
                         ct=rt / (q * S), notes=notes))
@@ -324,6 +385,7 @@ def dsyhs(p: Particulars, speeds_kn: Sequence[float]) -> list[Row]:
     """Bare canoe body resistance of a sailing yacht, upright, by the DSYHS (Keuning and Katgert
     2008): RF by ITTC-1957 at 0.7 LWL with no form factor, plus RR. The hull bodies are the
     canoe body; a keel and a rudder are appendages (their friction, with 1+k2)."""
+    check(p)
     S = p.S if p.S is not None else p.s_formula
     vals = {"Cp": p.cp, "Cm": p.cm, "L/B": p.L / p.B, "B/Tc": p.B / p.T,
             "L/vol^(1/3)": p.L / p.volume ** (1 / 3), "LCB from FP / L": 0.5 - p.lcb / 100}
@@ -341,6 +403,7 @@ def dsyhs(p: Particulars, speeds_kn: Sequence[float]) -> list[Row]:
         rf = q * S * cf
         rapp = q * p.sapp * p.k2 * cf
         rr, notes = dsyhs_rr(p, fn)
+        notes += laminar_note(rn)
         rt = rf + rapp + rr
         rows.append(Row(speed=kn, v=v, fn=fn, rn=rn, cf=cf, k1=1.0, rf=rf / 1e3, rapp=rapp / 1e3, rw=rr / 1e3,
                         rb=0.0, rtr=0.0, ra=0.0, rt=rt / 1e3, pe=rt * v / 1e3, ct=rt / (q * S),
@@ -352,6 +415,7 @@ def oortmerssen(p: Particulars, speeds_kn: Sequence[float]) -> list[Row]:
     """Resistance of small ships (tugs, trawlers, coasters) by van Oortmerssen, "A power
     prediction method and its application to small ships", International Shipbuilding Progress
     18, 1971: RR from the regression, RF by ITTC-1957 with CA = 0.00035 (in RA). L is LWL."""
+    check(p)
     S = p.S if p.S is not None else p.s_formula
     ie = p.ie if p.ie is not None else p.ie_formula
     L, B, T, cp = p.L, p.B, p.T, p.cp
@@ -381,6 +445,7 @@ def oortmerssen(p: Particulars, speeds_kn: Sequence[float]) -> list[Row]:
         notes = list(hull_notes)
         if fn > OORTMERSSEN_FN_MAX:
             notes.append(f"Fn {fn:.3f} is above {OORTMERSSEN_FN_MAX}: outside the van Oortmerssen data")
+        notes += laminar_note(rn)
         rows.append(Row(speed=kn, v=v, fn=fn, rn=rn, cf=cf, k1=1.0, rf=rf / 1e3, rapp=rapp / 1e3, rw=rr / 1e3,
                         rb=0.0, rtr=0.0, ra=ra / 1e3, rt=rt / 1e3, pe=rt * v / 1e3, ct=rt / (q * S), notes=notes))
     return rows

@@ -33,6 +33,8 @@ With `--hull-speed`, a design speed above the hull speed uses the hull speed row
   `--design-speed` is the fastest speed if you do not give it.
 - `--eta-s` (default 0.99) and `--eta-g` (default 1.0: no gearbox) give PS = PD / ηS and
   PB = PS / ηG. For a diesel-electric drive, put the motor and converter efficiency in `--eta-g`.
+- `--max-power` (kW, all engines or motors) gives a note at each speed where PB is above it.
+  A run with SAPP 0 gets a note (no appendage drag). See [validity.md](validity.md).
 - `--no-scale` uses the model-scale B-series values (Rn = 2·10⁶).
 - Fuel: with `--condition`, the fuel is the mass in the tanks of the condition whose names
   start with "FO" or have "fuel" in them (`--fuel-tanks` gives other names). `--fuel-mass`

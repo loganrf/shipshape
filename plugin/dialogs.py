@@ -17,6 +17,8 @@ The rules (docs/dialogs.md):
   `length_unit` too.
 - A number in mm is a SolidCraft length: the dialog shows it in the design's units.
 - A field that LAYOUT does not name stays after the field that is before it in plugin.json.
+- After a merge conflict in plugin.json: take the other branch's file, then run `apply`. It
+  also makes the title and unit fixes (DEF_FIXES) and the Drawing units fields again.
 """
 
 import json
@@ -95,7 +97,7 @@ LAYOUT = {
         ("Appendages", ["appendages", "sapp_m2", "k2"]),
         ("Holtrop formulas in place of measured values", ["ie_formula", "s_formula"]),
         ("Propeller", ["screws", "diameter_mm", "blades", "hub_mm", "ear", "pitch_ratio", "rpm", "keller_k", "scale"]),
-        ("Shaft and gearbox", ["eta_s", "eta_g"]),
+        ("Engines and drive train", ["max_power_kw", "eta_s", "eta_g"]),
         ("Fuel and range", ["fuel_t", "fuel_tanks", "sfc", "reserve_pct", "aux_kw", "margin_pct"]),
     ],
     "planing": [
@@ -220,6 +222,86 @@ ENABLED_WHEN = {
 }
 
 
+# Titles and units of shared fields ($defs): a unit goes in `unit`, not in the title.
+DEF_FIXES = {
+    "hs_custom": ("Custom stations from AP, with spaces between (blank: equal spaces)", None),
+    "hs_wl_more": ("More waterline heights, with spaces between", None),
+    "hs_bl_more": ("More buttock distances, with spaces between", None),
+    "pr_sfc": ("Fuel use at the brake power (SFC)", "g/kWh"),
+    "pr_aux": ("Other loads on the same fuel", "kW"),
+    "pr_reserve": ("Fuel reserve", "%"),
+    "pr_margin": ("Sea margin on the brake power for the range", "%"),
+    "pl_lcg": ("LCG from AP (no hull: from the transom)", "m"),
+    "pl_vcg": ("VCG above the keel (0: the KG of the condition, or the simple case)", "m"),
+    "pl_f": ("Thrust line below G (general case)", "m"),
+    "pl_eps": ("Thrust line angle to the keel (general case)", "°"),
+    "pl_beta": ("Deadrise (0: measure at the LCG)", "°"),
+    "pl_first": ("First speed", "kn"),
+    "pl_last": ("Last speed", "kn"),
+    "cf_design": ("Design speed for the mesh study (0: the middle speed)", "kn"),
+    "ls_bulkheads": ("Bulkheads from AP, with spaces between (blank: none)", None),
+    "ls_inner_decks": ("Inner decks above the baseline, with spaces between (blank: none)", None),
+    "ga_sections": ("Sections from AP, with spaces between (blank: one at the middle; none: no sections)", None),
+    "as_mass": ("Mass of a mass item (one placement)", "kg"),
+    "as_cap": ("Top of an open deck above the baseline (empty: closed deck)", None),
+    "cmp_draft": ("Flag: draft change above this (no reference)", None),
+    "pr_max_power": ("Installed brake power of all engines or motors (blank: no check)", "kW"),
+}
+
+# The fields of Drawing units that set the design units and the remembered inputs.
+DRAWING_UNITS_DESCRIPTION = (
+    "The units of the numbers on the Shipshape drawings, the default units of the numbers in m, t and m² in "
+    "the entry dialogs, and (if you select it) the design units of SolidCraft. The design keeps them. "
+    "Notes stay in SI.")
+DRAWING_UNITS_FIELDS = {
+    "design_units": {
+        "type": "string", "title": "Design units (SolidCraft lengths in the model and in dialogs)", "default": "lengths",
+        "description": "Sets the design's length units too, so that the model, the SolidCraft dialogs and the mm "
+                       "fields of the Shipshape dialogs use the same unit.",
+        "oneOf": [{"const": "lengths", "title": "Same as Lengths (m or ft)"}, {"const": "mm", "title": "mm"},
+                  {"const": "cm", "title": "cm"}, {"const": "m", "title": "m"}, {"const": "in", "title": "in"},
+                  {"const": "ft", "title": "ft"}, {"const": "keep", "title": "Do not change"}]},
+    "remember_inputs": {
+        "type": "boolean", "title": "Dialogs remember the inputs of the last run of each analysis (in this design)",
+        "default": True,
+        "description": "The next dialog of the analysis opens with the values of its last run. Scripts and agents "
+                       "that leave out an input also get the value of the last run."},
+}
+# Commands that the dialog functions need (runtime.commands).
+COMMANDS = ["document.units"]
+
+
+def fix_content(m: dict) -> None:
+    """The content changes of the dialog sweep, so that `apply` also works on a plugin.json that
+    another branch changed (take that file in a merge, then run `apply`)."""
+    for name, (title, unit) in DEF_FIXES.items():
+        q = m["$defs"].get(name)
+        if q is None:
+            continue
+        q["title"] = title
+        if unit:
+            items = [(k, v) for k, v in q.items() if k != "unit"]
+            q.clear()
+            for k, v in items:
+                q[k] = v
+                if k == "title":
+                    q["unit"] = unit
+    schemas = list(m["$defs"].values()) + [p for e in m["runtime"]["entries"] for p in e["input_schema"]["properties"].values()]
+    for q in schemas:
+        if q.get("unit") == "deg":
+            q["unit"] = "°"
+    for e in m["runtime"]["entries"]:
+        if e["name"] == "drawing-units":
+            e["input_schema"]["description"] = DRAWING_UNITS_DESCRIPTION
+            for k, v in DRAWING_UNITS_FIELDS.items():
+                e["input_schema"]["properties"][k] = json.loads(json.dumps(v))
+    cmds = m["runtime"]["commands"]
+    for c in COMMANDS:
+        if c not in cmds:
+            cmds.append(c)
+    cmds.sort()
+
+
 def resolved(manifest: dict, prop: dict) -> dict:
     """A property with its `$ref` filled in (the keys beside the `$ref` win)."""
     if "$ref" not in prop:
@@ -262,6 +344,7 @@ def order(entry: str, props: dict) -> list[tuple[str, str]]:
 def layout(manifest: dict) -> tuple[dict, dict]:
     """The manifest with the layout, and the unit table."""
     m = json.loads(json.dumps(manifest))
+    fix_content(m)
     for name in UNIT_FIELDS:
         m["$defs"][name] = unit_field_def(name)
     if "dialog@0.1" not in m["capabilities"]:

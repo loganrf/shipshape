@@ -26,6 +26,9 @@ in ft, about Fn 0.40: faster speeds are left out, the hull speed becomes the las
 note tells you; the JSON always gives `hull_speed_kn`). An output file that ends in `.csv` gets the table only.
 A `.json` file gets the measured inputs, the inputs used and the table.
 
+The validity checks (input errors, the Holtrop-Mennen data range, 1+k1, laminar flow, the
+units for small craft) are in [validity.md](validity.md).
+
 ## Measured inputs
 
 `measure` uses the upright hydrostatics at the draft (L = LWL, B = BWL, ∇, LCB, Cm, Cwp and

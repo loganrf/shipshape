@@ -98,6 +98,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-tools
+      - run: cargo test --lib --manifest-path plugin/shipshape-src/Cargo.toml
       - run: plugin/package.sh "${{ matrix.host.solidcraft }}"
       - run: pip install -e '.[test]' "solidcraft==${{ matrix.host.pip }}"
       - name: Test cases and package check

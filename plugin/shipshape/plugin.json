@@ -1477,6 +1477,12 @@
       "minimum": 0.5,
       "maximum": 1
     },
+    "pr_max_power": {
+      "type": "number",
+      "title": "Installed brake power of all engines or motors (blank: no check)",
+      "unit": "kW",
+      "exclusiveMinimum": 0
+    },
     "pr_scale": {
       "type": "boolean",
       "title": "Full-scale correction of the propeller (1982 paper)",
@@ -2541,9 +2547,12 @@
             "scale": {
               "$ref": "#/$defs/pr_scale"
             },
+            "max_power_kw": {
+              "$ref": "#/$defs/pr_max_power",
+              "x-solidcraft-section": "Engines and drive train"
+            },
             "eta_s": {
-              "$ref": "#/$defs/pr_eta_s",
-              "x-solidcraft-section": "Shaft and gearbox"
+              "$ref": "#/$defs/pr_eta_s"
             },
             "eta_g": {
               "$ref": "#/$defs/pr_eta_g"
