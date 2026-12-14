@@ -22,9 +22,9 @@ pub const NOTE: &str = "Shipshape: table export";
 const DIR: &str = "tables/";
 
 /// The entries whose tables are kept: the analyses (not the edit, drawing and export entries).
-pub const ANALYSES: [&str; 11] = [
+pub const ANALYSES: [&str; 12] = [
     "hydro-table", "stab-gz", "kn-table", "resistance", "propulsion", "loading-report", "tank-table",
-    "lightship-estimate", "assembly-weights", "baseline-compare", "bonjean",
+    "lightship-estimate", "assembly-weights", "baseline-compare", "bonjean", "cfd-import",
 ];
 
 /// The reply keys that are not results.

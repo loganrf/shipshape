@@ -21,6 +21,10 @@
                               [--appendages Rudder Skeg | --sapp 4.5] [--k2 1.5] [--ie-formula] [--s-formula]
                               [--out resistance.json|.csv]
     shipshape propulsion design.sc --hull Hull (--draft 1.2 | --loading l.json --condition C) --D 0.9 [--screws 2] [--rpm 600]
+    shipshape cfd-case design.sc --hull Hull (--draft 1.2 | --loading l.json --condition C) --speeds 8,9,10
+                              --out case-folder [--cells 16] [--hull-level 4] [--layers 3] [--iterations 2000]
+                              [--np 4] [--full] [--mesh-study] [--design-speed 9]
+    shipshape cfd-import case-folder [--out cfd.json|.csv]
     shipshape assembly design.sc [--role "Hull form=envelope" ...] [--envelope-from "Hull structure" --cap 3.0]
                               [--loading loading.json --write-loading new.json] [--no-afloat] [--out assembly.json]
     shipshape baseline design.sc --hull Hull --loading loading.json --name Concept [--conditions A B]
@@ -43,7 +47,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .cad import Cad
+from .cad import Cad, CadError
 from .frame import AxisMap
 from .hullform import PlaneSet, Principal, setup
 from .hydrostatics import COLUMNS, Hull, bonjean, upright
@@ -351,6 +355,85 @@ def cmd_resistance(args) -> int:
                          "condition": fl.as_dict() if fl else None, "measured": m.as_dict(), "used": p.as_dict(), "rows": [r.as_dict() for r in rows]})
     notes = list(dict.fromkeys(m.notes + [n for r in rows for n in r.notes]))
     print(f"measured in {took:.1f} s" + (f"; {len(notes)} notes: " + "; ".join(notes) if notes else ""), file=sys.stderr)
+    return 0
+
+
+def cmd_cfd_case(args) -> int:
+    """An OpenFOAM resistance case of the hull at the draft or the condition (CF-01 to CF-09, CF-11)."""
+    import numpy as np
+
+    from . import cfd
+
+    if not args.out:
+        raise SystemExit("give --out, the case folder")
+    args.method, args.ie_formula, args.s_formula = "holtrop", False, False
+    args.stern, args.appendages, args.sapp, args.k2 = "normal", [], 0.0, 1.5
+    m, p, _, fl, _, _ = _resistance(args, fuel_tanks=False)
+    frame = _frame(args)
+    with _open(args.design) as cad:
+        bodies = args.hull or []
+        if not bodies:
+            from .assembly import read
+
+            bodies = read(cad, frame).with_role("envelope")
+        pts, tris = [], []
+        for b in bodies:
+            mesh, tol = None, args.chord
+            for _ in range(12):   # SolidCraft gives at most 16384 triangles a call: coarser until it fits
+                try:
+                    mesh = cad.call("model.mesh", body=b, tolerance=tol)
+                    break
+                except CadError as e:
+                    if "budget" not in str(e):
+                        raise
+                    tol *= 2
+            if mesh is None:
+                raise SystemExit(f"{b}: the mesh does not fit the transfer budget")
+            if tol > args.chord:
+                print(f"{b}: chord tolerance {tol:g} mm (asked {args.chord:g} mm; at most 16384 triangles)", file=sys.stderr)
+            tris.append(np.array(mesh["triangles"], dtype=int).reshape(-1, 3) + sum(len(x) for x in pts))
+            pts.append(np.array(mesh["positions"], dtype=float).reshape(-1, 3))
+    P = (np.vstack(pts) - np.asarray(frame.origin, dtype=float)) @ frame.rotation * 1e-3
+    lpp = float(P[:, 0].max())
+    ta, tf = (fl.draft_ap, fl.draft_fp) if fl else (args.draft, args.draft)
+    wl = lambda x: [x, 0.0, ta + (tf - ta) * x / lpp]  # noqa: E731
+    ends = cfd.to_case(np.array([wl(m.x_ap), wl(m.x_fp)]), ta, tf, lpp)
+    try:
+        setup = cfd.Setup(name=Path(args.out).name, L=p.L, B=p.B, T=p.T, S=p.S, x_ap=float(ends[0, 0]),
+                          x_fp=float(ends[1, 0]), speeds=_range(args.speeds), rho=p.rho, nu=p.nu,
+                          half=not args.full, cells=args.cells, hull_level=args.hull_level, layers=args.layers,
+                          iterations=args.iterations, processors=args.np, mesh_study=args.mesh_study,
+                          design_speed=args.design_speed)
+    except ValueError as e:
+        raise SystemExit(str(e))
+    files = cfd.case_files(setup, cfd.stl_ascii("hull", cfd.to_case(P, ta, tf, lpp), np.vstack(tris)))
+    cfd.write_case(args.out, files)
+    plan = cfd.plan(setup)
+    print(f"wrote {len(files)} files in {args.out}: {len(plan.meshes)} mesh(es), {len(plan.runs)} run(s); "
+          f"run ./Allrun there with OpenFOAM, then shipshape cfd-import {args.out}", file=sys.stderr)
+    return 0
+
+
+def cmd_cfd_import(args) -> int:
+    """The results of an OpenFOAM case from cfd-case (CF-10, CF-11)."""
+    from . import cfd
+
+    try:
+        desc, res, notes = cfd.read_results(args.case)
+    except (OSError, ValueError, KeyError) as e:
+        raise SystemExit(f"cannot read the case: {e}")
+    design = desc["setup"]["design_speed"]
+    if design is None:
+        sp = sorted(desc["setup"]["speeds"])
+        design = sp[(len(sp) - 1) // 2]
+    study = cfd.mesh_study(res, design)
+    if args.out and args.out.endswith(".csv"):
+        _write_table(args.out, cfd.COLUMNS, [[getattr(r, c) for c in cfd.COLUMNS] for r in res])
+    else:
+        _dump(args.out, {"case": desc["name"], "setup": desc["setup"], "runs": [r.as_dict() for r in res],
+                         "mesh_study": study, "notes": notes})
+    if notes:
+        print(f"{len(notes)} notes: " + "; ".join(notes), file=sys.stderr)
     return 0
 
 
@@ -694,6 +777,28 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--aux-kw", type=float, default=0.0, help="kW, other loads on the same fuel")
     q.add_argument("--margin", type=float, default=15.0, help="%% sea margin on the brake power for the range")
     q.set_defaults(fn=cmd_propulsion)
+
+    q = sub.add_parser("cfd-case", help="an OpenFOAM resistance case at the draft or condition (CF-01 to CF-09, CF-11)")
+    hull_args(q, lpp=False, required=False)
+    q.add_argument("--draft", type=float, help="m, even keel")
+    q.add_argument("--loading", help="loading JSON file, for --condition")
+    q.add_argument("--condition", help="a loading condition: its floating position gives the draft and trim")
+    q.add_argument("--speeds", default="9", help="kn: a,b,c or a:b:step (one run each)")
+    q.add_argument("--cells", type=float, default=16.0, help="background cells per LWL (base mesh)")
+    q.add_argument("--hull-level", type=int, default=4, help="refinement level of the hull surface")
+    q.add_argument("--layers", type=int, default=3, help="prism layers on the hull (0: none; without layers the friction is too low)")
+    q.add_argument("--iterations", type=int, default=2000, help="LTS iterations of each run")
+    q.add_argument("--np", type=int, default=1, help="processors for each run")
+    q.add_argument("--full", action="store_true", help="the full width (default: the port half)")
+    q.add_argument("--mesh-study", action="store_true", help="add a coarse and a fine mesh at the design speed (CF-11)")
+    q.add_argument("--design-speed", type=float, help="kn, for the mesh study (default: the middle speed)")
+    q.add_argument("--chord", type=float, default=1.0, help="mm, chord tolerance of the STL")
+    q.set_defaults(fn=cmd_cfd_case)
+
+    q = sub.add_parser("cfd-import", help="RT, CT and the mesh study of an OpenFOAM case from cfd-case (CF-10, CF-11)")
+    q.add_argument("case", help="the case folder")
+    q.add_argument("--out", help="cfd.json or cfd.csv")
+    q.set_defaults(fn=cmd_cfd_import)
 
     q = sub.add_parser("assembly", help="weights and hull from the components of an assembly (AS-01 to AS-06, AS-11)")
     q.add_argument("design")

@@ -531,6 +531,36 @@ fuel: the fuel use, the endurance and the range.
 **Limits:** B-series range (Z 2 to 7, AE/A0 0.30 to 1.05, P/D 0.5 to 1.4); fixed pitch, open
 propellers; Holtrop's w and t are statistics of ships; one SFC for all loads.
 
+### CFD resistance with OpenFOAM
+
+**Plugin:** `cfd-case` and `cfd-import`. **Python:** `shipshape cfd-case`, `shipshape cfd-import`,
+`cfd.case_files`, `cfd.read_results`. **Spec:** CF-01 to CF-11. See [cfd.md](cfd.md).
+
+| Input | Plugin field | Python option | Unit | Default |
+| --- | --- | --- | --- | --- |
+| Hull, draft or condition | as **Resistance** | as `resistance` | | |
+| Speeds | **Speeds (kn)** (text, such as 8, 9, 10) | `--speeds` | kn | 9 |
+| Case folder | **Case folder name** | `--out` (necessary) | | hull-openfoam |
+| Base mesh | **Background cells per LWL** | `--cells` | - | 16 |
+| Hull refinement | **Refinement level at the hull** | `--hull-level` | - | 4 |
+| Prism layers | **Prism layers on the hull** | `--layers` | - | 3 |
+| Iterations | **Iterations of each run** | `--iterations` | - | 2000 |
+| Processors | **Processors for each run** | `--np` | - | 1 |
+| Width | **Full width** | `--full` | - | Port half |
+| Mesh study | **Mesh study** | `--mesh-study` | - | Off |
+
+**Outputs:** `cfd-case`: the case folder (meshes, one run for each speed, `Allrun`) and a note.
+`cfd-import`: RT, RP, RV, CT, CF (ITTC-1957), Fz, PE and the spread of RT for each run; the mesh
+study (R, order, error, extrapolated CT); Holtrop at the same speeds when a hull is given; a note
+and a drawing (chart and table).
+
+**Method:** openfoam.org 13 `foamRun`, `incompressibleVoF`, LTS, k-ω SST, wall functions; hull fixed.
+
+**Limits:**
+
+- The hull is fixed (no sinkage and trim at speed).
+- You run OpenFOAM yourself. The plugin reads `forces.dat` in each run folder, which `Allrun` writes.
+
 ## 16. Assembly analysis
 
 **Plugin:** `assembly-role`, `assembly-weights`, `baseline`, `baseline-compare`. **Python:**

@@ -1534,6 +1534,84 @@
           "title": "Van Oortmerssen 1971 (small ships: tugs, trawlers)"
         }
       ]
+    },
+    "cf_speeds": {
+      "type": "string",
+      "title": "Speeds (kn), such as 8, 9, 10: one run each",
+      "default": "9"
+    },
+    "cf_name": {
+      "type": "string",
+      "title": "Case folder name",
+      "default": "hull-openfoam"
+    },
+    "cf_cells": {
+      "type": "number",
+      "title": "Background cells per LWL",
+      "default": 16,
+      "minimum": 4,
+      "maximum": 200
+    },
+    "cf_hull_level": {
+      "type": "integer",
+      "title": "Refinement level at the hull",
+      "default": 4,
+      "minimum": 0,
+      "maximum": 8
+    },
+    "cf_layers": {
+      "type": "integer",
+      "title": "Prism layers on the hull (0: none)",
+      "default": 3,
+      "minimum": 0,
+      "maximum": 10
+    },
+    "cf_iterations": {
+      "type": "integer",
+      "title": "Iterations of each run",
+      "default": 2000,
+      "minimum": 10
+    },
+    "cf_processors": {
+      "type": "integer",
+      "title": "Processors for each run",
+      "default": 1,
+      "minimum": 1,
+      "maximum": 1024
+    },
+    "cf_full": {
+      "type": "boolean",
+      "title": "Full width (not the port half)",
+      "default": false
+    },
+    "cf_study": {
+      "type": "boolean",
+      "title": "Mesh study: add a coarse and a fine mesh",
+      "default": false
+    },
+    "cf_design": {
+      "type": "number",
+      "title": "Design speed for the mesh study (kn; 0: the middle speed)",
+      "default": 0,
+      "minimum": 0
+    },
+    "cf_hull_optional": {
+      "type": "array",
+      "title": "Hull, for Holtrop at the same speeds (optional)",
+      "description": "The closed hull body (or bodies). Leave it empty to use the bodies with the role envelope or appendage.",
+      "minItems": 0,
+      "maxItems": 8,
+      "x-solidcraft-selection": {
+        "version": 1,
+        "accept": [
+          "body"
+        ]
+      }
+    },
+    "draw_cf_chart": {
+      "type": "boolean",
+      "title": "Drawing: resistance chart (CFD and Holtrop)",
+      "default": false
     }
   },
   "runtime": {
@@ -2188,6 +2266,137 @@
             },
             "origin_z_mm": {
               "$ref": "#/$defs/origin_z"
+            }
+          }
+        }
+      },
+      {
+        "name": "cfd-case",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "OpenFOAM resistance case",
+          "x-solidcraft-icon": "icons/cfd-case.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "hull": {
+              "$ref": "#/$defs/hull"
+            },
+            "draft_mm": {
+              "$ref": "#/$defs/rs_draft"
+            },
+            "condition": {
+              "$ref": "#/$defs/rs_condition"
+            },
+            "speeds": {
+              "$ref": "#/$defs/cf_speeds"
+            },
+            "name": {
+              "$ref": "#/$defs/cf_name"
+            },
+            "cells_per_length": {
+              "$ref": "#/$defs/cf_cells"
+            },
+            "hull_level": {
+              "$ref": "#/$defs/cf_hull_level"
+            },
+            "layers": {
+              "$ref": "#/$defs/cf_layers"
+            },
+            "iterations": {
+              "$ref": "#/$defs/cf_iterations"
+            },
+            "processors": {
+              "$ref": "#/$defs/cf_processors"
+            },
+            "full_width": {
+              "$ref": "#/$defs/cf_full"
+            },
+            "mesh_study": {
+              "$ref": "#/$defs/cf_study"
+            },
+            "design_speed_kn": {
+              "$ref": "#/$defs/cf_design"
+            },
+            "chord_mm": {
+              "$ref": "#/$defs/chord"
+            },
+            "write_files": {
+              "$ref": "#/$defs/write_files"
+            },
+            "density": {
+              "$ref": "#/$defs/density"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            }
+          }
+        }
+      },
+      {
+        "name": "cfd-import",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "CFD results (OpenFOAM import)",
+          "x-solidcraft-icon": "icons/cfd-import.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/cf_name"
+            },
+            "hull": {
+              "$ref": "#/$defs/cf_hull_optional"
+            },
+            "draft_mm": {
+              "$ref": "#/$defs/rs_draft"
+            },
+            "condition": {
+              "$ref": "#/$defs/rs_condition"
+            },
+            "density": {
+              "$ref": "#/$defs/density"
+            },
+            "forward": {
+              "$ref": "#/$defs/forward"
+            },
+            "up": {
+              "$ref": "#/$defs/up"
+            },
+            "origin_x_mm": {
+              "$ref": "#/$defs/origin_x"
+            },
+            "origin_y_mm": {
+              "$ref": "#/$defs/origin_y"
+            },
+            "origin_z_mm": {
+              "$ref": "#/$defs/origin_z"
+            },
+            "note": {
+              "$ref": "#/$defs/note"
+            },
+            "draw_chart": {
+              "$ref": "#/$defs/draw_cf_chart"
+            },
+            "draw_table": {
+              "$ref": "#/$defs/draw_table"
             }
           }
         }
@@ -3170,6 +3379,7 @@
       "files": [
         {
           "name": "exports",
+          "read": true,
           "write": true
         }
       ]

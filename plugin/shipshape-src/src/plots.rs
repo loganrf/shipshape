@@ -17,6 +17,7 @@ pub const STAB: &str = "Shipshape stability";
 pub const KN: &str = "Shipshape KN";
 pub const RESISTANCE: &str = "Shipshape resistance";
 pub const PROPULSION: &str = "Shipshape propulsion";
+pub const CFD: &str = "Shipshape CFD";
 
 /// True when the check box `key` is on.
 pub fn on(p: &Value, key: &str) -> bool {
@@ -406,4 +407,42 @@ pub fn propulsion(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
         title.push_str(&format!(" Fuel {:.2} t.", f(&out["fuel"]["mass"])));
     }
     draw::publish(PROPULSION, &title, art).map(Some)
+}
+
+/// `cfd-import`: RT of the CFD runs (and Holtrop at the same speeds) against speed, and the table.
+pub fn cfd(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginError> {
+    let (curves, tab) = (on(p, "draw_chart"), on(p, "draw_table"));
+    let runs = arr(&out["runs"]);
+    if (!curves && !tab) || runs.is_empty() {
+        return Ok(None);
+    }
+    let mut base: Vec<&Value> = runs.iter().filter(|r| r["mesh"] == "mesh").collect();
+    base.sort_by(|a, b| f(&a["speed_kn"]).total_cmp(&f(&b["speed_kn"])));
+    let hol = arr(&out["holtrop"]);
+    let charts = curves && base.len() >= 2;
+    let mut art = Art::default();
+    let mut slots = draw::panels(charts as usize + tab as usize).into_iter();
+    if charts {
+        let r = slots.next().unwrap();
+        let mut s = vec![Series { label: "CFD".into(), points: base.iter().map(|r| [f(&r["speed_kn"]), f(&r["RT"])]).collect(),
+                                  kind: "visible", label_at: None }];
+        if hol.len() >= 2 {
+            s.push(Series { label: "Holtrop".into(), points: hol.iter().map(|r| [f(&r["speed"]), f(&r["rt"])]).collect(),
+                            kind: "hidden", label_at: None });
+        }
+        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Resistance", "Speed (kn)", "RT (kN)", &s, None, None);
+    }
+    if tab {
+        let r = slots.next().unwrap();
+        let c = |h: &str, k: &str, dp: usize| (h.to_string(), col(&runs, k, dp));
+        let mut cols = vec![c("V (kn)", "speed_kn", 2), c("Fn", "Fn", 3), c("RT (kN)", "RT", 3), c("RP (kN)", "RP", 3),
+                            c("RV (kN)", "RV", 3), c("PE (kW)", "PE", 1), c("Spread %", "spread", 1)];
+        cols.push(("CT x1000".into(), runs.iter().map(|r| format!("{:.3}", f(&r["CT"]) * 1e3)).collect()));
+        cols.push(("Mesh".into(), runs.iter().map(|r| r["mesh"].as_str().unwrap_or("-").to_string()).collect()));
+        table(&mut art, r, "CFD runs", &cols);
+    }
+    let st = &out["setup"];
+    let title = format!("CFD resistance: {hull}. OpenFOAM incompressibleVoF, hull fixed. L {:.2} m, T {:.3} m, S {:.1} m².",
+                        f(&st["L"]), f(&st["T"]), f(&st["S"]));
+    draw::publish(CFD, &title, art).map(Some)
 }
