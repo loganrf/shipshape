@@ -86,14 +86,19 @@ pip install -e '.[test]'
 ```
 
 The `solidcraft` package downloads its headless `solidcraft-cli` (about 150 MB) one time, on
-first use. If SolidCraft 0.62 or newer is installed, the package uses that installation.
+first use. If SolidCraft of the same minor version or newer is installed, the package uses that
+installation. Shipshape supports SolidCraft 0.62 and 0.64: see
+[docs/solidcraft-versions.md](docs/solidcraft-versions.md). To use one of them, add it to the
+install command, for example `pip install -e '.[test]' 'solidcraft==0.62.*'`.
 
 ## Install the plugin in SolidCraft
 
 There are two plugins: the spike in `spike/` (id `shipshape-spike`), and the phase 3 plugin in
 `plugin/` (id `shipshape`, see [plugin/README.md](plugin/README.md)). Both install with the same
 steps; use `plugin/package.sh` and `plugin/dist/shipshape.zip` for the phase 3 plugin. You need SolidCraft 0.62.0 or newer (the manifest's
-`min_host_version`). These steps were tested on 12 Dec 2026 with the headless `solidcraft-cli`
+`min_host_version`). A release has one `shipshape` package for each supported SolidCraft version
+(0.62 and 0.64 in 0.4.1): install the package for your version
+([docs/solidcraft-versions.md](docs/solidcraft-versions.md)). These steps were tested on 12 Dec 2026 with the headless `solidcraft-cli`
 0.62.0 on Linux. The app screens are from SolidCraft's plugin guide; they were not tested here.
 
 ### 1. Get the `solidcraft` command

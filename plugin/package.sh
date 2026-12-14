@@ -1,21 +1,49 @@
 #!/usr/bin/env bash
-# Builds the Shipshape plugin and packages it as plugin/dist/shipshape.zip for Install.
-# The zip holds one top-level folder named after the plugin id, with plugin.json, the
-# component and the icons. The tests folder stays out: it is for `solidcraft plugin test` only.
+# Builds the Shipshape plugin and packages it for Install.
+#
+#   package.sh              plugin/dist/shipshape.zip, with the manifest as it is in plugin/shipshape.
+#   package.sh VERSION      plugin/dist/shipshape-solidcraft-<major.minor>.zip for one SolidCraft
+#                           version of plugin/hosts.json (for example 0.64.0). The component is built
+#                           with that version's Cargo features, and min_host_version in the
+#                           package's plugin.json is set to that version.
+#   package.sh --all        One package for each version in plugin/hosts.json.
+#
+# A zip holds one top-level folder named after the plugin id, with plugin.json, the component and
+# the icons. The tests folder stays out: it is for `solidcraft plugin test` only.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-"$here/build.sh"
+
+if [ "${1:-}" = "--all" ]; then
+    python3 "$here/hosts.py" check
+    for v in $(python3 "$here/hosts.py" list); do "$0" "$v"; done
+    exit 0
+fi
+
+host="${1:-}"
 mkdir -p "$here/dist"
-rm -f "$here/dist/shipshape.zip"
-python3 - "$here" <<'PY'
-import sys, zipfile
+if [ -n "$host" ]; then
+    "$here/build.sh" "$host"
+    out="$here/dist/shipshape-solidcraft-$(echo "$host" | cut -d. -f1,2).zip"
+else
+    "$here/build.sh"
+    out="$here/dist/shipshape.zip"
+fi
+rm -f "$out"
+python3 - "$here" "$out" "$host" <<'PY'
+import json, sys, zipfile
 from pathlib import Path
-here = Path(sys.argv[1])
-with zipfile.ZipFile(here / "dist" / "shipshape.zip", "w", zipfile.ZIP_DEFLATED) as z:
-    pkg = here / "shipshape"
-    names = ["plugin.json", "shipshape.wasm"]
+here, out, host = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+pkg = here / "shipshape"
+manifest = (pkg / "plugin.json").read_text()
+if host:
+    data = json.loads(manifest)
+    data["min_host_version"] = host
+    manifest = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("shipshape/plugin.json", manifest)
+    names = ["shipshape.wasm"]
     names += sorted(str(p.relative_to(pkg)) for p in (pkg / "icons").glob("*.svg"))
     for name in names:
         z.write(pkg / name, f"shipshape/{name}")
 PY
-echo "packaged plugin/dist/shipshape.zip"
+echo "packaged ${out#"$here/"}${host:+ (SolidCraft $host or newer)}"

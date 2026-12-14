@@ -9,13 +9,30 @@ on:
   workflow_dispatch:
 
 jobs:
+  hosts:
+    name: SolidCraft versions (plugin/hosts.json)
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.hosts.outputs.matrix }}
+      oldest: ${{ steps.hosts.outputs.oldest }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: hosts
+        run: |
+          python3 plugin/hosts.py check
+          python3 plugin/hosts.py weeks
+          echo "matrix=$(python3 plugin/hosts.py matrix)" >> "$GITHUB_OUTPUT"
+          echo "oldest=$(python3 plugin/hosts.py list | head -n 1 | cut -d. -f1,2).*" >> "$GITHUB_OUTPUT"
+
   pinned:
-    name: tests (Python ${{ matrix.python }}, pinned SolidCraft)
+    name: tests (Python ${{ matrix.python }}, SolidCraft ${{ matrix.host.minor }})
+    needs: hosts
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         python: ["3.10", "3.13"]
+        host: ${{ fromJSON(needs.hosts.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,8 +41,9 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/solidcraft
-          key: solidcraft-cli-${{ runner.os }}-${{ hashFiles('pyproject.toml') }}
-      - run: pip install -e '.[test]'
+          key: solidcraft-cli-${{ runner.os }}-${{ matrix.host.solidcraft }}
+      - run: pip install -e '.[test]' "solidcraft==${{ matrix.host.pip }}"
+      - run: python -c "import solidcraft; print('solidcraft', solidcraft.__version__)"
       - run: python -m pytest -q
       - name: Gate 1 report
         run: shipshape gate1 --out gate1-report.md
@@ -33,13 +51,14 @@ jobs:
         run: shipshape gate2 --out gate2-report.md
       - uses: actions/upload-artifact@v4
         with:
-          name: gate-reports-py${{ matrix.python }}
+          name: gate-reports-py${{ matrix.python }}-solidcraft-${{ matrix.host.minor }}
           path: |
             gate1-report.md
             gate2-report.md
 
   plugin-spike:
-    name: plugin spike (Rust component, pinned SolidCraft)
+    name: plugin spike (Rust component, oldest SolidCraft)
+    needs: hosts
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -49,18 +68,23 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/solidcraft
-          key: solidcraft-cli-${{ runner.os }}-${{ hashFiles('pyproject.toml') }}
+          key: solidcraft-cli-${{ runner.os }}-spike-${{ needs.hosts.outputs.oldest }}
       - run: rustup target add wasm32-unknown-unknown
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-tools
       - run: spike/build.sh
-      - run: pip install -e '.[test]'
+      - run: pip install -e '.[test]' "solidcraft==${{ needs.hosts.outputs.oldest }}"
       - run: python -m pytest -q tests/test_plugin_spike.py
 
   plugin:
-    name: plugin (Rust component, pinned SolidCraft)
+    name: plugin (Rust component, SolidCraft ${{ matrix.host.minor }})
+    needs: hosts
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        host: ${{ fromJSON(needs.hosts.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -69,20 +93,26 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/solidcraft
-          key: solidcraft-cli-${{ runner.os }}-${{ hashFiles('pyproject.toml') }}
+          key: solidcraft-cli-${{ runner.os }}-${{ matrix.host.solidcraft }}
       - run: rustup target add wasm32-unknown-unknown
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-tools
-      - run: plugin/package.sh
-      - run: pip install -e '.[test]'
+      - run: plugin/package.sh "${{ matrix.host.solidcraft }}"
+      - run: pip install -e '.[test]' "solidcraft==${{ matrix.host.pip }}"
+      - name: Test cases and package check
+        run: |
+          solidcraft plugin test plugin/shipshape --require-cases
+          solidcraft plugin check "plugin/dist/shipshape-solidcraft-${{ matrix.host.minor }}.zip"
       - run: python -m pytest -q tests/test_plugin.py tests/test_plugin_loading.py tests/test_plugin_export.py tests/test_plugin_hull.py tests/test_plugin_drawings.py tests/test_plugin_lightship.py tests/test_plugin_resistance.py tests/test_plugin_propulsion.py tests/test_plugin_assembly.py tests/test_plugin_compare.py tests/test_plugin_assembly_a4.py tests/test_plugin_assembly_a5.py tests/test_plugin_tables.py tests/test_plugin_bonjean.py tests/test_plugin_cfd.py
       - uses: actions/upload-artifact@v4
         with:
-          name: shipshape-plugin
-          path: plugin/dist/shipshape.zip
+          name: shipshape-plugin-solidcraft-${{ matrix.host.minor }}
+          path: plugin/dist/shipshape-solidcraft-${{ matrix.host.minor }}.zip
 
   latest:
+    # The newest SolidCraft on PyPI, with the plugin too. Green here is the first sign that a new
+    # SolidCraft can join plugin/hosts.json (docs/solidcraft-versions.md).
     name: tests (latest SolidCraft)
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -91,6 +121,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-tools
+      - run: plugin/package.sh
       - run: pip install -e '.[test]' && pip install --upgrade --no-deps solidcraft
       - run: python -c "import solidcraft; print('solidcraft', solidcraft.__version__)"
+      - run: solidcraft plugin test plugin/shipshape --require-cases
       - run: python -m pytest -q

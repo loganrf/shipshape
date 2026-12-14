@@ -1,0 +1,15 @@
+{
+  "about": "The SolidCraft versions that Shipshape supports. One plugin package is made for each. Rules and steps: docs/solidcraft-versions.md. plugin/hosts.py reads and checks this file.",
+  "hosts": [
+    {
+      "solidcraft": "0.62.0",
+      "released": "2026-12-12",
+      "features": []
+    },
+    {
+      "solidcraft": "0.64.0",
+      "released": "2026-12-14",
+      "features": []
+    }
+  ]
+}
