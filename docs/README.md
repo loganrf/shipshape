@@ -24,3 +24,8 @@ Details and history of each phase:
 | [lightship.md](lightship.md) | Lightship and KG estimate |
 | [resistance.md](resistance.md) | Phase 5: resistance (Holtrop-Mennen), V-06 |
 | [assembly.md](assembly.md) | Phase 6: analysis of an assembly, envelope from plates, V-10 |
+
+Pictures: the diagrams and sheet images are in [img/](img/).
+[img/make_diagrams.py](img/make_diagrams.py) makes the diagrams (matplotlib).
+[img/make_captures.py](img/make_captures.py) makes the sheet images with a headless SolidCraft
+and the built plugin. Run both from the repository root after a change to an entry or a sheet.

@@ -1,6 +1,6 @@
 # Analyses and inputs
 
-As of 13 Dec 2026 (plugin 0.2.0, Python package 0.4.0, SolidCraft 0.62).
+As of 14 Dec 2026 (plugin 0.3.0, Python package 0.4.0, SolidCraft 0.62).
 
 This reference gives, for each analysis: what it calculates, its inputs, its outputs, the
 method and the limits. For the order of the steps, see [workflows.md](workflows.md). The field
@@ -63,12 +63,16 @@ analysis, then the cut is undone.
 - Cb, Cp, Cm and Cwp use LWL and BWL at each draft.
 - Results are in m, m², m³, m⁴, t, t/cm and t·m/cm. The plugin forms take drafts in mm.
 
+![The ship frame: origin at AP on the centreplane at the baseline, x forward, y to port, z up. Trim is T_AP − T_FP. Heel is + to starboard.](img/ship-frame.svg)
+
 ### How the analyses measure the hull
 
 Each analysis cuts the hull with a plane (`solid.split_body`) and measures the piece below the
 plane. The waterplane values come from a thin prism on the cut face. This method is exact for
 the B-rep (see [phase1.md](phase1.md)). A checkpoint undoes all the temporary geometry. The
 design does not change.
+
+![The cut method: the hull is cut at the waterline plane, the piece below gives the volume and B, and a thin prism on the cut face gives the waterplane area, F and the second moments.](img/cut-method.svg)
 
 The plugin cuts the hull in two at the middle of its length first (or at **Reference station
 from AP**). This prevents cuts that SolidCraft 0.62 refuses on the full hull. The plugin cannot
@@ -241,6 +245,8 @@ the height of each named point above the water. Also the heel at which each poin
 put B in line with G along the ship (free trim). GZ is the lever between B and G across the
 ship. KG includes the free-surface correction.
 
+![A heeled section with the same displacement as upright: K, G, B, M and Z. GZ is the lever between the weight through G and the buoyancy through B.](img/stability-geometry.svg)
+
 ## 8. Stability criteria
 
 **Plugin:** `stab-gz`, field **Criteria**. **Python:** `shipshape condition --criteria`,
@@ -275,6 +281,8 @@ Example:
 **Outputs:** for each check: value, limit and pass or fail. The Python exit code is 1 when a
 check fails. Between the calculated heels, GZ is a natural cubic spline.
 
+![A schematic GZ curve with the areas and the points that the IS Code 2.2 checks use.](img/gz-criteria.svg)
+
 ## 9. Weather criterion
 
 **Plugin:** `windage-item`, `weather-inputs`, then `stab-gz` with `is2008-general`.
@@ -292,6 +300,8 @@ check fails. Between the calculated heels, GZ is a natural cubic spline.
 
 The solver finds B, d, Lwl and Cb at the equilibrium draft, KG and GM from the loading, and φf
 from the downflooding points. The GZ curve must go to 50° or more.
+
+![The weather criterion: the steady wind lever lw1 gives θ0, the gust lever lw2 and the roll θ1 give the areas a and b.](img/weather-criterion.svg)
 
 **Outputs:** lw1, lw2, θ0, θ1, θ2 and areas a and b, for wind to each side. The worse side
 counts. With TCG = 0 the port side is the mirror of the starboard side. Else the plugin also
@@ -322,6 +332,18 @@ upright LCB, with free trim. GZ for a KG is KN − KG·sin φ.
 
 The plugin keeps one set in the design file. The format is the same JSON in both front ends.
 Units: t, m, m³, t/m³. Positions are in the ship frame.
+
+How the parts of the loading data refer to each other:
+
+```mermaid
+flowchart LR
+    I["items<br/>(lightship, deadweight)"] --> C["conditions"]
+    T["tanks<br/>(body or box)"] --> C
+    C -->|"Δ, LCG, TCG, KG, FSM"| S["stab-gz, resistance,<br/>loading-report"]
+    W["weather<br/>(windage items)"] --> S
+    F["downflooding points"] --> S
+    T --> TT["tank-table"]
+```
 
 ```json
 {
@@ -373,6 +395,8 @@ weights and tanks are assumed values, not data of a real vessel.
 
 **Outputs:** for each step: sounding, ullage, volume, mass, LCG, TCG, VCG and FSM. The sounding
 is the height above the lowest point of the tank, with the ship upright.
+
+![A tank section: the sounding from the lowest point, the ullage to the top, the centre of the liquid and the free surface.](img/tank-sounding.svg)
 
 ## 13. Loading conditions report
 
@@ -434,6 +458,8 @@ scantlings.
 | iE from the formula | **Entrance angle iE from Holtrop's formula** | `--ie-formula` | - | Off (measured) |
 | S from the formula | **Wetted area S from Holtrop's formula** | `--s-formula` | - | Off (measured) |
 | Drawings | **Drawing: resistance and power charts**, **Drawing: table** | - | - | Off |
+
+![Resistance parts and effective power of the 100 ft test hull at 1.2 m draft.](img/resistance-100ft.svg)
 
 **Measured inputs:** L (LWL), B (BWL), ∇, LCB, Cm, Cwp, S, the transom area AT, the bulb area
 ABT and its height hB, the half angle of entrance iE, and the appendage wetted area SAPP. At a

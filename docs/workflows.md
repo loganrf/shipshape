@@ -1,6 +1,6 @@
 # Workflows
 
-As of 13 Dec 2026 (plugin 0.2.0, Python package 0.4.0, SolidCraft 0.62).
+As of 14 Dec 2026 (plugin 0.3.0, Python package 0.4.0, SolidCraft 0.62).
 
 This guide tells you which steps to do, in which order, for each usual task. For the inputs,
 the outputs and the method of each analysis, see [analyses.md](analyses.md). For the install
@@ -8,6 +8,28 @@ steps, see the [README](../README.md#install) and [plugin/README.md](../plugin/R
 
 **Important:** The results support design work. They do not come from approved software. Do an
 independent check before you submit results to class or to an Administration (spec R-09).
+
+The usual order of the work:
+
+```mermaid
+flowchart TD
+    A["2. Set the ship frame"] --> B{"3. Get a hull body"}
+    B -->|"3a"| B1["Hull setup → edit sections → Hull loft"]
+    B -->|"3b"| B2["Model the hull yourself"]
+    B -->|"3c"| B3["Assembly roles → Weights from assembly"]
+    B1 --> C["4. Check the hull form<br/>(Hydrostatics)"]
+    B2 --> C
+    B3 --> C
+    C --> D["5. Weight and loading data<br/>(lightship, items, tanks, conditions)"]
+    D --> E["6. Intact stability<br/>(GZ and criteria)"]
+    C --> F["7. Resistance and<br/>effective power"]
+    D --> F
+    E --> G["8. Drawings and export files"]
+    F --> G
+```
+
+The images of plugin sheets in this guide come from runs of the plugin on the 100 ft test hull
+with the example loading data. [img/make_captures.py](img/make_captures.py) makes them again.
 
 ## 1. Select the tool
 
@@ -18,6 +40,16 @@ tests compare the results of the two.
 | --- | --- | --- |
 | The plugin (`shipshape`) | You work in the SolidCraft app. You want notes and drawings in the design. | Plugins group on the Model tab, or the Plugins menu. One entry for each task. |
 | The Python package (`shipshape`) | You want a script, a batch of runs, CSV or JSON files, CI, or a function that the plugin does not have. | The `shipshape` command, or `import shipshape`. |
+
+```mermaid
+flowchart LR
+    U1["SolidCraft app"] --> P["Plugin shipshape<br/>(Rust, WebAssembly)"]
+    U2["Script, terminal or CI"] --> Y["Python package shipshape"]
+    P -->|"host commands"| S["SolidCraft engine<br/>(the B-rep of the design)"]
+    Y -->|"the same commands, headless or connected"| S
+    P --> O1["Notes, drawings, loading data<br/>in the design"]
+    Y --> O2["CSV, JSON, reports"]
+```
 
 Some functions are in one front end only:
 
@@ -30,6 +62,8 @@ Some functions are in one front end only:
 All the analyses use the ship frame: x forward from AP, y to port, z up from the baseline.
 SolidCraft lengths are in mm. Results are in m and t.
 
+![The ship frame: origin at AP on the centreplane at the baseline, x forward, y to port, z up.](img/ship-frame.svg)
+
 1. Find the model axis that points forward, and the model axis that points up.
 2. Find the model point (mm) of AP on the centreplane at the baseline.
 3. Give these three values to each run:
@@ -39,6 +73,8 @@ SolidCraft lengths are in mm. Results are in m and t.
 
 A hull that **Hull setup** makes has its AP at the model origin, forward on +X and up on +Z.
 The 100 ft test hull (`tests/data/hull-100ft.sc`) has forward on +Y: give `--forward +Y`.
+
+![The 100 ft test hull, seen from below.](img/hull-100ft-iso.png)
 
 ## 3. Get a hull body
 
@@ -60,6 +96,8 @@ workflows.
    after you add or remove a section sketch.
 7. To change the dimensions or the stations, run **Hull setup** again. It keeps the stations
    that are at the same position, and their sketches.
+
+![A hull from Hull setup (24 m LOA, round bilge starting sections, 10 stations) and Hull loft, seen from below. The sections are not changed.](img/hull-setup-loft.png)
 
 In Python, `shipshape setup` makes the parameters, the planes and the boxes (step 1). It does
 not draw sections and it does not loft.
@@ -93,6 +131,15 @@ not draw sections and it does not loft.
    body in the design** in step 4, and give the component of the envelope the role `envelope`
    (or select the body `Envelope` as the hull).
 
+```mermaid
+flowchart LR
+    R["Assembly role<br/>for each component"] --> W["Weights from assembly"]
+    E["Shell plate components<br/>(envelope from)"] --> W
+    W --> L["Weight groups<br/>→ lightship in the loading data"]
+    W --> V["Envelope body<br/>→ hull for the analyses"]
+    W --> K["Compartments<br/>(check for gaps)"]
+```
+
 ## 4. Check the hull form
 
 Do this before the stability and resistance work.
@@ -105,6 +152,8 @@ Do this before the stability and resistance work.
    for the range of waterlines of a displacement range.
 5. If a run fails in a cut, change the draft by a few mm. See
    [the README problems table](../README.md#problems).
+
+![Hydrostatics sheet of the 100 ft hull: side view with waterlines, curves and table.](img/sheet-hydrostatics.png)
 
 ## 5. Make the weight and loading data
 
@@ -128,6 +177,10 @@ between the two: it shows the JSON, and it can add or replace data from JSON.
 7. Run **Loading conditions report** to see Δ, LCG, TCG, KG and FSM of each condition.
 8. Run **Tank calibration tables** to see the sounding, volume and FSM of each tank.
 
+![Loading conditions report sheet of the 100 ft hull with the example loading data.](img/sheet-loading.png)
+
+![Tank calibration tables sheet (first sheet) of the 100 ft hull.](img/sheet-tank-tables.png)
+
 ## 6. Check intact stability
 
 1. Run **Stability (GZ and criteria)** (`shipshape condition`). Select a loading condition.
@@ -138,6 +191,11 @@ between the two: it shows the JSON, and it can add or replace data from JSON.
 4. Read the result of each check. In Python, the exit code is 1 when a check fails.
 5. Optional: run **KN cross curves** (`shipshape kn`) for a stability booklet.
 6. Do steps 1 to 4 again for each loading condition.
+
+![Stability sheet of the 100 ft hull, condition "Full load departure": GZ curve and the IS Code 2.2 checks.](img/sheet-stability.png)
+
+For the meaning of GZ and of each check, see [analyses.md, section 7](analyses.md#7-gz-curve)
+and [section 8](analyses.md#8-stability-criteria).
 
 ## 7. Estimate resistance and effective power
 
@@ -152,6 +210,8 @@ between the two: it shows the JSON, and it can add or replace data from JSON.
 
 Propulsion (propeller, engine power) is phase 5 step R3. It is not done yet.
 
+![Resistance sheet of the 100 ft hull at 1.2 m draft.](img/sheet-resistance.png)
+
 ## 8. Make drawings and export files
 
 1. Run **Drawing units** first if you want ft, kg, LT, cm or in on the drawings. The reply
@@ -163,6 +223,10 @@ Propulsion (propeller, engine power) is phase 5 step R3. It is not done yet.
    **Lines plan export** (DXF and offsets CSV) or **CFD export** (STL, sidecar JSON, OpenFOAM
    stub).
 4. For STEP, or for an STL finer than 16 384 triangles, use File › Export in the app.
+
+![Lines plan sheet of the 100 ft hull.](img/sheet-lines-plan.png)
+
+![Arrangement drawing of the 100 ft hull at 1.2 m draft.](img/sheet-arrangement.png)
 
 ## 9. Check the tool itself
 
