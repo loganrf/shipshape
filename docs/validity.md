@@ -101,6 +101,39 @@ all speeds, else kN and kW. The note and the drawing of `propulsion` use W when 
 ABT and SAPP with 3 or 4 significant digits. The JSON results do not change: they are always
 kN and kW.
 
+## Hydrostatic table (plugin)
+
+As of 14 Dec 2026. A review of the `hydro-table` drawing of the same 0.6 m drone hull (depth
+0.25 m, approximately 25 kg) found these problems:
+
+1. The Δ, Volume, TPC and MCT columns showed 0.00 or 0.000 (mass in t) or integers (mass in
+   kg): the fixed decimal places were for ships.
+2. The first draft was 0.001 m. There, BMt was 19.36 m and Cb 0.045. These values have no
+   practical use, and they set the scale of the hydrostatic curves.
+3. Awp was largest at approximately 0.15 m and smaller at 0.20 m, the design waterline. With
+   a draft step of 0.05 m, the table did not show where the waterplane is widest.
+4. Cwp was 1.000 at 0.20 m only.
+
+The plugin now does this:
+
+| Check | Result |
+| --- | --- |
+| Decimal places | Each column of the table, the design note and the curve labels shows its largest value with 3 significant figures and its smallest value (not 0) with 2, to 6 decimal places. Ship tables do not change |
+| A draft below 5 % of the hull depth above the keel | Note with the draft to start at. The curves do not show these drafts |
+| Awp smaller at a deeper draft than at a shallower one (by more than 0.5 %) | Note with the draft of the widest waterplane and the draft step. The side view title says when the DWL is above that draft |
+| Cwp above 0.99 at a draft, and below 0.95 at another | Note: correct only if the hull is rectangular in plan view at that draft. A box (Cwp 1 at all drafts) has no note |
+| DWL (side view) | The title gives the freeboard from the DWL to the top of the hull |
+
+The 5 % limit is an engineering choice: at the keel, BMt goes to infinity as the draft goes
+to 0. The review started the table at approximately 0.02 m (8 % of the depth) with a 0.01 m
+step. Cwp is Awp/(LWL·BWL), where LWL and BWL are the extents of the waterplane. The Wigley
+hull gives Cwp 2/3 at each draft, the exact value (`tests/test_plugin_hydro_checks.py`). Thus
+for the drone hull, examine the hull bodies at 0.20 m: a rectangular waterplane there is
+correct only if the hull has wall sides and square ends at that draft.
+
+The Python package (`shipshape hydro`) writes the full numbers to CSV or JSON. It does not
+give these notes.
+
 ## Not checked
 
 - The thrust of a thruster against the weight of the craft (too much thrust can trim the craft

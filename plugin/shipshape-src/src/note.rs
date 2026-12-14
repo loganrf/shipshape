@@ -40,11 +40,17 @@ pub const CFD_IMPORT: &str = "Shipshape: CFD results";
 pub fn hydro_text(rows: &[Value], density: f64) -> String {
     let mut out = format!("{HYDRO} (density {density} t/m³)\n");
     out.push_str("T (m)    Δ (t)     KB (m)  BMt (m)  BMl (m)   LCB (m)  LCF (m)  TPC (t/cm)  MCT (t·m/cm)\n");
+    // The decimal places of each column: at least the usual ones, and enough to show the
+    // largest value with 3 significant figures (a small craft has Δ and MCT far below 1 t).
+    let cols: [(&str, usize, usize); 9] = [("draft", 6, 3), ("displacement", 8, 2), ("kb", 6, 3), ("bmt", 7, 3), ("bml", 8, 2),
+                                           ("lcb", 7, 3), ("lcf", 7, 3), ("tpc", 9, 3), ("mct", 11, 3)];
+    let dps: Vec<usize> = cols.iter().map(|(k, _, dp)| {
+        crate::units::col_dp(rows.iter().map(|r| num(&r[*k])), *dp)
+    }).collect();
     for r in rows {
-        out.push_str(&format!(
-            "{:6.3}  {:8.2}  {:6.3}  {:7.3}  {:8.2}  {:7.3}  {:7.3}  {:9.3}  {:11.3}\n",
-            num(&r["draft"]), num(&r["displacement"]), num(&r["kb"]), num(&r["bmt"]), num(&r["bml"]),
-            num(&r["lcb"]), num(&r["lcf"]), num(&r["tpc"]), num(&r["mct"])));
+        let cells: Vec<String> = cols.iter().zip(&dps).map(|((k, w, _), dp)| format!("{:w$.dp$}", num(&r[*k]))).collect();
+        out.push_str(&cells.join("  "));
+        out.push('\n');
     }
     out.trim_end().to_string()
 }

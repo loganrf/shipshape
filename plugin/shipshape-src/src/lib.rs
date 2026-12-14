@@ -147,10 +147,15 @@ fn hydro_table(p: &Value) -> Result<Value, PluginError> {
     let drafts = drafts(p)?;
     let sums = hydro::upright(&hull, &drafts, |f| control::progress(f as f32, "hydrostatics"))?;
     let rows: Vec<Value> = sums.iter().map(|s| hydro::row(s, hull.density, hull.lpp)).collect();
+    let notes = hydro::table_notes(&rows, hydro::z_range(&hull.frame, &whole));
     if p["note"].as_bool().unwrap_or(true) {
-        show_note(note::HYDRO, &note::hydro_text(&rows, hull.density), &whole)?;
+        let mut text = note::hydro_text(&rows, hull.density);
+        for n in &notes {
+            text.push_str(&format!("\nNote: {n}"));
+        }
+        show_note(note::HYDRO, &text, &whole)?;
     }
-    let mut out = json!({"rows": rows, "frame": hull.frame.to_json(), "density": hull.density});
+    let mut out = json!({"rows": rows, "frame": hull.frame.to_json(), "density": hull.density, "notes": notes});
     out["drawing"] = json!(plots::hydro(p, &out, &hull, &whole)?);
     Ok(out)
 }
