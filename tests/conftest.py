@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from shipshape.cad import Cad
+from shipshape.cad import Cad, CadError
 from shipshape.testbodies import Box, Wigley
 
 # The validation bodies (mm). The box is a 20 m x 6 m x 3 m barge. The Wigley hull has the
@@ -35,7 +35,10 @@ def _plugin_defaults(c: Cad) -> None:
     pkg = Path(__file__).resolve().parents[1] / "plugin" / "shipshape"
     if not (pkg / "shipshape.wasm").exists():
         return
-    approval = c.call("plugin.inspect", path=str(pkg))["approval"]
+    try:
+        approval = c.call("plugin.inspect", path=str(pkg))["approval"]
+    except CadError:
+        return  # a session that may not read the plugin folder cannot run the plugin either
     c.call("plugin.run", path=str(pkg), approval=approval, entry="drawing-units",
            params={"design_units": "keep", "remember_inputs": False})
 
