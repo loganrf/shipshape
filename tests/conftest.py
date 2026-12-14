@@ -25,7 +25,20 @@ def cad(workdir):
     if os.environ.get("SHIPSHAPE_SKIP_CAD"):
         pytest.skip("SHIPSHAPE_SKIP_CAD is set")
     with Cad.headless(allow_paths=[workdir]) as c:
+        _plugin_defaults(c)
         yield c
+
+
+def _plugin_defaults(c: Cad) -> None:
+    """The plugin dialogs remember the inputs of the last run in the design (docs/dialogs.md),
+    and a run that leaves out an input gets them. The tests give their inputs against the
+    plugin's own defaults, so this design does not remember them."""
+    pkg = Path(__file__).resolve().parents[1] / "plugin" / "shipshape"
+    if not (pkg / "shipshape.wasm").exists():
+        return
+    approval = c.call("plugin.inspect", path=str(pkg))["approval"]
+    c.call("plugin.run", path=str(pkg), approval=approval, entry="drawing-units",
+           params={"design_units": "keep", "remember_inputs": False})
 
 
 @pytest.fixture(scope="module")

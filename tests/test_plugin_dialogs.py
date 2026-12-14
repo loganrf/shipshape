@@ -91,6 +91,7 @@ def test_dialogs_remember_the_last_inputs(cad, bodies):
         return _cad_entry(cad, PKG, which, **params)
 
     hull = [{"type": "body", "name": bodies["box"]}]
+    run("drawing-units", design_units="keep", remember_inputs=True)
     try:
         # A run with no note and no drawing does not change the design, so it keeps nothing.
         run("kn-table", hull=hull, forward="+X", first_t=50.0, last_t=60.0, count=2, heel_max_deg=10, heel_step_deg=10)
@@ -109,4 +110,4 @@ def test_dialogs_remember_the_last_inputs(cad, bodies):
         with pytest.raises(Exception, match="first displacement|is required"):
             run("kn-table", hull=hull, forward="+X")
     finally:
-        run("drawing-units", length="m", mass="t", small_length="mm", design_units="mm", remember_inputs=True)
+        run("drawing-units", length="m", mass="t", small_length="mm", design_units="mm", remember_inputs=False)
