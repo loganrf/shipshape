@@ -213,6 +213,55 @@ def test_loft_of_drawn_sections_without_setup():
         assert folder(timeline(cad), "Shipshape hull") == ["SS_Loft"]
 
 
+def test_keel_rail_keeps_the_keel_on_the_baseline():
+    """HF-08: the keel rail. Without it, the loft of a hull with a keel rise goes about 1 mm below
+    the baseline between the sections (R-06). With it, the keel follows a monotone curve through
+    the keel points, and the hull stays within 0.5 mm of the baseline."""
+    dims = {**DIMS, "transom_width_m": 5.0, "transom_height_m": 0.6, "deadrise_deg": 10.0, "keel_rise_m": 0.2}
+    with Cad.headless() as cad:
+        entry(cad, "hull-setup", **dims, stations=10, section="round-bilge")
+        plain = entry(cad, "hull-loft", note=False)
+        assert plain["rails"] == [] and plain["lowest"] < -0.0008
+        r = entry(cad, "hull-loft", keel_rail=True, note=False)
+        assert r["rerun"] is True and r["rails"] == ["Rail_Keel"]
+        assert -0.0005 < r["lowest"] <= 0.0 and r["volume"] == pytest.approx(plain["volume"], rel=2e-3)
+        assert volume(cad) == pytest.approx(r["volume"], rel=1e-9)
+        # The rail sketch goes before the loft; a new run changes the rail in place.
+        order = names(timeline(cad))
+        assert order.index("Rail_Keel") < order.index("SS_Loft")
+        again = entry(cad, "hull-loft", keel_rail=True, note=False)
+        assert again["lowest"] == pytest.approx(r["lowest"], abs=1e-9) and names(timeline(cad)) == order
+    with Cad.headless() as cad:
+        entry(cad, "hull-setup", **dims, stations=10, section="round-bilge")
+        r = entry(cad, "hull-loft", keel_rail=True, note=False)
+        assert r["rerun"] is False and r["rails"] == ["Rail_Keel"] and r["lowest"] > -0.0005
+        assert folder(timeline(cad), "Shipshape hull") == ["Rail_Keel", "SS_Loft", "SS_Mirror"]
+
+
+def test_loft_follows_a_drawn_rail():
+    """HF-08: a rail that the designer drew. Three equal rectangles, and a rail on the bottom
+    centreline that dips 300 mm between the first two: the loft follows it, so the volume is
+    larger than the box."""
+    with Cad.headless() as cad:
+        for i, x in enumerate([0.0, 5000.0, 12000.0]):
+            cad.offset_plane(f"P{i}", "YZ", x)
+            sid = cad.sketch(f"P{i}", f"Frame_{i}")
+            pl = cad.call("sketch.inspect", sketch=sid)["plane"]
+            sx, sy = np.array(pl["x_dir"]), np.array(pl["y_dir"])
+            uv = lambda y, z: [float(sx @ [0, y, z]), float(sy @ [0, y, z])]  # noqa: E731
+            cad.call("sketch.line", points=[uv(-2000, 0), uv(2000, 0), uv(2000, 2000), uv(-2000, 2000)], closed=True, sketch=sid)
+            cad.finish_sketch()
+        sid = cad.sketch("XZ", "Rail_Bottom")
+        pl = cad.call("sketch.inspect", sketch=sid)["plane"]
+        sx, sy = np.array(pl["x_dir"]), np.array(pl["y_dir"])
+        uv = lambda x, z: [float(sx @ [x, 0, z]), float(sy @ [x, 0, z])]  # noqa: E731
+        cad.call("sketch.spline.fit_point", points=[uv(0, 0), uv(2500, -300), uv(5000, 0), uv(12000, 0)], sketch=sid)
+        cad.finish_sketch()
+        r = entry(cad, "hull-loft", prefix="Frame_", note=False, curves=False)
+        assert r["rails"] == ["Rail_Bottom"] and r["volume"] > 96.0 * 1.005
+        assert r["lowest"] < -0.2
+
+
 @pytest.fixture
 def no_plugins(tmp_path, monkeypatch):
     """A SolidCraft data folder with no installed plugin."""

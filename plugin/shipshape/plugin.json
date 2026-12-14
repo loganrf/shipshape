@@ -1425,8 +1425,10 @@
       "sketch.finish",
       "sketch.inspect",
       "sketch.line",
+      "sketch.delete",
       "sketch.point",
       "sketch.spline.control_point",
+      "sketch.spline.fit_point",
       "solid.box",
       "solid.combine",
       "solid.extrude",
@@ -1588,6 +1590,16 @@
             },
             "mirror": {
               "$ref": "#/$defs/hl_mirror"
+            },
+            "keel_rail": {
+              "type": "boolean",
+              "title": "Keel rail: a spline through the keel point of each section",
+              "default": false
+            },
+            "rail_prefix": {
+              "type": "string",
+              "title": "Rail sketches start with",
+              "default": "Rail_"
             },
             "curves": {
               "$ref": "#/$defs/hl_curves"

@@ -142,8 +142,11 @@ The output is the body, the features `SS_Loft` and `SS_Mirror` in the folder `Sh
 and a note. The note gives the volume, the sectional area and half-breadth at each section,
 ∇, LCB, Cb, Cp and Cm (trapezoid rule, L = LBP) beside the targets.
 
-**Limits:** No loft rails (HF-08). A loft can go some mm below the baseline where the keel line
-bends. The note gives a warning (R-06). See [plugin/README.md](../plugin/README.md#hull-setup-and-hull-loft).
+Rails (HF-08): sketches whose name starts with `Rail_` guide the loft between the sections.
+**Keel rail** makes the rail `Rail_Keel` through the keel point of each section.
+
+**Limits:** Without rails, a loft can go some mm below the baseline where the keel line bends.
+The note gives a warning (R-06). The keel rail reduces this to less than 0.2 mm. See [plugin/README.md](../plugin/README.md#hull-setup-and-hull-loft).
 
 ## 3. Upright hydrostatics
 

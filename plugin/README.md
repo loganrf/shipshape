@@ -93,8 +93,13 @@ the sections where the curvature of a curve changes sign. It gives a warning if 
 below the baseline: a loft can go some millimetres past its sections where the keel line bends
 (spec R-06).
 
-Not done: guide curves as loft rails (HF-08). Draw the section curves with care near the keel,
-or add sections there.
+Loft rails (HF-08): each sketch whose name starts with **Rail sketches start with** (default
+`Rail_`) is a guide rail of the loft. A rail goes from the first section to the last and
+through the outline of each section; the loft follows it between the sections. **Keel rail**
+makes (or changes) the sketch `Rail_Keel` on the centreplane: a spline through the keel point
+of each section, on a monotone curve, so that the keel does not dip below the baseline where it
+starts to rise. On the starting hull with a keel rise, the hull then stays within 0.2 mm of the
+baseline (1.3 mm below it without the rail).
 
 ### Hydrostatics fields
 
