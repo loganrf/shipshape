@@ -128,4 +128,4 @@ each unit choice. The plugin uses this table to change the numbers to SI (`src/d
 build the plugin again. `tests/test_plugin_dialogs.py` fails when the files are not as `apply`
 writes them.
 
-SolidCraft refuses a `plugin.json` larger than 128 KiB. The file is about 108 KiB now.
+SolidCraft refuses a `plugin.json` larger than 128 KiB. `apply` writes each field on one line to keep the file small (about 81 KiB now, 123 KiB with 2 spaces for each level) and the diffs short. After a merge conflict in `plugin.json`, take the other branch's file and run `apply`.

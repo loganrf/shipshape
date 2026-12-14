@@ -449,13 +449,36 @@ def text(v) -> str:
     return json.dumps(v, indent=2, ensure_ascii=False) + "\n"
 
 
+def manifest_text(m: dict) -> str:
+    """plugin.json with one line for each shared field ($defs) and each dialog field, and for each
+    list of strings. SolidCraft refuses a plugin.json larger than 128 KiB, and with 2 spaces for
+    each level it was near that. One line for each field also keeps the diffs small."""
+
+    def compact(v) -> str:
+        return json.dumps(v, ensure_ascii=False, separators=(", ", ": "))
+
+    def out(v, path: tuple, level: int) -> str:
+        pad, inner = "  " * level, "  " * (level + 1)
+        one_line = (len(path) >= 2 and path[-2] in ("$defs", "properties")) or (
+            isinstance(v, list) and all(isinstance(x, str) for x in v))
+        if one_line or not isinstance(v, (dict, list)) or not v:
+            return compact(v)
+        if isinstance(v, dict):
+            items = [f"{inner}{json.dumps(k, ensure_ascii=False)}: {out(x, path + (k,), level + 1)}" for k, x in v.items()]
+            return "{\n" + ",\n".join(items) + "\n" + pad + "}"
+        items = [f"{inner}{out(x, path + (i,), level + 1)}" for i, x in enumerate(v)]
+        return "[\n" + ",\n".join(items) + "\n" + pad + "]"
+
+    return out(m, (), 0) + "\n"
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2 or argv[1] not in ("apply", "check"):
         print(__doc__)
         return 2
     manifest = json.loads(MANIFEST.read_text())
     new, table = layout(manifest)
-    want = {MANIFEST: text(new), TABLE: text(table)}
+    want = {MANIFEST: manifest_text(new), TABLE: text(table)}
     if argv[1] == "apply":
         for path, t in want.items():
             path.write_text(t)

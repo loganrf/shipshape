@@ -36,9 +36,10 @@ here, out, host = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 pkg = here / "shipshape"
 manifest = (pkg / "plugin.json").read_text()
 if host:
-    data = json.loads(manifest)
-    data["min_host_version"] = host
-    manifest = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    # Change only this line: plugin/dialogs.py writes the file small (SolidCraft takes 128 KiB at most).
+    import re
+    manifest, n = re.subn(r'"min_host_version": "[^"]*"', f'"min_host_version": "{host}"', manifest, count=1)
+    assert n == 1 and json.loads(manifest)["min_host_version"] == host
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("shipshape/plugin.json", manifest)
     names = ["shipshape.wasm"]
