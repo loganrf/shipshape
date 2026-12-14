@@ -3,6 +3,9 @@
 - ``cf_ittc57``: the ITTC-1957 model-ship correlation line (RP-01).
 - ``holtrop_mennen``: the resistance components of Holtrop and Mennen, "An approximate power
   prediction method", International Shipbuilding Progress 29 (335), 1982 (RP-02).
+- ``dsyhs``: the Delft Systematic Yacht Hull Series, bare canoe body upright (Keuning and
+  Katgert 2008) (RP-09). ``oortmerssen``: van Oortmerssen (1971) for small ships (RP-10).
+  ``resistance(p, speeds, method)`` selects one (step R4).
 - ``measure``: the inputs of the method, measured on the exact B-rep at a draft (RP-03): the
   upright hydrostatics, the half-angle of entrance iE, the immersed transom area AT, the bulb
   area ABT and its centre height hB, and the wetted area of the appendages.
@@ -81,6 +84,7 @@ class Particulars:
     ie: float | None = None   # degrees, half-angle of entrance; None: Holtrop's formula
     rho: float = 1025.0       # kg/m³
     nu: float = NU_SEAWATER_15C  # m²/s
+    lcf: float = 0.0          # % of L, + forward of 0.5 L (DSYHS)
 
     @property
     def T(self) -> float:
@@ -230,6 +234,171 @@ def holtrop_mennen(p: Particulars, speeds_kn: Sequence[float]) -> list[Row]:
     return rows
 
 
+# -- other methods (RP-09, RP-10, phase 5 step R4) ------------------------------------------------
+
+#: Keuning and Katgert (2008), Table 2: the upright residuary resistance of the bare canoe body,
+#: DSYHS. Columns a0..a7 at Fn 0.15 to 0.75. Cross-read from three independent copies of the table.
+DSYHS_FN = (0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75)
+DSYHS_A = (
+    (-0.0005, 0.0023, -0.0086, -0.0015, 0.0061, 0.0010, 0.0001, 0.0052),
+    (-0.0003, 0.0059, -0.0064, 0.0070, 0.0014, 0.0013, 0.0005, -0.0020),
+    (-0.0002, -0.0156, 0.0031, -0.0021, -0.0070, 0.0148, 0.0010, -0.0043),
+    (-0.0009, 0.0016, 0.0337, -0.0285, -0.0367, 0.0218, 0.0015, -0.0172),
+    (-0.0026, -0.0567, 0.0446, -0.1091, -0.0707, 0.0914, 0.0021, -0.0078),
+    (-0.0064, -0.4034, -0.1250, 0.0273, -0.1341, 0.3578, 0.0045, 0.1115),
+    (-0.0218, -0.5261, -0.2945, 0.2485, -0.2428, 0.6293, 0.0081, 0.2086),
+    (-0.0388, -0.5986, -0.3038, 0.6033, -0.0430, 0.8332, 0.0106, 0.1336),
+    (-0.0347, -0.4764, -0.2361, 0.8726, 0.4219, 0.8990, 0.0096, -0.2272),
+    (-0.0361, 0.0037, -0.2960, 0.9661, 0.6123, 0.7534, 0.0100, -0.3352),
+    (0.0008, 0.3728, -0.3667, 1.3957, 1.0343, 0.3230, 0.0072, -0.4632),
+    (0.0108, -0.1238, -0.2026, 1.1282, 1.1836, 0.4973, 0.0038, -0.4477),
+    (0.1023, 0.7726, 0.5040, 1.7867, 2.1934, -1.5479, -0.0115, -0.0977),
+)
+#: The ranges of the DSYHS models (Keuning and Katgert 2008, Table 1).
+DSYHS_RANGE = {"Cp": (0.52, 0.60), "Cm": (0.65, 0.78), "L/B": (2.73, 5.00), "B/Tc": (2.46, 19.38),
+               "L/vol^(1/3)": (4.34, 8.50), "LCB from FP / L": (0.50, 0.56)}
+
+#: Van Oortmerssen (1971), Table II: d[i][j] for C1..C4 (rows: constant, lcb, lcb², Cp, Cp², L/B,
+#: (L/B)², Cwl, Cwl², B/T, (B/T)², Cm). As in the open-source Hullform program (oortme.c).
+OORTMERSSEN_D = (
+    (79.32134, 6714.88397, -908.44371, 3012.14549),
+    (-0.09287, 19.83000, 2.52704, 2.71437),
+    (-0.00209, 2.66997, -0.35794, 0.25521),
+    (-246.45896, -19662.02400, 755.18660, -9198.80840),
+    (187.13664, 14099.90400, -48.93952, 6886.60416),
+    (-1.42893, 137.33613, 9.86873, -159.92694),
+    (0.11898, -13.36938, -0.77652, 16.23621),
+    (0.15727, -4.49852, 3.79020, -0.82014),
+    (-0.00064, 0.02100, -0.01879, 0.00225),
+    (-2.52862, 216.44923, -9.24399, 236.37970),
+    (0.50619, -35.07602, 1.28571, -44.17820),
+    (1.62851, -128.72535, 250.64910, 207.25580),
+)
+#: The ranges of van Oortmerssen's data.
+OORTMERSSEN_RANGE = {"L": (8.0, 80.0), "volume": (5.0, 3000.0), "L/B": (3.0, 6.2), "B/T": (1.9, 4.0),
+                     "Cp": (0.50, 0.73), "Cm": (0.70, 0.97), "lcb": (-7.0, 2.8), "iE": (10.0, 46.0)}
+#: Van Oortmerssen's roughness allowance on CF.
+OORTMERSSEN_CA = 0.00035
+OORTMERSSEN_FN_MAX = 0.5
+
+
+def _num(x: float) -> str:
+    """A number as Rust prints an f64 (4.0 is "4"), so that the plugin's notes are the same."""
+    t = repr(float(x))
+    return t[:-2] if t.endswith(".0") else t
+
+
+def _range_notes(values: dict, ranges: dict, method: str) -> list[str]:
+    return [f"{k} = {values[k]:.3f} is outside the {method} data ({_num(lo)} to {_num(hi)})"
+            for k, (lo, hi) in ranges.items() if not lo - 1e-9 <= values[k] <= hi + 1e-9]
+
+
+def dsyhs_rr(p: Particulars, fn: float) -> tuple[float, list[str]]:
+    """The DSYHS residuary resistance (N) of the canoe body at Fn, by linear interpolation in
+    Table 2 of Keuning and Katgert (2008)."""
+    notes = []
+    L, B, T, V = p.L, p.B, p.T, p.volume
+    x = (0.5 - p.lcb / 100, p.cp, V ** (2 / 3) / (p.cwp * L * B), B / L,
+         (0.5 - p.lcb / 100) / (0.5 - p.lcf / 100), B / T, p.cm)
+
+    def poly(a):
+        return a[0] + V ** (1 / 3) / L * sum(ai * xi for ai, xi in zip(a[1:], x))
+
+    f = fn
+    if fn > DSYHS_FN[-1]:
+        notes.append(f"Fn {fn:.3f} is above {DSYHS_FN[-1]}: RR of Fn {DSYHS_FN[-1]} is used")
+        f = DSYHS_FN[-1]
+    if f < DSYHS_FN[0]:
+        r = poly(DSYHS_A[0]) * f / DSYHS_FN[0]
+    else:
+        i = min(int((f - DSYHS_FN[0]) / 0.05 + 1e-9), len(DSYHS_FN) - 2)
+        u = (f - DSYHS_FN[i]) / 0.05
+        r = (1 - u) * poly(DSYHS_A[i]) + u * poly(DSYHS_A[i + 1])
+    if r < 0:
+        notes.append(f"Fn {fn:.3f}: the DSYHS polynomial gives RR below 0; 0 is used")
+        r = 0.0
+    return r * p.rho * G * V, notes
+
+
+def dsyhs(p: Particulars, speeds_kn: Sequence[float]) -> list[Row]:
+    """Bare canoe body resistance of a sailing yacht, upright, by the DSYHS (Keuning and Katgert
+    2008): RF by ITTC-1957 at 0.7 LWL with no form factor, plus RR. The hull bodies are the
+    canoe body; a keel and a rudder are appendages (their friction, with 1+k2)."""
+    S = p.S if p.S is not None else p.s_formula
+    vals = {"Cp": p.cp, "Cm": p.cm, "L/B": p.L / p.B, "B/Tc": p.B / p.T,
+            "L/vol^(1/3)": p.L / p.volume ** (1 / 3), "LCB from FP / L": 0.5 - p.lcb / 100}
+    hull_notes = _range_notes(vals, DSYHS_RANGE, "DSYHS")
+    rows = []
+    for kn in speeds_kn:
+        v = kn * KNOT
+        if v <= 0:
+            rows.append(Row(kn, v, 0.0, 0.0, 0.0, 1.0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, list(hull_notes)))
+            continue
+        q = 0.5 * p.rho * v * v
+        fn = v / math.sqrt(G * p.L)
+        rn = v * 0.7 * p.L / p.nu
+        cf = cf_ittc57(rn)
+        rf = q * S * cf
+        rapp = q * p.sapp * p.k2 * cf
+        rr, notes = dsyhs_rr(p, fn)
+        rt = rf + rapp + rr
+        rows.append(Row(speed=kn, v=v, fn=fn, rn=rn, cf=cf, k1=1.0, rf=rf / 1e3, rapp=rapp / 1e3, rw=rr / 1e3,
+                        rb=0.0, rtr=0.0, ra=0.0, rt=rt / 1e3, pe=rt * v / 1e3, ct=rt / (q * S),
+                        notes=hull_notes + notes))
+    return rows
+
+
+def oortmerssen(p: Particulars, speeds_kn: Sequence[float]) -> list[Row]:
+    """Resistance of small ships (tugs, trawlers, coasters) by van Oortmerssen, "A power
+    prediction method and its application to small ships", International Shipbuilding Progress
+    18, 1971: RR from the regression, RF by ITTC-1957 with CA = 0.00035 (in RA). L is LWL."""
+    S = p.S if p.S is not None else p.s_formula
+    ie = p.ie if p.ie is not None else p.ie_formula
+    L, B, T, cp = p.L, p.B, p.T, p.cp
+    cwl = ie * L / B
+    x = (1.0, p.lcb, p.lcb ** 2, cp, cp ** 2, L / B, (L / B) ** 2, cwl, cwl ** 2, B / T, (B / T) ** 2, p.cm)
+    c = [sum(OORTMERSSEN_D[k][i] * x[k] for k in range(12)) * 1e-3 for i in range(4)]
+    m = 0.14347 * cp ** -2.1976
+    vals = {"L": L, "volume": p.volume, "L/B": L / B, "B/T": B / T, "Cp": cp, "Cm": p.cm, "lcb": p.lcb, "iE": ie}
+    hull_notes = _range_notes(vals, OORTMERSSEN_RANGE, "van Oortmerssen")
+    rows = []
+    for kn in speeds_kn:
+        v = kn * KNOT
+        if v <= 0:
+            rows.append(Row(kn, v, 0.0, 0.0, 0.0, 1.0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, list(hull_notes)))
+            continue
+        q = 0.5 * p.rho * v * v
+        fn = v / math.sqrt(G * L)
+        rn = v * L / p.nu
+        cf = cf_ittc57(rn)
+        f2 = fn ** -2
+        rr = p.rho * G * p.volume * (c[0] * math.exp(-m * f2 / 9)
+                                     + math.exp(-m * f2) * (c[1] + c[2] * math.sin(f2) + c[3] * math.cos(f2)))
+        rf = q * S * cf
+        ra = q * S * OORTMERSSEN_CA
+        rapp = q * p.sapp * p.k2 * cf
+        rt = rf + rapp + rr + ra
+        notes = list(hull_notes)
+        if fn > OORTMERSSEN_FN_MAX:
+            notes.append(f"Fn {fn:.3f} is above {OORTMERSSEN_FN_MAX}: outside the van Oortmerssen data")
+        rows.append(Row(speed=kn, v=v, fn=fn, rn=rn, cf=cf, k1=1.0, rf=rf / 1e3, rapp=rapp / 1e3, rw=rr / 1e3,
+                        rb=0.0, rtr=0.0, ra=ra / 1e3, rt=rt / 1e3, pe=rt * v / 1e3, ct=rt / (q * S), notes=notes))
+    return rows
+
+
+#: The resistance methods by name. ``rw`` is the residuary resistance for DSYHS and van Oortmerssen.
+METHODS = {"holtrop": holtrop_mennen, "dsyhs": dsyhs, "oortmerssen": oortmerssen}
+METHOD_NAMES = {"holtrop": "Holtrop and Mennen (1982), ITTC-1957",
+                "dsyhs": "DSYHS, Keuning and Katgert (2008), ITTC-1957 at 0.7 LWL",
+                "oortmerssen": "van Oortmerssen (1971), ITTC-1957 + 0.00035"}
+
+
+def resistance(p: Particulars, speeds_kn: Sequence[float], method: str = "holtrop") -> list[Row]:
+    if method not in METHODS:
+        raise ValueError(f"method: one of {', '.join(METHODS)}")
+    return METHODS[method](p, speeds_kn)
+
+
 #: The worked example of the 1982 paper (single screw, 25 kn). Gate V-06.
 EXAMPLE_1982 = Particulars(
     L=205.0, B=32.0, TF=10.0, TA=10.0, volume=37500.0, lcb=-0.75, cm=0.98, cwp=0.75,
@@ -360,7 +529,8 @@ def measure(cad: Cad, hull: Hull, draft_m: float, *, cstern: float = 0.0, append
     rho = hull.density * 1000
     p = Particulars(
         L=row.lwl, B=row.bwl, TF=draft_m, TA=draft_m, volume=row.volume,
-        lcb=(row.lcb - x_mid * MM) / row.lwl * 100, cm=row.cm, cwp=row.cwp, S=row.wsa,
+        lcb=(row.lcb - x_mid * MM) / row.lwl * 100, lcf=(row.lcf - x_mid * MM) / row.lwl * 100,
+        cm=row.cm, cwp=row.cwp, S=row.wsa,
         abt=abt * MM2, hb=hb * MM, at=at * MM2, sapp=s_app, k2=k2, cstern=cstern, ie=ie,
         rho=rho, nu=viscosity(hull.density),
     )

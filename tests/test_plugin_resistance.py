@@ -135,3 +135,20 @@ def test_100ft_example_tanks_and_gz(hull100):
     gz = entry(hull100, "stab-gz", hull=[{"type": "body", "name": "Hull"}], forward="+Y",
                condition="Full load departure", heel_max_deg=40, heel_step_deg=10)
     assert gz["condition"]["name"] == "Full load departure"
+
+
+@pytest.mark.parametrize("method", ["dsyhs", "oortmerssen"])
+def test_100ft_other_methods(hull100, method):
+    """Phase 5, step R4: the plugin's DSYHS and van Oortmerssen rows against Python."""
+    from shipshape.resistance import Particulars, resistance
+
+    res = entry(hull100, "resistance", hull=[{"type": "body", "name": "Hull"}], forward="+Y", draft_mm=1200.0,
+                method=method, speed_first_kn=4.0, speed_last_kn=14.0, speed_count=6)
+    p = Particulars(**{k: res["used"][k] for k in Particulars.__dataclass_fields__})
+    want = resistance(p, [4.0, 6.0, 8.0, 10.0, 12.0, 14.0], method)
+    for g, w in zip(res["rows"], want, strict=True):
+        for k in ROW_KEYS:
+            assert g[k] == pytest.approx(getattr(w, k), rel=1e-9, abs=1e-12), (method, w.speed, k)
+        assert g["notes"] == w.notes
+    py = measure(hull100, Hull(bodies=["Hull"], frame=AxisMap(forward="+Y", up="+Z")), 1.2)
+    assert res["used"]["lcf"] == pytest.approx(py.particulars.lcf, abs=1e-6)

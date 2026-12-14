@@ -1,4 +1,4 @@
-# Resistance: phase 5, steps R1 and R2
+# Resistance: phase 5, steps R1, R2 and R4
 
 As of 13 Dec 2026. This is steps R1 (Python) and R2 (plugin entry) of phase 5 in the spec ("Requirements 4: resistance and
 propulsion", RP-01 to RP-03). The design notes are in the doc "Shipshape resistance and
@@ -72,7 +72,7 @@ hB 4 m, AT 16 m², SAPP 50 m², 1+k2 1.5, Cstern +10, iE 12.08°. Seawater 1025 
 
 Gate V-06 passes for resistance: all components are within 1 %. The paper prints CA =
 0.000352, which gives the RA of shipshape. The small difference in RA is in the paper.
-The w and t part of V-06 is for step R3 (propulsion).
+The propulsion part of V-06 (w, t, ηR, η0) passes too: see [propulsion.md](propulsion.md).
 
 The paper was read from an OCR copy. The example lcb (−0.75 %) agrees with the printed LR
 (81.385 m) and iE (12.08°).
@@ -141,6 +141,66 @@ cuts each hull body on the centreplane (when the body crosses it), then cuts the
 each half. All the tanks of the example get their volumes. At "Full load departure", 9 kn:
 RT 7.44 kN. At "10 % arrival": 7.12 kN. At "Lightship": 6.93 kN.
 `test_100ft_example_conditions` and `test_100ft_example_tanks_and_gz` check this.
+
+## Step R4: sailing yachts and small ships (RP-09, RP-10)
+
+`--method` (plugin field **Resistance method**) selects the method. The default is `holtrop`.
+The same measured inputs are used. `measure` now also gives the LCF (`lcf`, % of L from the
+middle of the waterline, + forward). `shipshape propulsion` and the plugin entry `propulsion`
+take the same choice.
+
+| Method | Function | For | Source |
+| --- | --- | --- | --- |
+| `holtrop` | `holtrop_mennen` | Ships and motor yachts | Holtrop and Mennen (1982) |
+| `dsyhs` | `dsyhs` | The canoe body of a sailing yacht, upright | Keuning and Katgert, "A bare hull resistance prediction method derived from the results of the Delft Systematic Yacht Hull Series extended to higher speeds", 2008, Table 2 |
+| `oortmerssen` | `oortmerssen` | Small ships: tugs, trawlers, coasters | Van Oortmerssen, "A power prediction method and its application to small ships", International Shipbuilding Progress 18, 1971, Table II |
+
+**DSYHS.** RT = RF + RR + RAPP. RF uses ITTC-1957 at Rn = V × 0.7 LWL / ν, on the measured
+wetted area, with no form factor. RR / (ρ g ∇) = a0 + (∇^(1/3) / LWL) × (a1 LCBfp / LWL + a2 Cp +
+a3 ∇^(2/3) / Aw + a4 BWL / LWL + a5 LCBfp / LCFfp + a6 BWL / Tc + a7 Cm). The table has
+rows at Fn 0.15 to 0.75. Between rows RR is linear. Below Fn 0.15, RR goes linearly to 0. Above
+0.75, the 0.75 value is used with a note. A negative RR is set to 0 with a note.
+
+- Select only the **canoe body** as the hull. Select the keel and the rudder as appendages.
+  Their friction is RAPP = q × SAPP × (1+k2) × CF. The DSYHS keel and rudder residuary
+  resistance and the heeled resistance are not in this step.
+- A hull outside the DSYHS models gets a note: Cp 0.52 to 0.60, Cm 0.65 to 0.78, L/B 2.73
+  to 5.00, B/Tc 2.46 to 19.38, L/∇^(1/3) 4.34 to 8.50, LCB 0.50 to 0.56 L from FP.
+- The coefficients were read from three independent copies of Table 2 (two open-source VPP
+  programs and a MATLAB VPP). They agree, except one copy has a3 = 0.8762 at Fn 0.55. The
+  two other copies, which were read from the paper, give 0.8726. shipshape uses 0.8726.
+
+**Van Oortmerssen.** RR / (ρ g ∇) = C1 e^(−m Fn⁻²/9) + e^(−m Fn⁻²) (C2 + C3 sin Fn⁻² +
+C4 cos Fn⁻²), m = 0.14347 Cp^−2.1976. Each Ci is 10⁻³ × a sum of terms in lcb, lcb², Cp, Cp²,
+L/B, (L/B)², Cwl, Cwl², B/T, (B/T)² and Cm, with Cwl = iE × L/B (iE in degrees). RF uses
+ITTC-1957 at LWL. The roughness allowance 0.00035 on CF is in RA. The coefficients are those of
+the open-source Hullform program (`oortme.c`), which match Table II of the paper.
+
+- The paper uses L = (LPP + LWL) / 2. shipshape uses LWL.
+- A hull outside the data gets a note: L 8 to 80 m, ∇ 5 to 3000 m³, L/B 3 to 6.2, B/T 1.9 to
+  4.0, Cp 0.50 to 0.73, Cm 0.70 to 0.97, lcb −7 to +2.8 % L, iE 10 to 46°. A speed above
+  Fn 0.5 gets a note.
+
+### The 100 ft hull at 1.2 m, three methods
+
+| V (kn) | Holtrop RT (kN) | DSYHS RT (kN) | Van Oortmerssen RT (kN) |
+| --- | --- | --- | --- |
+| 6 | 2.85 | 1.87 | 2.67 |
+| 8 | 5.27 | 4.02 | 5.05 |
+| 9 | 7.60 | 5.87 | 5.54 |
+| 10 | 10.24 | 8.12 | 11.08 |
+
+The 100 ft hull is a motor hull, so it is outside the DSYHS data (Cp 0.62, Cm 0.86) and
+outside van Oortmerssen's B/T (4.95). The table shows the spread of the methods only. The
+van Oortmerssen curve has a hollow near 9 kn: the sin and cos terms make it wave.
+
+### V-08
+
+The paper of Keuning and Katgert prints the model particulars and plots, but no numbers of a
+worked example. So V-08 ("a published DSYHS example yacht within 2 %") is not run. The tests
+check RR at a table row by hand, the interpolation, the range notes, and that the plugin gives
+the Python values (`tests/test_resistance.py`, `tests/test_plugin_resistance.py`). If you have
+measured data of a DSYHS model or a yacht, send it and it can be V-08.
 
 ## Limits
 
