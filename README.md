@@ -15,9 +15,9 @@ and `assembly-weights`) are done; V-10 passes. Step A3 (baseline and compare, in
 the plugin entries `baseline` and `baseline-compare`) is done; V-11 passes. See
 [docs/assembly.md](docs/assembly.md).
 
-Phase 5 status: steps R1 (resistance in Python) and R2 (the plugin entry `resistance`) are done;
-V-06 passes for resistance. See
-[docs/resistance.md](docs/resistance.md).
+Phase 5 status: steps R1 (resistance in Python), R2 (the plugin entry `resistance`) and R3
+(propulsion, power and range, in Python and the plugin entry `propulsion`) are done; V-06
+passes. See [docs/resistance.md](docs/resistance.md) and [docs/propulsion.md](docs/propulsion.md).
 
 Phase 4 status: the plugin makes the lines plan sheet, the arrangement drawing and the tank
 calibration tables. See [docs/phase4.md](docs/phase4.md).
@@ -53,6 +53,7 @@ Q-01 to Q-08. The 100 ft hull ([docs/hull-100ft.md](docs/hull-100ft.md)) answers
 | V-03, V-04 | `shipshape gate2`: box barge at trim and heel; the 100 ft hull by offsets and a mesh | Pass |
 | HS-08 | `waterlines.waterline_range`, `draw`: a displacement range, its range of waterlines, and sketches of them | Done |
 | RP-01 to RP-03 | `resistance.measure`, `holtrop_mennen`, `shipshape resistance`: calm-water resistance and effective power (Holtrop-Mennen 1982, ITTC-1957), with iE, AT, ABT and hB measured on the B-rep. See [docs/resistance.md](docs/resistance.md) | Done (phase 5, steps R1 and R2: also at a loading condition, and in the plugin) |
+| RP-04 to RP-06 | `propulsion.holtrop_factors`, `kt_kq`, `keller`, `propulsion`, `shipshape propulsion`: w, t, ηR (Holtrop-Mennen 1982, single and twin screw), Wageningen B-series propeller, Keller AE/A0, PD, PS, PB, fuel use and range from the fuel tanks. See [docs/propulsion.md](docs/propulsion.md) | Done (phase 5, step R3: Python and the plugin entry `propulsion`) |
 | AS-01 to AS-06, AS-11 | `assembly.read`, `make_envelope`, `shipshape assembly`: the hull and the lightship weight list from the components and materials of an assembly; an envelope made from plates. See [docs/assembly.md](docs/assembly.md) | Done (phase 6, steps A1 and A2: Python and plugin; V-10 passes) |
 | AS-08, AS-09 | `compare.save_baseline`, `compare.compare`, `shipshape baseline`, `shipshape compare`: keep the inputs and results of the abstract design, then compare an assembly with them (weight groups, conditions, criteria, flags) | Done (phase 6, step A3: Python and the plugin entries `baseline`, `baseline-compare`; V-11 passes) |
 | Phase 2, next step 4 | `lightship.estimate`, `shipshape lightship`: an early lightship weight and KG estimate from the plating areas of the hull | Done |

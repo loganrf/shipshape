@@ -72,7 +72,7 @@ hB 4 m, AT 16 m², SAPP 50 m², 1+k2 1.5, Cstern +10, iE 12.08°. Seawater 1025 
 
 Gate V-06 passes for resistance: all components are within 1 %. The paper prints CA =
 0.000352, which gives the RA of shipshape. The small difference in RA is in the paper.
-The w and t part of V-06 is for step R3 (propulsion).
+The propulsion part of V-06 (w, t, ηR, η0) passes too: see [propulsion.md](propulsion.md).
 
 The paper was read from an OCR copy. The example lcb (−0.75 %) agrees with the printed LR
 (81.385 m) and iE (12.08°).

@@ -21,6 +21,8 @@ pub const TANKS: &str = "Shipshape: tank calibration tables";
 pub const LIGHTSHIP: &str = "Shipshape: lightship estimate";
 /// The first words of the resistance note.
 pub const RESISTANCE: &str = "Shipshape: resistance";
+/// The first words of the propulsion note.
+pub const PROPULSION: &str = "Shipshape: propulsion";
 /// The first words of the assembly weights note.
 pub const ASSEMBLY: &str = "Shipshape: assembly weights";
 /// The first words of the baseline and compare notes.
@@ -91,6 +93,7 @@ pub fn show(title: &str, text: &str, lo: V3, hi: V3) -> Result<(), PluginError> 
                 LIGHTSHIP => 0.75,
                 LOFT => 0.45,
                 RESISTANCE => 0.3,
+                PROPULSION => 0.4,
                 ASSEMBLY => 0.85,
                 BASELINE => 0.15,
                 COMPARE => 0.9,
