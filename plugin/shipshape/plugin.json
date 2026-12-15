@@ -1,7 +1,7 @@
 {
   "id": "shipshape",
   "name": "Shipshape",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "description": "Naval architecture on a hull body: hydrostatics, equilibrium, GZ, KN, intact and damage stability criteria, resistance, propulsion and planing, and the lines plan, tank tables and loading drawings.",
   "min_host_version": "0.62.0",
   "updates": {
