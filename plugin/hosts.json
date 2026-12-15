@@ -7,9 +7,11 @@
       "features": []
     },
     {
-      "solidcraft": "0.64.0",
-      "released": "2026-12-14",
-      "features": []
+      "solidcraft": "0.65.0",
+      "released": "2026-12-15",
+      "features": [
+        "host-0-65"
+      ]
     }
   ]
 }

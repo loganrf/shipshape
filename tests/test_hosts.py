@@ -90,3 +90,11 @@ def test_readme_names_the_supported_versions():
     assert named == [hosts.minor(x["solidcraft"]) for x in hosts.load()]
     plugin = __import__("json").loads((ROOT / "plugin" / "shipshape" / "plugin.json").read_text())
     assert m[2] == plugin["version"]
+
+
+def test_nearest_host(capsys):
+    """`hosts.py nearest`: CI's "latest SolidCraft" job builds the plugin for this host."""
+    vs = [x["solidcraft"] for x in hosts.load()]
+    for given, want in [("0.0.1", vs[0]), (vs[-1], vs[-1]), ("99.0.0", vs[-1]), (vs[-1].rsplit(".", 1)[0], vs[-1])]:
+        assert hosts.main(["nearest", given]) == 0
+        assert capsys.readouterr().out.strip() == want, given

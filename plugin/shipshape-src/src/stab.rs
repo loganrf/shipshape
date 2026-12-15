@@ -92,6 +92,12 @@ pub struct Floater<'a> {
     dirty: bool,
 }
 
+/// Cut the hull in two at x_ref before the waterplane cuts (the plugin's stand-in for the R-03
+/// retries of the Python code). SolidCraft 0.65 refuses some inclined cuts of such a half
+/// (`BSplineCurve::trim: parameter 0 is outside the domain`, the 100 ft hull at 15° heel) but
+/// cuts the whole hull, so its package cuts the whole hull.
+const PRE_SPLIT: bool = !cfg!(feature = "host-0-65");
+
 impl<'a> Floater<'a> {
     /// Measures the hull and cuts it in two at x_ref (mm; None: the middle of its length).
     pub fn new(hull: &'a Hull, x_ref: Option<f64>) -> Result<Floater<'a>, PluginError> {
@@ -120,7 +126,7 @@ impl<'a> Floater<'a> {
         for b in host::measure(&start_names)?.iter() {
             let w = &wt[&b.name];
             let x = fr.extent(b.lo, b.hi, 0);
-            if x.0 + ON_PLANE < x_ref && x_ref < x.1 - ON_PLANE {
+            if PRE_SPLIT && x.0 + ON_PLANE < x_ref && x_ref < x.1 - ON_PLANE {
                 for piece in host::split(&b.name, fr.to_model([x_ref, 0.0, 0.0]), fr.fwd)? {
                     names.push(piece);
                     weights.push(*w);

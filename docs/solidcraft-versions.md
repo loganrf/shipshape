@@ -1,6 +1,6 @@
 # SolidCraft versions
 
-As of 15 Dec 2026 (Shipshape 0.5.0). Shipshape supports SolidCraft 0.62 and 0.64.
+As of 15 Dec 2026 (Shipshape 0.5.0, v0.5.1 work). Shipshape supports SolidCraft 0.62 and 0.65.
 
 SolidCraft makes a new release almost every day. Shipshape supports a small set of these
 versions. For each supported version, the release has one plugin package.
@@ -35,7 +35,7 @@ them. The packages are different in these two items:
   `plugin/build.sh <version>` builds the component with them. Put code that only one SolidCraft
   needs behind such a feature. Declare the feature in `plugin/shipshape-src/Cargo.toml`.
 
-In 0.4.1 no version needs a feature, so the two components are the same. The plugin WIT files
+In 0.4.1 no version needed a feature. 0.65 needs `host-0-65` (see "Test results for 0.65" below). The plugin WIT files
 (`craft:plugin@0.2.0`, `craft:host@0.1.0`) are the same in 0.62.0, 0.63.0 and 0.64.0.
 
 `plugin/package.sh` with no version makes `plugin/dist/shipshape.zip`, with the manifest as it
@@ -55,8 +55,9 @@ the package for the older one.
   plugin test cases (`solidcraft plugin test`), `solidcraft plugin check` of the package, and
   the plugin pytest files.
 
-The job `tests (latest SolidCraft)` uses the newest SolidCraft on PyPI. It also builds the plugin
-and runs its test cases. A failure in this job does not stop the workflow. The workflow also runs
+The job `tests (latest SolidCraft)` uses the newest SolidCraft on PyPI. It also builds the plugin,
+with the Cargo features of the nearest supported version (`python3 plugin/hosts.py nearest
+<version>`: the newest version of `hosts.json` that is not newer), and runs its test cases. A failure in this job does not stop the workflow. The workflow also runs
 each Monday (05:17 UTC), so this job shows a new SolidCraft early.
 
 The spike (`spike/`) is tested only with the oldest version.
@@ -93,3 +94,25 @@ Changes from 0.62.0 to 0.64.0 in SolidCraft's plugin guide (`docs/plugins.md`):
 
 These items were not tested: the SolidCraft desktop app (only the headless CLI) and macOS or
 Windows.
+
+## Test results for 0.65
+
+15 Dec 2026, headless `solidcraft-cli` on Linux x86_64. SolidCraft 0.65.0 came out on
+15 Dec 2026 (PyPI), in the same week as 0.64.0. Rule 2 keeps one version for each week, so 0.65
+replaces 0.64. A SolidCraft 0.64 user installs the 0.62 package (an older package installs on a
+newer SolidCraft).
+
+| SolidCraft | Plugin test cases | pytest |
+| --- | --- | --- |
+| 0.62.0 | 38 of 38 pass | CI |
+| 0.65.0 | 38 of 38 pass | CI |
+
+Problem found: with the 0.4.1 code, `stab-gz` on the 100 ft hull failed on 0.65 at 15° heel
+(`tests/test_plugin.py::test_100ft_hull_gz`). `solid.split_body` refused the inclined
+waterplane cut of the half hull that the plugin makes at x_ref first:
+`BSplineCurve::trim: parameter 0 is outside the domain [7e-9, 28466]`. The same cut of the
+whole hull works, and moving the plane by up to 1 mm or x_ref by 0.5 mm does not help. The
+package for 0.65 is built with the Cargo feature `host-0-65`: its `stab-gz`, `kn-table` and
+`damage-stability` cut the whole hull (`PRE_SPLIT` in `plugin/shipshape-src/src/stab.rs`).
+The 0.62 package is not changed. When 0.62 leaves `hosts.json`, try the whole-hull cut on all
+versions and remove the feature.

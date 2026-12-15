@@ -126,8 +126,9 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-tools
-      - run: plugin/package.sh
       - run: pip install -e '.[test]' && pip install --upgrade --no-deps solidcraft
       - run: python -c "import solidcraft; print('solidcraft', solidcraft.__version__)"
+      # Build with the Cargo features of the nearest supported version (plugin/hosts.json).
+      - run: plugin/build.sh "$(python3 plugin/hosts.py nearest "$(python -c 'import solidcraft; print(solidcraft.__version__)')")"
       - run: solidcraft plugin test plugin/shipshape --require-cases
       - run: python -m pytest -q
