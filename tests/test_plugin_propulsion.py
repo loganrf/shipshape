@@ -93,6 +93,31 @@ def test_100ft_cruise_and_top_speed_marks(hull100):
     assert res["drawing"]["name"] == "Shipshape propulsion"
 
 
+def units(cad, **params):
+    """`drawing-units` (it has no note field)."""
+    approval = cad.call("plugin.inspect", path=str(PKG))["approval"]
+    cad.call("plugin.run", path=str(PKG), approval=approval, entry="drawing-units", params={"design_units": "keep", **params})
+
+
+def test_100ft_note_in_watts(hull100):
+    """Drawing units "N and W": the note and the drawing give PB in W, also for a large craft. The
+    installed power in W is the same check as in kW."""
+    units(hull100, power="W")
+    try:
+        res = entry(hull100, "propulsion", hull=HULL, forward="+Y", draft_mm=1200.0, speed_first_kn=8, speed_last_kn=10,
+                    speed_count=2, diameter_mm=900, hub_mm=550, screws="twin", note=True, draw_table=True,
+                    max_power_kw=60000.0, power_unit="W")
+        # The reply stays in kW.
+        pb = res["result"]["points"][-1]["pb_kw"]
+        assert pb > 60.0
+        assert any("above the installed power 60.000 kW" in n for n in res["result"]["points"][-1]["notes"])
+        text = next(n["text"] for n in hull100.call("note.list")["notes"] if "PB (W)" in n["text"])
+        assert f"{pb * 1e3:7.1f}" in text
+        assert res["drawing"]["name"] == "Shipshape propulsion"
+    finally:
+        units(hull100, power="auto")
+
+
 def test_errors(hull100):
     with pytest.raises(Exception, match="no P/D"):
         entry(hull100, "propulsion", hull=HULL, forward="+Y", draft_mm=1200.0, speed_first_kn=9, speed_last_kn=9,

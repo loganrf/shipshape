@@ -72,6 +72,10 @@
       ],
       "area_unit": [
         "sapp_m2"
+      ],
+      "power_unit": [
+        "max_power_kw",
+        "aux_kw"
       ]
     },
     "lists": []

@@ -294,6 +294,25 @@ A user set is a JSON file: `name`, `note` and a list of `checks`. Each check has
 | `weather_heel` | θ0 of Part A, 2.3 (°) | `max` |
 | `weather_area` | Area b of Part A, 2.3 (m·rad); the limit is area a | - |
 
+Each check also has a `flag`:
+
+| Flag | When | Result |
+| --- | --- | --- |
+| (empty) | A usual result | pass or FAIL |
+| `edge` | The largest GZ of `gz_max_from` or `angle_of_max_gz` is at the last heel of the curve (not at φf). The true value can be larger, so the value is a lower limit | pass or FAIL, with "(last heel)". Set a larger last heel (to 180°) |
+| `undefined` | `angle_of_max_gz` when GZ is not positive at any heel: the largest GZ is 1e-4 of the breadth (at least 1 µm) or less. The angle has no meaning (for example, a circular section with G at its centre) | FAIL, with "(n/a)", and no value |
+
+**Report warnings.** `stab-gz` also gives a list `warnings`. The design note has them in full;
+the drawing has the first sentence of the first three, under the title:
+
+- the largest GZ is not positive, or it is at the last heel (from the flags above);
+- KG is 0, which is frequently a default value and not the real KG;
+- the baseline (z = 0 of the ship frame) is not at the lowest point of the hull, so KG, VCB
+  and the drafts are not from the keel (for example, the model origin is on the axis of a
+  cylinder). The warning gives the origin value that puts the baseline at the keel;
+- the hull is shorter than 24 m: the IS Code is for ships of 24 m and over, and its absolute
+  limits do not scale to a small craft.
+
 Example:
 
 ```json

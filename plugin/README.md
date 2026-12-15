@@ -136,7 +136,9 @@ The hull and frame fields are the same as for Hydrostatics.
 - **Displacement** (t) and **KG** (m above the baseline): needed.
 - **LCG from AP** (m): blank gives the upright LCB, so the ship floats at even keel.
 - **TCG** (m, + to port), **Free surface moment** (t·m): KG_fluid = KG + FSM / Δ.
-- **Last heel**, **Heel step** (°): default 0° to 80° in 5° steps. The criteria need 40° or more.
+- **Last heel**, **Heel step** (°): default 0° to 80° in 5° steps, last heel to 180°. The
+  criteria need 40° or more. When the largest GZ is at the last heel, the report says so: set a
+  larger last heel to find the true maximum.
 - **Free trim**: on by default, as in the Python code.
 - **Criteria**: IS Code 2.2, IS Code 2.2 and 2.3 (weather), or none. 2.3 needs the GZ curve to
   50°. It takes its inputs from the loading data (see **Windage item** and **Weather criterion settings**). With TCG = 0
@@ -147,7 +149,10 @@ The hull and frame fields are the same as for Hydrostatics.
   `Vent 20 -2 3; Hatch 12 1.5 2.8`. The smallest heel at which one goes under is φf for the
   criteria. (The app's form cannot show a list of objects, so this field is text.)
 - **Drawing: GZ curve**: GZ against heel, with the GM line (its slope at 0°, to 1 rad), φf and
-  the angle of the largest GZ. **Drawing: GZ table**, **Drawing: criteria table**.
+  the angle of the largest GZ. **Drawing: GZ table**, **Drawing: criteria table**. The note and
+  the drawing show warnings for KG = 0, a baseline that is not at the keel, a hull shorter than
+  24 m, and checks of the largest GZ that are not defined or are at the last heel
+  (docs/analyses.md, section 8).
 - **Reference station from AP** (mm): where the levels and the draft are measured, and where
   the plugin cuts the hull in two. Blank: the middle of the hull's length (as Python).
 
@@ -342,9 +347,14 @@ that a later run makes uses them. Run the drawing entries again to change drawin
 
 | Field | Values | Used for |
 | --- | --- | --- |
-| **Lengths, heights and centres** | m (default), ft | drafts, KB, BM, KM, LCB, LCF, GZ, KN, centres of gravity, soundings; areas (m², ft²) and volumes (m³, ft³) |
+| **Lengths, heights and centres** | m (default), cm, ft | drafts, KB, BM, KM, LCB, LCF, GZ, KN, centres of gravity, soundings; areas (m², cm², ft²) and volumes (m³, cm³, ft³) |
 | **Masses and displacement** | t (default), kg, LT (long ton, 1016.047 kg) | Δ, masses, FSM (mass × length), densities (mass/volume) |
 | **Offsets and plate thickness** | mm (default), cm, m, in, ft | the table of offsets, the waterline and buttock names of the lines plan, plate thicknesses |
+| **Forces and powers** | auto (default: kN and kW, N and W for a small craft), kN and kW, N and W | resistance, propulsion, planing and CFD: tables, charts and notes |
+
+Use cm and "N and W" for a small craft (USV, ROV or a model). With cm, densities stay per m³
+(for example 1025 kg/m³), TPC is mass per cm, and MCT is mass·cm per cm of trim (kg·cm/cm: 100
+times the value in kg·m/cm).
 
 With ft, the drawings show TPI (mass per inch) in place of TPC (mass per cm), and MCT per inch
 (mass·ft/in) in place of MCT per cm. The calculations, the reply and the notes stay in SI.

@@ -1,8 +1,9 @@
 //! The units of the drawing reports. The entry `drawing-units` keeps them in the plugin's
 //! document in the design (`drawing_units`), and each drawing reads them.
 //!
-//! The calculations stay in SI (m, t, mm). Only the numbers and the unit names on the sheets
-//! change. The notes on the design stay in SI.
+//! The calculations stay in SI (m, t, mm, kN, kW). Only the numbers and the unit names on the
+//! sheets change. The notes on the design stay in SI: their lengths stay in m, and their forces
+//! and powers follow the power unit (kN and kW, or N and W).
 
 use serde_json::{Value, json};
 
@@ -39,15 +40,19 @@ pub struct Units {
     pub length: &'static str,
     pub mass: &'static str,
     pub small: &'static str,
+    /// Forces and powers: "kW" (kN and kW), "W" (N and W), or "auto" (N and W for a small craft).
+    pub power: &'static str,
 }
 
 impl Default for Units {
     fn default() -> Self {
-        Units { length: "m", mass: "t", small: "mm" }
+        Units { length: "m", mass: "t", small: "mm", power: "auto" }
     }
 }
 
-const LENGTHS: [&str; 2] = ["m", "ft"];
+/// cm is for small craft (USV, ROV and models): lengths, areas, volumes and moments in cm.
+const LENGTHS: [&str; 3] = ["m", "cm", "ft"];
+const POWERS: [&str; 3] = ["auto", "kW", "W"];
 const MASSES: [&str; 3] = ["t", "kg", "LT"];
 const SMALLS: [&str; 5] = ["mm", "cm", "m", "in", "ft"];
 
@@ -66,11 +71,24 @@ impl Units {
             length: pick(v, "length", &LENGTHS, "m")?,
             mass: pick(v, "mass", &MASSES, "t")?,
             small: pick(v, "small_length", &SMALLS, "mm")?,
+            power: pick(v, "power", &POWERS, "auto")?,
         })
     }
 
     pub fn to_json(self) -> Value {
-        json!({"length": self.length, "mass": self.mass, "small_length": self.small})
+        json!({"length": self.length, "mass": self.mass, "small_length": self.small, "power": self.power})
+    }
+
+    /// The factor on values in kN and kW, and the names of the force and power units. `small`
+    /// is the choice of "auto": true for a small craft (for example, the largest force is below
+    /// 1 kN), which gets N and W.
+    pub fn force_power(self, small: bool) -> (f64, &'static str, &'static str) {
+        match self.power {
+            "W" => (1e3, "N", "W"),
+            "kW" => (1.0, "kN", "kW"),
+            _ if small => (1e3, "N", "W"),
+            _ => (1.0, "kN", "kW"),
+        }
     }
 
     fn imperial(self) -> bool {
@@ -79,7 +97,7 @@ impl Units {
 
     /// Length units in a m, mass units in a t, small units in a mm.
     fn kl(self) -> f64 {
-        if self.imperial() { 1.0 / FT } else { 1.0 }
+        match self.length { "ft" => 1.0 / FT, "cm" => 100.0, _ => 1.0 }
     }
     fn km(self) -> f64 {
         match self.mass { "kg" => 1000.0, "LT" => 1.0 / LONG_TON, _ => 1.0 }
@@ -98,10 +116,12 @@ impl Units {
             Q::Area => l * l,
             Q::Volume => l * l * l,
             Q::Moment => m * l,
-            Q::Density => m / (l * l * l),
+            // In cm, a density stays per m³ (1025 kg/m³, not 0.001025 kg/cm³).
+            Q::Density => if self.length == "cm" { m } else { m / (l * l * l) },
             // A cm is 1/2.54 in: the mass for 1 in is 2.54 times the mass for 1 cm.
             Q::Immersion => if self.imperial() { m * 2.54 } else { m },
-            Q::Mct => if self.imperial() { m * l * 2.54 } else { m },
+            // With cm: the moment in mass·cm (100 times the value in mass·m).
+            Q::Mct => if self.imperial() { m * l * 2.54 } else { m * l },
         }
     }
 
@@ -115,14 +135,21 @@ impl Units {
             Q::Area => format!("{l}²"),
             Q::Volume => format!("{l}³"),
             Q::Moment => format!("{m}·{l}"),
-            Q::Density => format!("{m}/{l}³"),
+            Q::Density => if self.length == "cm" { format!("{m}/m³") } else { format!("{m}/{l}³") },
             Q::Immersion => if self.imperial() { format!("{m}/in") } else { format!("{m}/cm") },
-            Q::Mct => if self.imperial() { format!("{m}·ft/in") } else { format!("{m}·m/cm") },
+            Q::Mct => if self.imperial() { format!("{m}·ft/in") } else { format!("{m}·{l}/cm") },
         }
     }
 
     /// The decimal places for `q`, from the places `dp` in the base unit.
     pub fn dp(self, q: Q, dp: usize) -> usize {
+        // A cm is 1/100 m: 2 decimal places less for each power of the length.
+        let dp = match q {
+            Q::Len | Q::Moment | Q::Mct if self.length == "cm" => dp.saturating_sub(2),
+            Q::Area if self.length == "cm" => dp.saturating_sub(4),
+            Q::Volume if self.length == "cm" => dp.saturating_sub(6),
+            _ => dp,
+        };
         match q {
             Q::Small => match self.small { "mm" => dp, "cm" => dp + 1, "in" => dp + 2, _ => dp + 3 },
             Q::Mass | Q::Moment | Q::Immersion | Q::Mct | Q::Density if self.mass == "kg" => dp.saturating_sub(3),
@@ -228,5 +255,27 @@ mod tests {
         let kg = Units { mass: "kg", ..u };
         assert_eq!(kg.col(&[json!({"t": 0.000513}), json!({"t": 0.00226})], "t", Q::Immersion, 3), ["0.51", "2.26"]);
         assert_eq!(kg.with_sig(0.025, Q::Mass, 0), "25.0 kg");
+    }
+
+    #[test]
+    fn cm_and_watts() {
+        let u = Units::from_json(&json!({"length": "cm", "mass": "kg", "power": "W"})).unwrap();
+        assert_eq!(u.with(0.2, Q::Len, 3), "20.0 cm");
+        assert_eq!(u.name(Q::Area), "cm²");
+        assert_eq!(u.val(0.0244, Q::Volume, 3), "24400");
+        assert_eq!(u.name(Q::Density), "kg/m³");
+        assert_eq!(u.val(1.025, Q::Density, 3), "1025");
+        assert_eq!(u.name(Q::Immersion), "kg/cm");
+        assert_eq!(u.name(Q::Moment), "kg·cm");
+        assert_eq!(u.name(Q::Mct), "kg·cm/cm");
+        assert!((u.num(0.000021, Q::Mct) - 2.1).abs() < 1e-9);
+        assert_eq!(u.force_power(false), (1e3, "N", "W"));
+        let kw = Units { power: "kW", ..u };
+        assert_eq!(kw.force_power(true), (1.0, "kN", "kW"));
+        let auto = Units::default();
+        assert_eq!(auto.force_power(true), (1e3, "N", "W"));
+        assert_eq!(auto.force_power(false), (1.0, "kN", "kW"));
+        assert_eq!(auto.to_json()["power"], "auto");
+        assert!(Units::from_json(&json!({"power": "hp"})).is_err());
     }
 }

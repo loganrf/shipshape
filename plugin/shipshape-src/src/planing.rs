@@ -266,20 +266,22 @@ pub fn measure(hull: &Hull, lcg: f64) -> Result<Value, PluginError> {
 }
 
 /// The note text.
-pub fn text(title: &str, out: &Value) -> String {
+pub fn text(title: &str, out: &Value, u: crate::units::Units) -> String {
     let i = &out["inputs"];
     let mut t = format!("{title}\nSavitsky (1964); RT B-F = Blount-Fox (1976); τ lim = porpoising limit (Day and Haag). Δ {:.2} t, b {:.3} m, β {:.1}°, LCG {:.3} m from the transom{}\n",
                         host::num(&i["displacement"]), host::num(&i["beam"]), host::num(&i["deadrise"]), host::num(&i["lcg"]),
                         i["vcg"].as_f64().map(|v| format!(", VCG {v:.3} m")).unwrap_or_else(|| ", simple case".into()));
-    t.push_str("V (kn)  CV     Fn∇    τ (°)  τ lim  λ      RT (kN)  RT B-F   PE (kW)  RT/Δ\n");
+    let (k, fu, pu) = crate::resistance::units_for(u, out["rows"].as_array().into_iter().flatten()
+        .filter_map(|r| r["rt"].as_f64()).fold(0.0, f64::max));
+    t.push_str(&format!("V (kn)  CV     Fn∇    τ (°)  τ lim  λ      RT ({fu})  RT B-F   PE ({pu})  RT/Δ\n"));
     let mut notes: Vec<String> = Vec::new();
     for r in out["rows"].as_array().into_iter().flatten() {
         match r["tau"].as_f64() {
             Some(tau) => {
-                let opt = |k: &str, w: usize, dp: usize| r[k].as_f64().map(|v| format!("{v:w$.dp$}")).unwrap_or_else(|| format!("{:>w$}", "-"));
+                let opt = |key: &str, w: usize, dp: usize, s: f64| r[key].as_f64().map(|v| format!("{:w$.dp$}", v * s)).unwrap_or_else(|| format!("{:>w$}", "-"));
                 t.push_str(&format!("{:6.1}  {:5.2}  {}  {tau:5.2}  {}  {:5.2}  {:7.2}  {}  {:7.1}  {:.3}\n", host::num(&r["speed"]),
-                                    host::num(&r["cv"]), opt("fnv", 5, 2), opt("tau_crit", 5, 2), host::num(&r["lam"]),
-                                    host::num(&r["rt"]), opt("rt_bf", 7, 2), host::num(&r["pe"]), host::num(&r["rt_w"])))
+                                    host::num(&r["cv"]), opt("fnv", 5, 2, 1.0), opt("tau_crit", 5, 2, 1.0), host::num(&r["lam"]),
+                                    host::num(&r["rt"]) * k, opt("rt_bf", 7, 2, k), host::num(&r["pe"]) * k, host::num(&r["rt_w"])))
             }
             None => t.push_str(&format!("{:6.1}  {:5.2}  -\n", host::num(&r["speed"]), host::num(&r["cv"]))),
         }

@@ -95,9 +95,10 @@ to Rn approximately 5 × 10⁵ to 3 × 10⁶. Below 1 × 10⁶, a large laminar 
 
 ## Small craft: the units
 
-In the plugin, the note and the drawing of `resistance` use N and W when RT is below 1 kN at
-all speeds, else kN and kW. The note and the drawing of `propulsion` use W when PB is below
-1 kW at all speeds. The note gives ∇ with 4 significant digits and the mass in kg, and S, AT,
+In the plugin, the note and the drawing of `resistance`, `planing` and `cfd` use N and W when RT
+is below 1 kN at all speeds, else kN and kW. The note and the drawing of `propulsion` use W when
+PB is below 1 kW at all speeds. This is the "auto" setting of **Forces and powers** in Drawing
+units: "kN and kW" or "N and W" there sets the units for all speeds. The note gives ∇ with 4 significant digits and the mass in kg, and S, AT,
 ABT and SAPP with 3 or 4 significant digits. The JSON results do not change: they are always
 kN and kW.
 

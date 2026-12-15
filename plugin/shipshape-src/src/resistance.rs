@@ -669,10 +669,11 @@ pub fn measure(hull: &Hull, t: f64, cstern: f64, appendages: &[String], k2: f64,
     Ok(Measured { particulars: p, x_ap: x_ap * 1e-3, x_fp: x_fp * 1e-3, notes })
 }
 
-/// The units of a table of forces (kN) and powers (kW): N and W when the largest force is below
-/// 1 kN (a small craft), else kN and kW. Gives the factor on the kN and kW values and the names.
-pub fn units_for(largest_kn: f64) -> (f64, &'static str, &'static str) {
-    if largest_kn < 1.0 { (1e3, "N", "W") } else { (1.0, "kN", "kW") }
+/// The units of a table of forces (kN) and powers (kW): the power unit of Drawing units, and
+/// with "auto", N and W when the largest force is below 1 kN (a small craft), else kN and kW.
+/// Gives the factor on the kN and kW values and the names.
+pub fn units_for(u: crate::units::Units, largest_kn: f64) -> (f64, &'static str, &'static str) {
+    u.force_power(largest_kn < 1.0)
 }
 
 /// The rows with the forces and powers of `keys` times `k` (for `units_for`).
@@ -702,7 +703,7 @@ pub fn sig(x: f64, n: usize) -> String {
 }
 
 /// The resistance result as text for a note.
-pub fn text(title: &str, method: &str, m: &Value, rows: &[Value], cond: &Value) -> String {
+pub fn text(title: &str, method: &str, m: &Value, rows: &[Value], cond: &Value, u: crate::units::Units) -> String {
     let p = &m["particulars"];
     let n = |v: &Value| host::num(v);
     let mut out = format!("{title} ({method})\n");
@@ -715,7 +716,7 @@ pub fn text(title: &str, method: &str, m: &Value, rows: &[Value], cond: &Value) 
         n(&p["lcb"]), n(&p["cp"]), n(&p["cm"]),
         sig(p["S"].as_f64().unwrap_or(n(&p["s_formula"])), 4), sig(n(&p["at"]), 3), sig(n(&p["abt"]), 3),
         p["ie"].as_f64().unwrap_or(n(&p["ie_formula"])), sig(n(&p["sapp"]), 3), n(&p["k1"])));
-    let (k, fu, pu) = units_for(rows.iter().map(|r| n(&r["rt"])).fold(0.0, f64::max));
+    let (k, fu, pu) = units_for(u, rows.iter().map(|r| n(&r["rt"])).fold(0.0, f64::max));
     let rows = &scaled(rows, &FORCE_KEYS, k);
     let rr = if method.starts_with("Holtrop") { "RW" } else { "RR" };
     out.push_str(&format!("V (kn)  Fn     RF ({fu})  {rr} ({fu})  RTR ({fu})  RA ({fu})  RT ({fu})  PE ({pu})\n"));
@@ -781,8 +782,11 @@ mod tests {
         assert_eq!(sig(0.0077, 4), "0.007700");
         assert_eq!(sig(7.8925, 4), "7.893");
         assert_eq!(sig(1234.6, 4), "1235");
-        assert_eq!(units_for(0.14), (1e3, "N", "W"));
-        assert_eq!(units_for(7.4), (1.0, "kN", "kW"));
+        let u = crate::units::Units::default();
+        assert_eq!(units_for(u, 0.14), (1e3, "N", "W"));
+        assert_eq!(units_for(u, 7.4), (1.0, "kN", "kW"));
+        assert_eq!(units_for(crate::units::Units { power: "W", ..u }, 7.4), (1e3, "N", "W"));
+        assert_eq!(units_for(crate::units::Units { power: "kW", ..u }, 0.14), (1.0, "kN", "kW"));
     }
 
     const HOLTROP: &str = "[[\"L/B = 2.900 is outside the Holtrop-Mennen data (3.9 to 9.5)\", \"B/T = 2.000 is outside the Holtrop-Mennen data (2.1 to 4)\", \"1+k1 = 1.840 is above 1.5, the usual value of ships (T/L = 0.172): RF(1+k1) is probably too high\", \"Rn 0.25·10⁶ is below 1·10⁶: the flow can be laminar on a large part of the hull, and ITTC-1957 is for turbulent flow\"], [\"L/B = 2.900 is outside the Holtrop-Mennen data (3.9 to 9.5)\", \"B/T = 2.000 is outside the Holtrop-Mennen data (2.1 to 4)\", \"1+k1 = 1.840 is above 1.5, the usual value of ships (T/L = 0.172): RF(1+k1) is probably too high\", \"Fn 0.474 is above 0.45: the 1982 wave resistance formula is outside its data\", \"Fn 0.45 is 2.09 kn at this LWL: speeds above it are extrapolated\", \"Rn 0.55·10⁶ is below 1·10⁶: the flow can be laminar on a large part of the hull, and ITTC-1957 is for turbulent flow\"], [\"L/B = 2.900 is outside the Holtrop-Mennen data (3.9 to 9.5)\", \"B/T = 2.000 is outside the Holtrop-Mennen data (2.1 to 4)\", \"1+k1 = 1.840 is above 1.5, the usual value of ships (T/L = 0.172): RF(1+k1) is probably too high\", \"Fn 2.588 is above 0.45: the 1982 wave resistance formula is outside its data\", \"Fn 0.45 is 2.09 kn at this LWL: speeds above it are extrapolated\", \"Fn 2.588 is above 0.5: the resistance hump, trim and sinkage are not in the method; use planing for a planing form, else a tow test or CFD\"]]";
