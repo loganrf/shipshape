@@ -144,7 +144,7 @@ def test_long_note_does_not_fail_the_run(cad, design):
 def test_drawing_units(cad, design):
     """`drawing-units` keeps the units in the design; the drawings use them; SI is the default."""
     res = entry(cad, "drawing-units", length="ft", mass="LT", small_length="in")
-    assert res["drawing_units"] == {"length": "ft", "mass": "LT", "small_length": "in"}
+    assert res["drawing_units"] == {"length": "ft", "mass": "LT", "small_length": "in", "power": "auto"}
     assert res["examples"]["immersion"] == "LT/in" and res["examples"]["mct"] == "LT·ft/in"
     # Loading data that replaces the old data keeps the units.
     shown = entry(cad, "loading-data", data=json.dumps(DATA), mode="replace", note=False)
@@ -157,8 +157,16 @@ def test_drawing_units(cad, design):
     assert len(tanks["drawing"]["sheets"]) == 1
     with pytest.raises(Exception, match="use one of|must be one of"):
         entry(cad, "drawing-units", length="furlong")
-    back = entry(cad, "drawing-units", length="m", mass="t", small_length="mm", design_units="mm")
-    assert back["drawing_units"] == {"length": "m", "mass": "t", "small_length": "mm"}
+    # Small craft: cm, kg, and N and W.
+    small = entry(cad, "drawing-units", length="cm", mass="kg", small_length="mm", power="W", design_units="keep")
+    assert small["drawing_units"] == {"length": "cm", "mass": "kg", "small_length": "mm", "power": "W"}
+    assert small["examples"] == {"length": "cm", "mass": "kg", "small_length": "mm", "area": "cm²", "volume": "cm³",
+                                 "immersion": "kg/cm", "mct": "kg·cm/cm", "moment": "kg·cm"}
+    hydro = entry(cad, "hydro-table", hull=HULL, forward="+X", first_mm=500.0, last_mm=1500.0, count=3, note=False,
+                  draw_table=True)
+    assert hydro["drawing"]["name"]
+    back = entry(cad, "drawing-units", length="m", mass="t", small_length="mm", power="auto", design_units="mm")
+    assert back["drawing_units"] == {"length": "m", "mass": "t", "small_length": "mm", "power": "auto"}
 
 
 def _text_boxes(cad, sheet) -> list[tuple[str, list[float]]]:

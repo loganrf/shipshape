@@ -1,14 +1,14 @@
 //! The units of the entry dialogs (docs/dialogs.md).
 //!
-//! A number in m, t or m² in a dialog follows a unit choice of the same dialog: `length_unit`
-//! (m, ft), `mass_unit` (t, kg, LT) or `area_unit` (m², ft²). `plugin/dialogs.py` writes these
+//! A number in m, t, m² or kW in a dialog follows a unit choice of the same dialog: `length_unit`
+//! (m, cm, ft), `mass_unit` (t, kg, LT), `area_unit` (m², cm², ft²) or `power_unit` (kW, W). `plugin/dialogs.py` writes these
 //! fields into plugin.json, and the table `dialog_units.json` of the fields that follow each choice.
 //!
 //! - `update_fields` is the dialog hook: it gives each unit choice the units of the entry
 //!   Drawing units as its default, and the inputs of the last run (kept by `remember`) as the
 //!   defaults of the other fields. In Drawing units itself, it gives the settings of the design.
-//! - `normalize` changes the numbers of a run back to m, t and m² before the entry uses them.
-//!   When a unit choice is not in the parameters, the numbers are already in m, t and m².
+//! - `normalize` changes the numbers of a run back to m, t, m² and kW before the entry uses them.
+//!   When a unit choice is not in the parameters, the numbers are already in m, t, m² and kW.
 
 use serde_json::{Map, Value, json};
 
@@ -24,8 +24,11 @@ fn table() -> Value {
 /// The factor from `unit` to the base unit of the choice `field`.
 fn factor(field: &str, unit: &str) -> Option<f64> {
     match (field, unit) {
-        ("length_unit", "m") | ("mass_unit", "t") | ("area_unit", "m²") => Some(1.0),
+        ("length_unit", "m") | ("mass_unit", "t") | ("area_unit", "m²") | ("power_unit", "kW") => Some(1.0),
         ("length_unit", "ft") => Some(FT),
+        ("length_unit", "cm") => Some(0.01),
+        ("area_unit", "cm²") => Some(1e-4),
+        ("power_unit", "W") => Some(1e-3),
         ("mass_unit", "kg") => Some(1e-3),
         ("mass_unit", "LT") => Some(LONG_TON),
         ("area_unit", "ft²") => Some(FT * FT),
@@ -34,8 +37,9 @@ fn factor(field: &str, unit: &str) -> Option<f64> {
 }
 
 /// The unit choices for the units of the drawings.
-fn choices(u: Units) -> [(&'static str, &'static str); 3] {
-    [("length_unit", u.length), ("mass_unit", u.mass), ("area_unit", if u.length == "ft" { "ft²" } else { "m²" })]
+fn choices(u: Units) -> [(&'static str, &'static str); 4] {
+    let area = match u.length { "ft" => "ft²", "cm" => "cm²", _ => "m²" };
+    [("length_unit", u.length), ("mass_unit", u.mass), ("area_unit", area), ("power_unit", if u.power == "W" { "W" } else { "kW" })]
 }
 
 /// The settings of the entry Drawing units: the units, and if the dialogs remember the inputs.
@@ -66,7 +70,7 @@ const FORGET: [&str; 6] = ["remove", "action", "mode", "data", "write_files", "w
 const EDITS: [&str; 4] = ["hull-setup", "hull-loft", "lines-drawing", "arrangement-drawing"];
 const KEPT: &str = "inputs/";
 
-/// Keeps the inputs `p` (in m, t and m²) of a run of `entry` in the design, for the next dialog.
+/// Keeps the inputs `p` (in m, t, m² and kW) of a run of `entry` in the design, for the next dialog.
 pub fn remember(entry: &str, p: &Value, reply: &Value) -> Result<(), PluginError> {
     let shown = EDITS.contains(&entry) || p["note"].as_bool().unwrap_or(true)
         || reply.get("drawing").is_some_and(|d| !d.is_null());
@@ -96,7 +100,7 @@ pub fn update_fields(entry: &str, values: &str) -> Result<String, PluginError> {
     if entry == "drawing-units" {
         // The dialog opens with the settings that the design has now.
         return Ok(json!({"length": {"default": units.length}, "mass": {"default": units.mass},
-                         "small_length": {"default": units.small}, "remember_inputs": {"default": remember}}).to_string());
+                         "small_length": {"default": units.small}, "power": {"default": units.power}, "remember_inputs": {"default": remember}}).to_string());
     }
     let t = table();
     let empty = json!({});
@@ -168,7 +172,7 @@ fn scale_list(text: &str, k: f64) -> String {
         .join(" ")
 }
 
-/// The numbers of the run `p` of `entry` in m, t and m².
+/// The numbers of the run `p` of `entry` in m, t, m² and kW.
 pub fn normalize(entry: &str, p: &mut Value) -> Result<(), PluginError> {
     let t = table();
     let Some(fields) = t[entry].as_object() else { return Ok(()) };

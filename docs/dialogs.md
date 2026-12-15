@@ -88,14 +88,15 @@ There are two kinds of number with a unit in the dialogs:
 - **A length in mm** (drafts, Lpp, spacings, plate thicknesses, origin): SolidCraft shows it in
   the design's units (Design units in SolidCraft), and you can type a unit or arithmetic, for
   example `12 ft` or `3/8 in`. The plugin gets mm.
-- **A number in m, t or m²** (main dimensions, centres, masses, areas): the number follows a
-  unit choice in the **Units** section of the same dialog:
+- **A number in m, t, m² or kW** (main dimensions, centres, masses, areas, powers): the number
+  follows a unit choice in the **Units** section of the same dialog:
 
   | Choice | Values | Its default |
   | --- | --- | --- |
-  | **Lengths** (`length_unit`) | m, ft | **Lengths, heights and centres** of Drawing units |
+  | **Lengths** (`length_unit`) | m, cm, ft | **Lengths, heights and centres** of Drawing units |
   | **Masses** (`mass_unit`) | t, kg, LT | **Masses and displacement** of Drawing units |
-  | **Areas** (`area_unit`) | m², ft² | ft² when the lengths are in ft, else m² |
+  | **Areas** (`area_unit`) | m², cm², ft² | ft² when the lengths are in ft, cm² when they are in cm, else m² |
+  | **Powers** (`power_unit`) | kW, W | W when **Forces and powers** of Drawing units is "N and W", else kW |
 
   The dialog shows the unit after each number. Run **Drawing units** once, and the dialogs
   use its units. You can change a unit choice for one run.
@@ -106,7 +107,7 @@ decks, arrangement sections) follow **Lengths** too. The line under the field te
 These fields do not change: water and content density (t/m³), free surface moment (t·m),
 speeds (kn), angles (°), percentages, and the mass of an assembly mass item (kg).
 
-The calculations, the replies and the notes stay in SI.
+The calculations, the replies and the notes stay in SI. The lengths of the notes stay in m.
 
 ### Scripts and agents
 
