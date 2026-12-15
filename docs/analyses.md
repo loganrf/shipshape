@@ -1,6 +1,6 @@
 # Analyses and inputs
 
-As of 15 Dec 2026 (plugin 0.5.0, Python package 0.5.0, SolidCraft 0.62 and 0.64).
+As of 15 Dec 2026 (plugin 0.5.1, Python package 0.5.1, SolidCraft 0.62 and 0.65).
 
 This reference gives, for each analysis: what it calculates, its inputs, its outputs, the
 method and the limits. For the order of the steps, see [workflows.md](workflows.md). The field
