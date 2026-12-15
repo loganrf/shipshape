@@ -1,0 +1,10 @@
+{
+  "entry": "loading-report",
+  "design": "barge-damage.sc",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "forward": "+X", "note": false, "booklet": true,
+             "write_files": false},
+  "expect": {
+    "reply": {"result": {"booklet": {"written": false, "pages": 7, "file": "stability-booklet.pdf"}}},
+    "model": {"body_count": 1}
+  }
+}

@@ -430,8 +430,11 @@ is the height above the lowest point of the tank, with the ship upright.
 | Condition | **Loading condition** | All |
 | Drawing | **Drawing: table** | Off |
 
+| Stability booklet | **Stability booklet (PDF)**, **Criteria**, **Booklet: damage cases**, **Booklet file name** | Off |
+
 **Outputs:** Δ, LCG, TCG, KG and FSM of each condition. A tank level comes from an Illinois
-search on the tank volume.
+search on the tank volume. With the booklet: one drawing and one PDF of all the sheets
+([booklet.md](booklet.md)).
 
 ## 14. Lightship and KG estimate
 

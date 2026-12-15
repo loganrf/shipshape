@@ -248,13 +248,16 @@
     "cf_step": {"type": "string", "title": "Step", "default": "case", "oneOf": [{"const": "case", "title": "Make the OpenFOAM case (meshes and runs)"}, {"const": "import", "title": "Read the results of a case (RT, CT, mesh study)"}]},
     "iso_data": {"type": "string", "title": "ISO 12217 inputs (JSON)", "default": "", "description": "The iso12217 object: part, option, crew_limit, conditions, crew_area, openings, windage, recesses, sail data (see docs/iso12217.md). Blank: use the inputs kept in the design."},
     "iso_heel_max": {"type": "number", "title": "Last heel (blank: 70° for part 1, 180° for part 2)", "minimum": 0, "maximum": 180, "unit": "°"},
+    "booklet": {"type": "boolean", "title": "Stability booklet (PDF)", "default": false, "description": "Also make the stability booklet: cover and particulars, hydrostatic table, KN table, tank tables, the loading conditions, the GZ curve and criteria of each condition. One drawing, written as a PDF to the export folder. A long job."},
+    "booklet_damage": {"type": "boolean", "title": "Booklet: damage cases", "default": false, "description": "Put each damage case in the booklet, at the condition with the largest displacement (46 CFR 42.20-12)."},
+    "booklet_name": {"type": "string", "title": "Booklet file name (no extension)", "default": "stability-booklet", "maxLength": 64},
     "length_unit": {"type": "string", "title": "Lengths", "default": "m", "description": "The unit of the numbers that show it. The default comes from the entry Drawing units.", "oneOf": [{"const": "m", "title": "m"}, {"const": "ft", "title": "ft"}]},
     "mass_unit": {"type": "string", "title": "Masses", "default": "t", "description": "The unit of the numbers that show it. The default comes from the entry Drawing units.", "oneOf": [{"const": "t", "title": "t"}, {"const": "kg", "title": "kg"}, {"const": "LT", "title": "LT (long ton)"}]},
     "area_unit": {"type": "string", "title": "Areas", "default": "m²", "description": "The unit of the numbers that show it. The default comes from the entry Drawing units.", "oneOf": [{"const": "m²", "title": "m²"}, {"const": "ft²", "title": "ft²"}]}
   },
   "runtime": {
     "module": "shipshape.wasm",
-    "commands": ["body.rename", "component.list", "component.metadata", "component.metadata.set", "component.properties", "construct.plane.offset", "document.inspect", "document.units", "drawing.create", "drawing.delete", "drawing.list", "drawing.open", "drawing.sheet.add", "drawing.sheet.set", "drawing.symbol.define", "drawing.symbol.place", "drawing.view.base", "drawing.view.section", "edit.checkpoint", "edit.restore_checkpoint", "inspect.classify_points", "inspect.measure", "inspect.silhouette", "model.faces", "model.mesh", "note.add", "note.list", "note.update", "parameters.add", "parameters.change", "parameters.list", "sketch.create", "sketch.delete", "sketch.finish", "sketch.inspect", "sketch.line", "sketch.point", "sketch.spline.control_point", "sketch.spline.fit_point", "solid.box", "solid.combine", "solid.extrude", "solid.loft", "solid.mirror", "solid.remove", "solid.split_body", "storage.delete_blob", "storage.get", "storage.set", "timeline.delete", "timeline.dependents", "timeline.edit", "timeline.group", "timeline.inspect", "timeline.move_many", "timeline.rename"],
+    "commands": ["body.rename", "component.list", "component.metadata", "component.metadata.set", "component.properties", "construct.plane.offset", "document.inspect", "document.units", "drawing.create", "drawing.delete", "drawing.export", "drawing.list", "drawing.open", "drawing.sheet.add", "drawing.sheet.set", "drawing.symbol.define", "drawing.symbol.place", "drawing.symbol.placed.delete", "drawing.view.base", "drawing.view.section", "edit.checkpoint", "edit.restore_checkpoint", "inspect.classify_points", "inspect.measure", "inspect.silhouette", "model.faces", "model.mesh", "note.add", "note.list", "note.update", "parameters.add", "parameters.change", "parameters.list", "sketch.create", "sketch.delete", "sketch.finish", "sketch.inspect", "sketch.line", "sketch.point", "sketch.spline.control_point", "sketch.spline.fit_point", "solid.box", "solid.combine", "solid.extrude", "solid.loft", "solid.mirror", "solid.remove", "solid.split_body", "storage.delete_blob", "storage.get", "storage.set", "timeline.delete", "timeline.dependents", "timeline.edit", "timeline.group", "timeline.inspect", "timeline.move_many", "timeline.rename"],
     "entries": [
       {
         "name": "hull-setup",
@@ -923,8 +926,13 @@
             "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Hull"},
             "density": {"$ref": "#/$defs/density"},
             "condition": {"$ref": "#/$defs/report_condition", "x-solidcraft-section": "Conditions"},
+            "booklet": {"$ref": "#/$defs/booklet", "x-solidcraft-section": "Stability booklet"},
+            "criteria": {"$ref": "#/$defs/criteria", "x-solidcraft-visible-when": {"field": "booklet", "eq": true}},
+            "booklet_damage": {"$ref": "#/$defs/booklet_damage", "x-solidcraft-visible-when": {"field": "booklet", "eq": true}},
+            "name": {"$ref": "#/$defs/booklet_name", "x-solidcraft-visible-when": {"field": "booklet", "eq": true}},
             "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
             "draw_table": {"$ref": "#/$defs/draw_table"},
+            "write_files": {"$ref": "#/$defs/write_files", "x-solidcraft-visible-when": {"field": "booklet", "eq": true}},
             "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
             "up": {"$ref": "#/$defs/up"},
             "origin_x_mm": {"$ref": "#/$defs/origin_x"},

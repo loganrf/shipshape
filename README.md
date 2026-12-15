@@ -74,6 +74,7 @@ Q-01 to Q-08. The 100 ft hull ([docs/hull-100ft.md](docs/hull-100ft.md)) answers
 | DS-06 | `damage.margin_line`, `floodable_length`, `shipshape floodable`: the margin line and the floodable length curve for one or more permeabilities | Done (v0.5.0, steps D2 and D3: Python and the plugin entry `damage-stability`; V-21 passes) |
 | IS-01 | `iso12217.assess_part1`, `shipshape iso12217`, plugin `iso-12217`: ISO 12217-1:2015 by calculation (non-sailing boats, 6 m to 24 m): Annex A downflooding height, φDA, the simplified offset-load test, wind and roll (A1, A2), righting limits, wind heel, recess size; the design category that the calculated tests give. See [docs/iso12217.md](docs/iso12217.md) | Done (v0.5.0, step I1); plugin entry `iso-12217` |
 | IS-03 | `iso12217.assess_part2`, `stix`: ISO 12217-2:2013 by calculation (sailing monohulls, options 1, 2, 5, 6): Annex A, φD, recess size, righting energy, φV, STIX, wind stiffness | Done (v0.5.0, step I2); plugin entry `iso-12217` |
+| SB-01 | Plugin `loading-report` with **Stability booklet (PDF)**: one drawing and one PDF with the cover, hydrostatics, KN table, tank tables, the conditions with GZ and criteria, and the damage cases. See [docs/booklet.md](docs/booklet.md) | Done (v0.5.0, step B1: plugin only) |
 | Phase 2, next step 4 | `lightship.estimate`, `shipshape lightship`: an early lightship weight and KG estimate from the plating areas of the hull | Done |
 
 The analysis cuts the hull at the waterplane with `solid.split_body` and measures the submerged

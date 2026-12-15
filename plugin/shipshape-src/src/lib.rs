@@ -40,6 +40,7 @@ wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
 
 pub mod assembly;
 pub mod bonjean;
+pub mod booklet;
 pub mod cfd;
 pub mod compare;
 pub mod criteria;
@@ -47,6 +48,7 @@ pub mod damage;
 pub mod dialog;
 pub mod draw;
 pub mod export;
+pub mod fonts;
 pub mod frame;
 pub mod host;
 pub mod hull;
@@ -56,6 +58,7 @@ pub mod lines;
 pub mod loading;
 pub mod mesh;
 pub mod note;
+pub mod pdf;
 pub mod plots;
 pub mod propulsion;
 pub mod resistance;
@@ -1261,6 +1264,9 @@ fn loading_report(p: &Value) -> Result<Value, PluginError> {
         show_note(note::REPORT, &format!("{}\n{}", note::REPORT, text.trim_end()), &whole)?;
     }
     res["drawing"] = json!(plots::loading(p, &res, &hull.bodies.join(", "))?);
+    if p["booklet"].as_bool().unwrap_or(false) {
+        res["booklet"] = booklet::make(p, &hull)?;
+    }
     Ok(res)
 }
 

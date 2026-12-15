@@ -173,6 +173,7 @@ LAYOUT = {
     "loading-report": [
         ("Hull", ["hull", "density"]),
         ("Conditions", ["condition"]),
+        ("Stability booklet", ["booklet", "criteria", "booklet_damage", "name"]),
     ],
     "export-cfd": [
         ("Hull", ["hull", "density"]),
@@ -237,6 +238,7 @@ VISIBLE_WHEN = {
     "planing": {"displacement_t": NO_CONDITION, "lcg_m": NO_CONDITION},
     "cfd-case": {"draft_mm": NO_CONDITION, "design_speed_kn": {"field": "mesh_study", "eq": True}},
     "cfd-import": {"draft_mm": NO_CONDITION},
+    "loading-report": {k: {"field": "booklet", "eq": True} for k in ["criteria", "booklet_damage", "name", "write_files"]},
     "bonjean": {"paper": {"field": "draw", "eq": True}, "table": {"field": "draw", "eq": True}},
     "cfd": {**{k: {"field": "step", "eq": "case"} for k in ["speeds", "iterations", "processors", "cells_per_length",
                                                            "hull_level", "layers", "full_width", "chord_mm",
