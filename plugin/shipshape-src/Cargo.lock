@@ -187,7 +187,7 @@ dependencies = [
 
 [[package]]
 name = "shipshape-src"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "miniz_oxide",
  "serde_json",

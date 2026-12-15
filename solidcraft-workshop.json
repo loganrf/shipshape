@@ -3,7 +3,7 @@
   "id": "shipshape",
   "name": "Shipshape",
   "kind": "plugin",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "licence": "MIT",
   "min_app_version": "0.65.0",
   "summary": "Naval architecture on a hull body: hydrostatics, stability criteria, resistance, propulsion, planing, and lines plan and tank drawings.",
@@ -41,7 +41,7 @@
   ],
   "files": [
     {
-      "asset": "shipshape-0.5.2.zip",
+      "asset": "shipshape-0.6.0.zip",
       "role": "package"
     },
     {
