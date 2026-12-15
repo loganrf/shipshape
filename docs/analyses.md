@@ -183,6 +183,13 @@ TPC, MCT, WSA, LWL, BWL, Am, Cb, Cp, Cm, Cwp, and notes. Python writes CSV or JS
 - Awp, LCF, IT and IL: the cut face, through a thin prism extruded from it.
 - MCT = Δ·BMl / (100·L). BMl takes the place of GMl. L is `--lpp`, else LWL.
 - WSA: the wetted faces, without the waterplane.
+- LWL and BWL: the length and breadth of the waterplane at each draft (the extents of the cut
+  face). Cb = ∇/(LWL·BWL·T) and Cwp = Awp/(LWL·BWL) use them. Thus a hull that is narrower
+  above a draft than below it can have Cb above 1.
+
+The plugin also checks the table and gives notes (the reply's `notes`, the design note, and a
+short "Check:" line under the drawing title). See
+[validity.md, "Hydrostatic table"](validity.md#hydrostatic-table-plugin).
 
 ## 4. Bonjean curves
 

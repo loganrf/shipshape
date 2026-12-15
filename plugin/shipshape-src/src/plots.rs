@@ -54,6 +54,14 @@ pub fn hydro(p: &Value, out: &Value, hull: &Hull, whole: &[Body]) -> Result<Opti
     if side {
         title.push_str(&side_view(p, &rows, hull, whole, &sheet, band, &mut art, u)?);
     }
+    // The checks of the table, in short, under the title (the design note has them in full).
+    for (i, n) in arr(&out["notes"]).iter().filter_map(|n| n.as_str()).take(3).enumerate() {
+        let first = n.split(". ").next().unwrap_or(n).trim_end_matches('.');
+        art.text([18.0, 277.5 - 3.2 * i as f64], &format!("Check: {first}."), CAP_SMALL, "left");
+    }
+    // Drafts too shallow to use set the scale of the curves (BMt goes to infinity at the keel).
+    let skip = crate::hydro::shallow_rows(&rows, crate::hydro::z_range(&hull.frame, whole));
+    let deep = if skip < rows.len() { &rows[skip..] } else { &rows[..] };
     if curves {
         let r = if tab { right } else { whole_w };
         // Each quantity as a part of its largest value, so that all fit on one scale (curves of form).
@@ -64,10 +72,10 @@ pub fn hydro(p: &Value, out: &Value, hull: &Hull, whole: &[Body]) -> Result<Opti
             ("tpc", tpc, Q::Immersion, 3), ("mct", "MCT", Q::Mct, 3),
         ];
         let series: Vec<Series> = qty.iter().enumerate().map(|(i, (k, name, q, dp))| {
-            let top = rows.iter().map(|r| f(&r[*k]).abs()).fold(0.0, f64::max).max(1e-12);
+            let top = deep.iter().map(|r| f(&r[*k]).abs()).fold(0.0, f64::max).max(1e-12);
             Series {
-                label: format!("{name} (max {})", u.with(top, *q, *dp)),
-                points: rows.iter().map(|r| [f(&r[*k]) / top, u.num(f(&r["draft"]), Q::Len)]).collect(),
+                label: format!("{name} (max {})", u.with_sig(top, *q, *dp)),
+                points: deep.iter().map(|r| [f(&r[*k]) / top, u.num(f(&r["draft"]), Q::Len)]).collect(),
                 kind: "visible",
                 label_at: Some((i as f64 + 0.5) / 8.0),
             }
@@ -139,7 +147,7 @@ fn side_view(p: &Value, rows: &[Value], hull: &Hull, whole: &[Body], sheet: &Val
         let t = f(&q["draft"]) * 1e3;
         art.line(&[paper(u0 - over, t), paper(u1 + over, t)], "thin");
         art.line(&[[end_x, *w], [label_x - 1.0, *y]], "thin");
-        art.text([label_x, *y], &format!("{}  T {}", u.with(f(&q["displacement"]), Q::Mass, 0), u.with(t * 1e-3, Q::Len, 3)), CAP_SMALL, "left");
+        art.text([label_x, *y], &format!("{}  T {}", u.with_sig(f(&q["displacement"]), Q::Mass, 0), u.with(t * 1e-3, Q::Len, 3)), CAP_SMALL, "left");
     }
     let dwl_t = p["dwl_t"].as_f64().unwrap_or(0.0);
     let mut note = String::new();
@@ -147,10 +155,17 @@ fn side_view(p: &Value, rows: &[Value], hull: &Hull, whole: &[Body], sheet: &Val
         match at(dwl_t) {
             Some(t) => {
                 art.line(&[paper(u0 - 2.0 * over, t), paper(u1 + over, t)], "visible");
-                art.text([paper(u0 - 2.0 * over, 0.0)[0] - 1.0, paper(0.0, t)[1]], &format!("DWL {}\nT {}", u.with(dwl_t, Q::Mass, 0), u.with(t * 1e-3, Q::Len, 3)), CAP_SMALL, "right");
-                note = format!(" DWL for {} at T {}.", u.with(dwl_t, Q::Mass, 2), u.with(t * 1e-3, Q::Len, 3));
+                art.text([paper(u0 - 2.0 * over, 0.0)[0] - 1.0, paper(0.0, t)[1]], &format!("DWL {}\nT {}", u.with_sig(dwl_t, Q::Mass, 0), u.with(t * 1e-3, Q::Len, 3)), CAP_SMALL, "right");
+                note = format!(" DWL for {} at T {}, freeboard to the top of the hull {}.", u.with_sig(dwl_t, Q::Mass, 2),
+                               u.with(t * 1e-3, Q::Len, 3), u.with_sig((z1 - t) * 1e-3, Q::Len, 3));
+                if let Some(i) = crate::hydro::awp_peak(rows) {
+                    let tp = f(&rows[i]["draft"]);
+                    if t * 1e-3 > tp {
+                        note.push_str(&format!(" The DWL is above the widest waterplane (T {}).", u.with(tp, Q::Len, 3)));
+                    }
+                }
             }
-            None => note = format!(" No DWL: {} is not in the range of the table (0 to {}).", u.with(dwl_t, Q::Mass, 2), u.with(curve.last().unwrap().1, Q::Mass, 1)),
+            None => note = format!(" No DWL: {} is not in the range of the table (0 to {}).", u.with_sig(dwl_t, Q::Mass, 2), u.with_sig(curve.last().unwrap().1, Q::Mass, 1)),
         }
     }
     Ok(note)

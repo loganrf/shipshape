@@ -160,13 +160,73 @@ impl Units {
         }
     }
 
-    /// A column of a table: the key of each row, in the unit of the sheet.
+    /// A column of a table: the key of each row, in the unit of the sheet. The decimal places
+    /// are at least `dp` (in the base unit), and enough to show the largest value of the column
+    /// with 3 significant figures: on a small craft, Δ in t or MCT in t·m/cm is a small number
+    /// and a fixed format shows only zeros.
     pub fn col(self, rows: &[Value], key: &str, q: Q, dp: usize) -> Vec<String> {
-        rows.iter().map(|r| self.cell(&r[key], q, dp)).collect()
+        let d = col_dp(rows.iter().filter_map(|r| r[key].as_f64()).map(|v| v * self.k(q)), self.dp(q, dp));
+        rows.iter().map(|r| match r[key].as_f64() {
+            Some(x) => cell(&json!(x * self.k(q)), d),
+            None => cell(&r[key], d),
+        }).collect()
     }
+
+    /// As `with`, with enough decimal places to show 3 significant figures.
+    pub fn with_sig(self, v: f64, q: Q, dp: usize) -> String {
+        let x = v * self.k(q);
+        format!("{} {}", cell(&json!(x), sig_dp(x.abs(), self.dp(q, dp))), self.name(q))
+    }
+}
+
+/// The decimal places for a column of values: at least `dp`, enough to show the largest value
+/// with 3 significant figures and the smallest value that is not 0 with 2, at most `MAX_DP`.
+pub fn col_dp(values: impl Iterator<Item = f64>, dp: usize) -> usize {
+    let (lo, hi) = values.map(f64::abs).filter(|v| v.is_finite() && *v > 0.0)
+        .fold((f64::INFINITY, 0.0f64), |a, v| (a.0.min(v), a.1.max(v)));
+    // 2 figures for the smallest: as 3 figures for a value 10 times larger.
+    sig_dp(hi, dp).max(if lo.is_finite() { sig_dp(lo * 10.0, dp) } else { dp })
+}
+
+/// The most decimal places that `sig_dp` gives.
+pub const MAX_DP: usize = 6;
+
+/// The decimal places to show `v` (not below 0) with 3 significant figures, at least `dp`, at
+/// most `MAX_DP`. A value of 0 (or not a number) keeps `dp`.
+pub fn sig_dp(v: f64, dp: usize) -> usize {
+    if !(v.is_finite() && v > 0.0) {
+        return dp;
+    }
+    let need = 2 - v.log10().floor() as i64;
+    dp.max(need.clamp(0, MAX_DP as i64) as usize).min(MAX_DP.max(dp))
 }
 
 /// The units in the design (SI if there are none).
 pub fn load() -> Result<Units, PluginError> {
     Units::from_json(&loading::load()?["drawing_units"])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn small_values_keep_three_figures() {
+        assert_eq!(sig_dp(0.025, 2), 4);
+        assert_eq!(sig_dp(5.43, 2), 2);
+        assert_eq!(sig_dp(1234.0, 2), 2);
+        assert_eq!(sig_dp(0.0, 3), 3);
+        assert_eq!(sig_dp(1e-12, 2), MAX_DP);
+        let u = Units::default();
+        // The drone hull: Δ 0.025 t and MCT 0.0008 t·m/cm gave 0.03 and 0.000.
+        let rows = vec![json!({"d": 0.0005, "mct": 0.0}), json!({"d": 0.025, "mct": 0.0008})];
+        assert_eq!(u.col(&rows, "d", Q::Mass, 2), ["0.00050", "0.02500"]);
+        // BMl: a large value at a shallow draft does not hide the small ones.
+        assert_eq!(col_dp([210.0, 0.21, 0.06].into_iter(), 2), 3);
+        assert_eq!(u.col(&rows, "mct", Q::Mct, 3), ["0.000000", "0.000800"]);
+        // kg: TPC 0.51 and 2.26 kg/cm were 1 and 2 (no decimals).
+        let kg = Units { mass: "kg", ..u };
+        assert_eq!(kg.col(&[json!({"t": 0.000513}), json!({"t": 0.00226})], "t", Q::Immersion, 3), ["0.51", "2.26"]);
+        assert_eq!(kg.with_sig(0.025, Q::Mass, 0), "25.0 kg");
+    }
 }
