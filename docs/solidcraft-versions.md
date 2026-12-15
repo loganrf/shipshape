@@ -1,6 +1,6 @@
 # SolidCraft versions
 
-As of 14 Dec 2026 (Shipshape 0.4.1). Shipshape supports SolidCraft 0.62 and 0.64.
+As of 15 Dec 2026 (Shipshape 0.5.0). Shipshape supports SolidCraft 0.62 and 0.64.
 
 SolidCraft makes a new release almost every day. Shipshape supports a small set of these
 versions. For each supported version, the release has one plugin package.
