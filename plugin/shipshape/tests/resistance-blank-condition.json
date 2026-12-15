@@ -1,0 +1,7 @@
+{
+  "entry": "resistance",
+  "design": "hull-100ft.sc",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "draft_mm": 1200, "condition": " ", "forward": "+Y",
+             "speed_first_kn": 5, "speed_last_kn": 9, "speed_count": 3, "note": false},
+  "expect": {"reply": {"result": {"used": {"T": 1.2}}}}
+}
