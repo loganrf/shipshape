@@ -49,8 +49,6 @@ LISTS = {"custom_stations", "waterlines", "buttocks", "bulkheads", "inner_decks"
 # Entries with a dialog hook but no unit choices: Drawing units shows the units that the design has.
 HOOK_ONLY = {"drawing-units"}
 
-NO_CONDITION = {"field": "condition", "eq": ""}
-
 # entry: [(heading, [field, ...]), ...]. RESULTS and AXES are added for the fields they name.
 LAYOUT = {
     "hull-setup": [
@@ -85,14 +83,14 @@ LAYOUT = {
     ],
     "resistance": [
         ("Hull and method", ["hull", "density", "method", "stern"]),
-        ("Draft or loading", ["condition", "draft_mm"]),
+        ("Draft or loading", ["draft_mm", "condition"]),
         ("Speeds", ["speed_first_kn", "speed_last_kn", "speed_count", "hull_speed", "cruise_speed_kn", "top_speed_kn"]),
         ("Appendages", ["appendages", "sapp_m2", "k2"]),
         ("Holtrop formulas in place of measured values", ["ie_formula", "s_formula"]),
     ],
     "propulsion": [
         ("Hull and method", ["hull", "density", "method", "stern"]),
-        ("Draft or loading", ["condition", "draft_mm"]),
+        ("Draft or loading", ["draft_mm", "condition"]),
         ("Speeds", ["speed_first_kn", "speed_last_kn", "speed_count", "hull_speed", "cruise_speed_kn", "top_speed_kn", "design_speed_kn"]),
         ("Appendages", ["appendages", "sapp_m2", "k2"]),
         ("Holtrop formulas in place of measured values", ["ie_formula", "s_formula"]),
@@ -111,7 +109,7 @@ LAYOUT = {
     "cfd": [
         ("Step", ["step"]),
         ("Hull", ["hull", "density"]),
-        ("Draft or loading", ["condition", "draft_mm"]),
+        ("Draft or loading", ["draft_mm", "condition"]),
         ("Runs", ["speeds", "name", "iterations", "processors"]),
         ("Mesh", ["cells_per_length", "hull_level", "layers", "full_width", "chord_mm", "mesh_study", "design_speed_kn"]),
         (RESULTS, ["note", "draw_chart", "draw_table", "write_files"]),
@@ -133,16 +131,6 @@ LAYOUT = {
         ("Hull", ["hull", "density"]),
         ("Inputs", ["data", "heel_max_deg", "heel_step_deg"]),
         ("Reference lengths", ["x_ref_mm", "lpp_mm"]),
-    ],
-    "cfd-case": [
-        ("Hull", ["hull", "density"]),
-        ("Draft or loading", ["condition", "draft_mm"]),
-        ("Runs", ["speeds", "name", "iterations", "processors"]),
-        ("Mesh", ["cells_per_length", "hull_level", "layers", "full_width", "chord_mm", "mesh_study", "design_speed_kn"]),
-    ],
-    "cfd-import": [
-        ("Case", ["name"]),
-        ("Holtrop at the same speeds", ["hull", "density", "condition", "draft_mm"]),
     ],
     "weight-item": [
         ("Item", ["name", "group", "remove"]),
@@ -227,27 +215,22 @@ LAYOUT = {
 }
 
 # Fields that show only when they apply (`x-solidcraft-visible-when`). A hidden field is not sent:
-# the plugin uses its default.
+# the plugin uses its default. A condition names only a check box or a choice (oneOf), never a
+# text field: the draft, displacement and centres were hidden when the loading condition text
+# was not exactly empty (a space, or a condition kept from an earlier run), and the dialog then
+# had no draft (v0.5.1). These fields now always show; a loading condition overrides them.
 VISIBLE_WHEN = {
     "hull-setup": {"bilge_radius_m": {"field": "section", "eq": "round-bilge"},
                    "chine_height_m": {"field": "section", "in": ["single-chine", "double-chine"]}},
     "hydro-table": {"side": {"field": "draw_side", "eq": True}, "dwl_t": {"field": "draw_side", "eq": True}},
-    "stab-gz": {k: NO_CONDITION for k in ["displacement_t", "kg_m", "lcg_m", "tcg_m", "fsm_tm"]},
-    "resistance": {"draft_mm": NO_CONDITION},
-    "propulsion": {"draft_mm": NO_CONDITION},
-    "planing": {"displacement_t": NO_CONDITION, "lcg_m": NO_CONDITION},
-    "cfd-case": {"draft_mm": NO_CONDITION, "design_speed_kn": {"field": "mesh_study", "eq": True}},
-    "cfd-import": {"draft_mm": NO_CONDITION},
     "loading-report": {k: {"field": "booklet", "eq": True} for k in ["criteria", "booklet_damage", "name", "write_files"]},
     "bonjean": {"paper": {"field": "draw", "eq": True}, "table": {"field": "draw", "eq": True}},
     "cfd": {**{k: {"field": "step", "eq": "case"} for k in ["speeds", "iterations", "processors", "cells_per_length",
                                                            "hull_level", "layers", "full_width", "chord_mm",
                                                            "mesh_study", "write_files"]},
             "design_speed_kn": {"all": [{"field": "step", "eq": "case"}, {"field": "mesh_study", "eq": True}]},
-            "draft_mm": NO_CONDITION,
             "draw_chart": {"field": "step", "eq": "import"}, "draw_table": {"field": "step", "eq": "import"}},
-    "damage-stability": {**{k: {"all": [{"field": "analysis", "eq": "floodable"}, NO_CONDITION]}
-                            for k in ["displacement_t", "lcg_m", "kg_m"]},
+    "damage-stability": {**{k: {"field": "analysis", "eq": "floodable"} for k in ["displacement_t", "lcg_m", "kg_m"]},
                          **{k: {"field": "analysis", "eq": "damage"} for k in ["case", "heel_max_deg", "heel_step_deg", "flooding"]},
                          **{k: {"field": "analysis", "eq": "floodable"} for k in ["permeability", "centres", "margin_mm"]}},
     "baseline": {"conditions": {"field": "action", "eq": "save"}, "criteria": {"field": "action", "eq": "save"},
@@ -270,7 +253,7 @@ DEF_FIXES = {
     "pr_aux": ("Other loads on the same fuel", "kW"),
     "pr_reserve": ("Fuel reserve", "%"),
     "pr_margin": ("Sea margin on the brake power for the range", "%"),
-    "pl_lcg": ("LCG from AP (no hull: from the transom)", "m"),
+    "pl_lcg": ("LCG from AP (no hull: from the transom; when no loading condition)", "m"),
     "pl_vcg": ("VCG above the keel (0: the KG of the condition, or the simple case)", "m"),
     "pl_f": ("Thrust line below G (general case)", "m"),
     "pl_eps": ("Thrust line angle to the keel (general case)", "°"),
@@ -283,6 +266,9 @@ DEF_FIXES = {
     "ga_sections": ("Sections from AP, with spaces between (blank: one at the middle; none: no sections)", None),
     "as_mass": ("Mass of a mass item (one placement)", "kg"),
     "as_cap": ("Top of an open deck above the baseline (empty: closed deck)", None),
+    "lcg": ("LCG from AP (blank: upright LCB; when no loading condition)", None),
+    "tcg": ("TCG, + to port (when no loading condition)", None),
+    "fsm": ("Free surface moment (when no loading condition)", None),
     "cmp_draft": ("Flag: draft change above this (no reference)", None),
     "pr_max_power": ("Installed brake power of all engines or motors (blank: no check)", "kW"),
 }

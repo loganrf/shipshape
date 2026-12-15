@@ -29,14 +29,23 @@ default:
 | Hull setup | **Bilge radius** | **Starting section** is Round bilge |
 | Hull setup | **Chine height** | **Starting section** is Single chine or Double chine |
 | Hydrostatics | **Side view from**, **Design displacement for the DWL** | **Drawing: side view** is on |
-| Stability | **Displacement**, **KG**, **LCG**, **TCG**, **Free surface moment** | **Loading condition** is empty |
-| Resistance, Propulsion, CFD case, CFD results | **Draft** | **Loading condition** is empty |
-| Planing | **Displacement**, **LCG** | **Loading condition** is empty |
-| CFD case | **Design speed for the mesh study** | **Mesh study** is on |
+| CFD | The case inputs (runs, mesh, files) | **Step** is Make the OpenFOAM case |
+| CFD | **Design speed for the mesh study** | **Step** is Make the OpenFOAM case and **Mesh study** is on |
+| CFD | The drawings | **Step** is Read the results of a case |
+| Damage stability | **Displacement**, **KG**, **LCG**, permeability, centres, margin | **Analysis** is Floodable length curve |
+| Damage stability | **Damage case**, heels, flooding points | **Analysis** is Damage case |
+| Loading report | **Criteria**, **Booklet: damage cases**, file name, **Write the files** | **Booklet** is on |
 | Bonjean curves | **Sheet**, **Table of areas** | **Make the drawing** is on |
 | Baseline | **Loading conditions**, **Criteria**, heels | **Action** is Save |
 | Baseline | **Baseline JSON** | **Action** is Import |
 | Baseline | **File name for Export** | **Action** is Export |
+
+A field shows or hides only on a check box or a choice, never on a text field. The draft (in
+**Resistance**, **Propulsion** and **CFD**) and the displacement and centres (in **Stability**
+and **Planing**) always show: a **Loading condition** overrides them. The draft comes before
+the loading condition. In v0.5.0 these fields showed only when the loading condition was
+exactly empty, so a space, or a condition kept from an earlier run, hid the draft (fixed in
+v0.5.1). `tests/test_plugin_dialogs.py` checks this rule.
 
 Some fields are grey when they do not apply: the thrust line of **Planing** in the simple case,
 and **Rail sketches start with** in **Hull loft** when **Keel rail** is off.

@@ -111,3 +111,60 @@ def test_dialogs_remember_the_last_inputs(cad, bodies):
             run("kn-table", hull=hull, forward="+X")
     finally:
         run("drawing-units", length="m", mass="t", small_length="mm", design_units="mm", remember_inputs=False)
+
+
+def _resolved(m: dict, prop: dict) -> dict:
+    if "$ref" not in prop:
+        return prop
+    out = dict(m["$defs"][prop["$ref"].split("/")[-1]])
+    out.update({k: v for k, v in prop.items() if k != "$ref"})
+    return out
+
+
+def _conditions(c: dict):
+    for key in ("all", "any"):
+        if key in c:
+            for x in c[key]:
+                yield from _conditions(x)
+            return
+    yield c
+
+
+def test_conditions_name_a_check_box_or_a_choice():
+    """A field shows (or is grey) only on a check box or a choice of the same dialog, never on a
+    text field. In v0.5.0 the draft of Resistance showed only when the loading condition text was
+    exactly empty, and the dialog had no draft (v0.5.1)."""
+    m = json.loads(MANIFEST.read_text())
+    for e in m["runtime"]["entries"]:
+        props = e["input_schema"]["properties"]
+        for k, p in props.items():
+            for key in ("x-solidcraft-visible-when", "x-solidcraft-enabled-when"):
+                if key not in p:
+                    continue
+                for c in _conditions(p[key]):
+                    where = f"{e['name']}.{k} {key}"
+                    assert c["field"] in props, where
+                    q = _resolved(m, props[c["field"]])
+                    values = c["in"] if "in" in c else [c["eq"]]
+                    if q.get("type") == "boolean":
+                        assert all(isinstance(v, bool) for v in values), where
+                    else:
+                        consts = [o["const"] for o in q.get("oneOf", [])]
+                        assert consts, f"{where}: names the text field {c['field']}"
+                        assert all(v in consts for v in values), where
+
+
+def test_draft_and_weight_always_show():
+    """The draft, the displacement and the centres show whatever the loading condition holds,
+    and a draft comes before its loading condition ("blank: the draft above")."""
+    m = json.loads(MANIFEST.read_text())
+    entries = {e["name"]: e["input_schema"]["properties"] for e in m["runtime"]["entries"]}
+    for name, keys in {"resistance": ["draft_mm"], "propulsion": ["draft_mm"], "cfd": ["draft_mm"],
+                       "stab-gz": ["displacement_t", "kg_m", "lcg_m", "tcg_m", "fsm_tm"],
+                       "planing": ["displacement_t", "lcg_m"]}.items():
+        props = entries[name]
+        for k in keys:
+            assert "x-solidcraft-visible-when" not in props[k], f"{name}.{k}"
+        if "draft_mm" in keys:
+            order = list(props)
+            assert order.index("draft_mm") < order.index("condition"), name
