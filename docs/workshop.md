@@ -54,7 +54,7 @@ new release is out. On a SolidCraft older than the newest supported version, tha
 refused with "needs a newer SolidCraft"; install the package for your version from the release.
 
 Test result (15 Dec 2026): the package built for 0.65 (with `host-0-65`) also passes all 43 plugin
-test cases on SolidCraft 0.62. Thus one package for all the supported versions is possible
+test cases and all plugin pytest files (117 passed) on SolidCraft 0.62. Thus one package for all the supported versions is possible
 later, but the per-version packages stay for now.
 
 ## List Shipshape (once)
