@@ -6,6 +6,8 @@ Usage:
     hosts.py list             One version per line, oldest first.
     hosts.py matrix           The hosts as JSON, for a GitHub Actions matrix.
     hosts.py features VERSION The Cargo features for VERSION, comma-separated (can be empty).
+    hosts.py nearest VERSION  The newest host that is not newer than VERSION (the oldest host if all
+                              are newer). CI builds the plugin for this host to test a new SolidCraft.
     hosts.py weeks [DATE]     The weeks that the hosts cover, and the weeks with no host, up to DATE
                               (default: today, UTC).
 """
@@ -118,6 +120,11 @@ def main(argv: list[str]) -> int:
                 return 0
         print(f"hosts.json has no SolidCraft {argv[1]}", file=sys.stderr)
         return 1
+    if cmd == "nearest" and len(argv) == 2:
+        key = lambda v: tuple((list(map(int, re.findall(r"\d+", v))) + [0, 0, 0])[:3])  # noqa: E731
+        older = [h["solidcraft"] for h in hosts if key(h["solidcraft"]) <= key(argv[1])]
+        print(older[-1] if older else hosts[0]["solidcraft"])
+        return 0
     if cmd == "weeks":
         today = dt.date.fromisoformat(argv[1]) if len(argv) > 1 else dt.datetime.now(dt.timezone.utc).date()
         have, missing = weeks(hosts, today)

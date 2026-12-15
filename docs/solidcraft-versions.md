@@ -55,8 +55,9 @@ the package for the older one.
   plugin test cases (`solidcraft plugin test`), `solidcraft plugin check` of the package, and
   the plugin pytest files.
 
-The job `tests (latest SolidCraft)` uses the newest SolidCraft on PyPI. It also builds the plugin
-and runs its test cases. A failure in this job does not stop the workflow. The workflow also runs
+The job `tests (latest SolidCraft)` uses the newest SolidCraft on PyPI. It also builds the plugin,
+with the Cargo features of the nearest supported version (`python3 plugin/hosts.py nearest
+<version>`: the newest version of `hosts.json` that is not newer), and runs its test cases. A failure in this job does not stop the workflow. The workflow also runs
 each Monday (05:17 UTC), so this job shows a new SolidCraft early.
 
 The spike (`spike/`) is tested only with the oldest version.
