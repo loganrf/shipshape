@@ -1,0 +1,10 @@
+{
+  "entry": "drawing-units",
+  "design": "barge-design.json",
+  "params": {"design_units": "keep", "extents": "given", "hull": [{"type": "body", "name": "Hull"}], "forward": "+X",
+             "origin_x_mm": 2000, "origin_y_mm": 0, "origin_z_mm": 0, "length_mm": 16000, "height_mm": 0},
+  "expect": {
+    "reply": {"result": {"extents": {"mode": "given", "length": 16.0, "height": 3.0, "half_breadth": 3.0}}},
+    "model": {"body_count": 1}
+  }
+}

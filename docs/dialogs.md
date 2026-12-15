@@ -17,8 +17,8 @@ The sections are in this order:
    **Propulsion**: method, draft or loading condition, speeds, appendages, propeller, shaft
    and gearbox, fuel and range.
 3. **Results**: the note, the drawings and the files.
-4. **Hull axes and origin**: **Forward is**, **Up is** and the AP and baseline origin. You
-   seldom change these.
+4. **Hull axes and origin**: **Forward is**, **Up is**, **Origin** and the AP and baseline
+   origin. You seldom change these ([extents.md](extents.md)).
 5. **Units (from Drawing units)**: the unit choices (below).
 
 Some fields show only when they apply. A hidden field is not sent, and the plugin uses its
@@ -39,6 +39,10 @@ default:
 | Baseline | **Loading conditions**, **Criteria**, heels | **Action** is Save |
 | Baseline | **Baseline JSON** | **Action** is Import |
 | Baseline | **File name for Export** | **Action** is Export |
+| All with hull axes (not Hull setup) | **AP, baseline origin x, y, z** | **Origin** is Given here ([extents.md](extents.md)) |
+| Drawing units | The hull, axes, origin, length, height and box | **Analysis extents** is The model's extents or Given here (origin: Given here) |
+| Hydrostatics | **First draft**, **Last draft** in mm, or in % | **Give the drafts as** |
+| Lines plan drawing, Export lines, Bonjean curves | LBP, spacings, DWL, highest draft in mm, or in % | **Give the lengths as** |
 
 A field shows or hides only on a check box or a choice, never on a text field. The draft (in
 **Resistance**, **Propulsion** and **CFD**) and the displacement and centres (in **Stability**

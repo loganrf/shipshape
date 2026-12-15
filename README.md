@@ -15,6 +15,10 @@ release has one plugin package for each version. See
 [docs/analyses.md](docs/analyses.md) gives the inputs, outputs, method and limits of each
 analysis. [docs/README.md](docs/README.md) lists all the documents.
 
+v0.5.2: the analyses take AP, the centreplane and the baseline from the model's extents by
+default, Drawing units can set other extents and show them as a construction box, and drafts
+and lines plan lengths can be a percent of the hull. See [docs/extents.md](docs/extents.md).
+
 Phase 6 status: steps A1 (assembly analysis in Python) and A2 (the plugin entries `assembly-role`
 and `assembly-weights`) are done; V-10 passes. Step A3 (baseline and compare, in Python and in
 the plugin entries `baseline` and `baseline-compare`) is done; V-11 passes. Step A4 (the

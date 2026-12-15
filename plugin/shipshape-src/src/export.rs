@@ -351,6 +351,7 @@ fn diagonal_heights(p: &Value, dwl: Option<f64>, lo: f64, hi: f64) -> Result<Vec
 
 /// Cuts and meshes the hull, and takes the curves of the lines plan from the meshes.
 pub fn lines_data(p: &Value, hull: &Hull, chord: f64) -> Result<LinesData, PluginError> {
+    let p = &crate::extents::lengths(p, &hull.ext)?;
     if !(0.001..=1000.0).contains(&chord) {
         return Err(invalid("chord_mm", "give a chord tolerance from 0.001 mm to 1000 mm"));
     }
@@ -363,7 +364,10 @@ pub fn lines_data(p: &Value, hull: &Hull, chord: f64) -> Result<LinesData, Plugi
     let ext = |k: usize| whole.iter().map(|b| fr.extent(b.lo, b.hi, k))
         .fold((f64::INFINITY, f64::NEG_INFINITY), |a, e| (a.0.min(e.0), a.1.max(e.1)));
     let (_, x_hi) = ext(0);
-    let lbp = hull.lpp.unwrap_or(x_hi);
+    // LBP: the form's (in mm or % of the box), else the box's length (the saved length or the
+    // bow end of the hull), else the bow end.
+    let box_len = if hull.ext.hi[0] > 0.0 { hull.ext.hi[0] } else { x_hi };
+    let lbp = p["lpp_mm"].as_f64().filter(|l| *l > 0.0).or(hull.lpp).unwrap_or(box_len);
     if !(lbp > 0.0) {
         return Err(invalid("lpp_mm", "give the length between perpendiculars, or put AP at the origin"));
     }

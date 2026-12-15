@@ -31,7 +31,8 @@ def cad(workdir):
 def _plugin_defaults(c: Cad) -> None:
     """The plugin dialogs remember the inputs of the last run in the design (docs/dialogs.md),
     and a run that leaves out an input gets them. The tests give their inputs against the
-    plugin's own defaults, so this design does not remember them."""
+    plugin's own defaults, so this design does not remember them. The analysis extents are
+    the model origin."""
     pkg = Path(__file__).resolve().parents[1] / "plugin" / "shipshape"
     if not (pkg / "shipshape.wasm").exists():
         return
@@ -39,8 +40,12 @@ def _plugin_defaults(c: Cad) -> None:
         approval = c.call("plugin.inspect", path=str(pkg))["approval"]
     except CadError:
         return  # a session that may not read the plugin folder cannot run the plugin either
+    # The tests check the analyses against the Python code and closed forms with AP, the
+    # centreplane and the baseline at the model origin (the default before v0.5.2). The new
+    # default, the model's extents, has its own tests (test_plugin_extents.py).
     c.call("plugin.run", path=str(pkg), approval=approval, entry="drawing-units",
-           params={"design_units": "keep", "remember_inputs": False})
+           params={"design_units": "keep", "remember_inputs": False, "extents": "given", "origin_x_mm": 0.0,
+                   "origin_y_mm": 0.0, "origin_z_mm": 0.0, "show_box": False})
 
 
 @pytest.fixture(scope="module")

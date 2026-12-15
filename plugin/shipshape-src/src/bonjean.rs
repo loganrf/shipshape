@@ -83,7 +83,7 @@ fn drafts(p: &Value, d: &LinesData) -> Result<Vec<f64>, PluginError> {
 pub fn run(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
     let chord = p["chord_mm"].as_f64().filter(|c| *c > 0.0).unwrap_or(0.25);
     let d = export::lines_data(p, hull, chord)?;
-    let ts = drafts(p, &d)?;
+    let ts = drafts(&crate::extents::lengths(p, &hull.ext)?, &d)?;
     let areas: Vec<Vec<f64>> = d.sections.iter().map(|s| ts.iter().map(|&t| area_below(s, t) * 1e-6).collect()).collect();
     let names: Vec<String> = (0..d.n_st).map(|i| station_name(i, d.n_st)).collect();
     let mut out = json!({

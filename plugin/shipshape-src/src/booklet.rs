@@ -30,7 +30,7 @@ const MASTER: [&str; 8] = [
 /// The parameters of an entry, from the booklet's: the hull and the frame, with `extra`.
 fn sub(p: &Value, extra: Value) -> Value {
     let mut q = json!({});
-    for k in ["hull", "density", "forward", "up", "origin_x_mm", "origin_y_mm", "origin_z_mm", "x_ref_mm", "lpp_mm",
+    for k in ["hull", "density", "forward", "up", "origin_from", "origin_x_mm", "origin_y_mm", "origin_z_mm", "x_ref_mm", "lpp_mm",
               "midship_mm"] {
         if !p[k].is_null() {
             q[k] = p[k].clone();

@@ -250,6 +250,19 @@ def _area_moments(cad: Cad, frame: AxisMap, faces: Sequence[tuple[str, Face]], s
 # -- the table ------------------------------------------------------------------------------
 
 @with_openings
+def pct_drafts(cad: Cad, hull: Hull, pcts: Sequence[float]) -> list[float]:
+    """The drafts (m above the baseline) at percents of the hull height: 0 % is the lowest point
+    of the hull bodies (the keel) and 100 % is their highest point."""
+    whole = cad.measure(hull.bodies)
+    z_lo = min(_ship_z_range(hull.frame, b)[0] for b in whole.values())
+    z_hi = max(_ship_z_range(hull.frame, b)[1] for b in whole.values())
+    for p in pcts:
+        if not 0 < p < 100:
+            raise ValueError(f"give a percent more than 0 and less than 100, not {p}: at 0 % (the keel) "
+                             "and 100 % (the top) the hull has no waterplane")
+    return [round((z_lo + p / 100 * (z_hi - z_lo)) * MM, 9) for p in pcts]
+
+
 def upright(cad: Cad, hull: Hull, drafts_m: Sequence[float], slab: float = 10.0) -> list[Row]:
     """The upright hydrostatic table (HS-01, HS-02, HS-03, HS-07) at each draft (m)."""
     frame = hull.frame

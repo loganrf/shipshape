@@ -1064,7 +1064,8 @@ pub fn loft(p: &Value, mut progress: impl FnMut(f64)) -> Result<Value, PluginErr
     if let (Some(t), true) = (draft, p["curves"].as_bool().unwrap_or(true)) {
         let xs: Vec<f64> = secs.iter().map(|s| fr.to_ship(s.2)[0]).collect();
         let labels: Vec<String> = secs.iter().map(|s| s.0.strip_prefix(prefix).unwrap_or(&s.0).to_string()).collect();
-        let hull = Hull { bodies: vec![name.clone()], frame: fr, density: 1.025, midship_x: None, lpp: None };
+        let hull = Hull { bodies: vec![name.clone()], frame: fr, density: 1.025, midship_x: None, lpp: None,
+                          ext: crate::extents::Box3 { lo: [0.0; 3], hi: [0.0; 3] } };
         let chord = p["chord_mm"].as_f64().filter(|c| *c > 0.0).unwrap_or(1.0);
         let parts = lines::parts(&hull, &xs, chord, |f| progress(0.2 + 0.75 * f))?;
         let (mut area, mut half) = (Vec::new(), Vec::new());
