@@ -6,7 +6,7 @@ shipshape does naval architecture on the exact B-rep of a SolidCraft design. It 
 prototype (phases 1 and 2) of the SolidCraft marine architecture plugin. The specification is the
 "SolidCraft marine architecture plugin: specification and feasibility" document.
 
-**Supported SolidCraft versions:** 0.62 and 0.64 (Shipshape 0.4.1). Shipshape supports at least
+**Supported SolidCraft versions:** 0.62 and 0.64 (Shipshape 0.5.0). Shipshape supports at least
 one SolidCraft version from each of the last 3 weeks, and at most 3 versions at a time. Each
 release has one plugin package for each version. See
 [docs/solidcraft-versions.md](docs/solidcraft-versions.md).
@@ -108,7 +108,7 @@ There are two plugins: the spike in `spike/` (id `shipshape-spike`), and the pha
 `plugin/` (id `shipshape`, see [plugin/README.md](plugin/README.md)). Both install with the same
 steps; use `plugin/package.sh` and `plugin/dist/shipshape.zip` for the phase 3 plugin. You need SolidCraft 0.62.0 or newer (the manifest's
 `min_host_version`). A release has one `shipshape` package for each supported SolidCraft version
-(0.62 and 0.64 in 0.4.1): install the package for your version
+(0.62 and 0.64 in 0.5.0): install the package for your version
 ([docs/solidcraft-versions.md](docs/solidcraft-versions.md)). These steps were tested on 12 Dec 2026 with the headless `solidcraft-cli`
 0.62.0 on Linux. The app screens are from SolidCraft's plugin guide; they were not tested here.
 
