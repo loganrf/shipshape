@@ -42,7 +42,9 @@ In 0.4.1 no version needed a feature. 0.65 needs `host-0-65` (see "Test results 
 is in `plugin/shipshape/` (`min_host_version` is the oldest supported version).
 
 The release (`.github/workflows/release.yml`) has one file for each version:
-`shipshape-plugin-<version>-solidcraft-<major.minor>.zip`, and its SHA-256 sum. Install the
+`shipshape-plugin-<version>-solidcraft-<major.minor>.zip`, and its SHA-256 sum. It also has
+`shipshape-<version>.zip`, the package of the newest version, for the SolidCraft Workshop and
+SolidCraft's update check ([workshop.md](workshop.md)). Install the
 package for your SolidCraft version. If your version is between two supported versions, install
 the package for the older one.
 
@@ -71,9 +73,11 @@ Do these steps each week, after the first SolidCraft release of the week:
 2. Add the new version to the end of `plugin/hosts.json`, with its PyPI release date.
 3. If `hosts.json` now has 4 versions, remove the first (oldest) one.
 4. Change the pin in `pyproject.toml`, `SOLIDCRAFT_VERSIONS` in `src/shipshape/cad.py`, and the
-   "Supported SolidCraft versions" note near the top of the README.
+   "Supported SolidCraft versions" note near the top of the README. Run
+   `python3 plugin/workshop.py apply`: `min_app_version` in `solidcraft-workshop.json` is the
+   newest version ([workshop.md](workshop.md)).
 5. Remove the Cargo features and the code of a removed version.
-6. Run `python3 plugin/hosts.py check` and `python -m pytest -q tests/test_hosts.py`.
+6. Run `python3 plugin/hosts.py check` and `python -m pytest -q tests/test_hosts.py tests/test_workshop.py`.
 7. Make a pull request. CI tests each version. Then make a patch release.
 
 ## Test results for 0.4.1

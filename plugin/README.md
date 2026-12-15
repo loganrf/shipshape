@@ -421,14 +421,18 @@ The workflow `.github/workflows/release.yml` builds one package for each SolidCr
 `plugin/hosts.json`. For each, it runs the plugin's test cases and `solidcraft plugin check` on
 that SolidCraft version. It makes a GitHub release with two files for each version:
 `shipshape-plugin-<version>-solidcraft-<major.minor>.zip` (the file for Install) and its SHA-256
-sum. Releases before 0.4.1 have one file, `shipshape-plugin-<version>.zip`. The supported
+sum. From 0.6.0, the release also has `shipshape-<version>.zip` and its sum: the package of the
+newest version in `hosts.json`, with the name that the SolidCraft Workshop and SolidCraft's update
+check take ([docs/workshop.md](../docs/workshop.md)). Releases before 0.4.1 have one file,
+`shipshape-plugin-<version>.zip`. The supported
 versions and the weekly steps are in [docs/solidcraft-versions.md](../docs/solidcraft-versions.md).
 
 To make a release:
 
 1. Set `version` in `plugin/shipshape/plugin.json`, `pyproject.toml`,
    `src/shipshape/__init__.py` and `plugin/shipshape-src/Cargo.toml` (`tests/test_hosts.py`
-   checks that they agree), and merge that change.
+   checks that they agree). Then run `python3 plugin/workshop.py apply`, which sets the same
+   version in `solidcraft-workshop.json` (`tests/test_workshop.py` checks it). Merge that change.
 2. Push the tag `v<version>` on that commit, for example `git tag v0.1.0 && git push origin v0.1.0`.
    Or, on GitHub, open Actions, select the `release` workflow, click Run workflow and give the
    tag: the workflow then makes the tag.

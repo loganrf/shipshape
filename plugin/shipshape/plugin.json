@@ -2,8 +2,11 @@
   "id": "shipshape",
   "name": "Shipshape",
   "version": "0.5.1",
-  "description": "Marine architecture: upright hydrostatics, equilibrium, GZ, KN and IS Code 2.2 criteria of a hull body, and its calm-water resistance. Phase 3 of the Shipshape plugin.",
+  "description": "Naval architecture on a hull body: hydrostatics, equilibrium, GZ, KN, intact and damage stability criteria, resistance, propulsion and planing, and the lines plan, tank tables and loading drawings.",
   "min_host_version": "0.62.0",
+  "updates": {
+    "github": "loganrf/shipshape"
+  },
   "capabilities": ["commands@0.2", "host@0.1", "storage@0.1", "dialog@0.1"],
   "$defs": {
     "hull": {"type": "array", "title": "Hull bodies (empty: the assembly's envelope)", "description": "The closed hull body (or bodies). Leave it empty to use the bodies with the role envelope or appendage.", "minItems": 0, "maxItems": 8, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
