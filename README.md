@@ -6,7 +6,7 @@ shipshape does naval architecture on the exact B-rep of a SolidCraft design. It 
 prototype (phases 1 and 2) of the SolidCraft marine architecture plugin. The specification is the
 "SolidCraft marine architecture plugin: specification and feasibility" document.
 
-**Supported SolidCraft versions:** 0.62 and 0.65 (Shipshape 0.5.0). Shipshape supports at least
+**Supported SolidCraft versions:** 0.62 and 0.65 (Shipshape 0.5.1). Shipshape supports at least
 one SolidCraft version from each of the last 3 weeks, and at most 3 versions at a time. Each
 release has one plugin package for each version. See
 [docs/solidcraft-versions.md](docs/solidcraft-versions.md).
