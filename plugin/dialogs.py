@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 MANIFEST = HERE / "shipshape" / "plugin.json"
 TABLE = HERE / "shipshape-src" / "src" / "dialog_units.json"
 
-AXES = ("Hull axes and origin", ["forward", "up", "origin_x_mm", "origin_y_mm", "origin_z_mm"])
+AXES = ("Hull axes and origin", ["forward", "up", "origin_from", "origin_x_mm", "origin_y_mm", "origin_z_mm"])
 RESULT_KEYS = ["note", "draw_table", "draw_curves", "draw_side", "side", "dwl_t", "draw_gz", "draw_gz_table",
                "draw_criteria", "draw_kn", "draw_chart", "curves", "draw", "paper", "table", "offsets_table",
                "save_items", "write_files", "write_report"]
@@ -67,7 +67,7 @@ LAYOUT = {
     ],
     "hydro-table": [
         ("Hull", ["hull", "density"]),
-        ("Drafts", ["first_mm", "last_mm", "count"]),
+        ("Drafts", ["draft_basis", "first_mm", "last_mm", "first_pct", "last_pct", "count"]),
         ("Reference lengths", ["midship_mm", "lpp_mm"]),
         (RESULTS, ["note", "draw_table", "draw_curves", "draw_side", "side", "dwl_t"]),
     ],
@@ -151,7 +151,9 @@ LAYOUT = {
     ],
     "drawing-units": [("Units of the drawings and the input dialogs", ["length", "mass", "small_length", "power"]),
                       ("Design units", ["design_units"]),
-                      ("Dialogs", ["remember_inputs"])],
+                      ("Dialogs", ["remember_inputs"]),
+                      ("Analysis extents", ["extents", "hull", "forward", "up", "origin_x_mm", "origin_y_mm", "origin_z_mm",
+                                            "length_mm", "height_mm", "show_box"])],
     "lightship-estimate": [
         ("Hull and deckhouse", ["hull", "house"]),
         ("Plating", ["material_density_t_m3", "shell_mm", "deck_mm", "transom_mm", "bulkhead_mm", "bulkheads",
@@ -171,20 +173,21 @@ LAYOUT = {
     ],
     "export-lines": [
         ("Hull", ["hull"]),
-        ("Lines", ["stations", "lpp_mm", "waterline_spacing_mm", "buttock_spacing_mm", "dwl_mm", "diagonals",
-                   "diagonal_angle_deg"]),
+        ("Lines", ["size_basis", "stations", "lpp_mm", "lpp_pct", "waterline_spacing_mm", "waterline_spacing_pct",
+                   "buttock_spacing_mm", "buttock_spacing_pct", "dwl_mm", "dwl_pct", "diagonals", "diagonal_angle_deg"]),
         ("Files", ["name", "chord_mm"]),
     ],
     "export-tables": [("Tables", ["entries", "format", "name"])],
     "bonjean": [
         ("Hull", ["hull"]),
-        ("Stations and drafts", ["stations", "lpp_mm", "count", "top_mm", "dwl_mm", "chord_mm"]),
+        ("Stations and drafts", ["size_basis", "stations", "lpp_mm", "lpp_pct", "count", "top_mm", "top_pct", "dwl_mm",
+                                 "dwl_pct", "chord_mm"]),
         (RESULTS, ["note", "draw", "paper", "table"]),
     ],
     "lines-drawing": [
         ("Hull", ["hull"]),
-        ("Lines", ["stations", "lpp_mm", "waterline_spacing_mm", "buttock_spacing_mm", "dwl_mm", "diagonals",
-                   "diagonal_angle_deg"]),
+        ("Lines", ["size_basis", "stations", "lpp_mm", "lpp_pct", "waterline_spacing_mm", "waterline_spacing_pct",
+                   "buttock_spacing_mm", "buttock_spacing_pct", "dwl_mm", "dwl_pct", "diagonals", "diagonal_angle_deg"]),
     ],
     "arrangement-drawing": [
         ("Hull", ["hull"]),
@@ -220,10 +223,18 @@ LAYOUT = {
 # text field: the draft, displacement and centres were hidden when the loading condition text
 # was not exactly empty (a space, or a condition kept from an earlier run), and the dialog then
 # had no draft (v0.5.1). These fields now always show; a loading condition overrides them.
+# A length field in mm and its field in % of the analysis extents (size_basis).
+PCT_PAIRS = {"lpp_mm": "lpp_pct", "waterline_spacing_mm": "waterline_spacing_pct",
+             "buttock_spacing_mm": "buttock_spacing_pct", "dwl_mm": "dwl_pct", "top_mm": "top_pct"}
+EXTENTS_SET = {"field": "extents", "in": ["model", "given"]}
 VISIBLE_WHEN = {
+    "drawing-units": {**{k: EXTENTS_SET for k in ["hull", "forward", "up", "length_mm", "height_mm", "show_box"]},
+                      **{k: {"field": "extents", "eq": "given"} for k in ["origin_x_mm", "origin_y_mm", "origin_z_mm"]}},
     "hull-setup": {"bilge_radius_m": {"field": "section", "eq": "round-bilge"},
                    "chine_height_m": {"field": "section", "in": ["single-chine", "double-chine"]}},
-    "hydro-table": {"side": {"field": "draw_side", "eq": True}, "dwl_t": {"field": "draw_side", "eq": True}},
+    "hydro-table": {"side": {"field": "draw_side", "eq": True}, "dwl_t": {"field": "draw_side", "eq": True},
+                    **{k: {"field": "draft_basis", "eq": "length"} for k in ["first_mm", "last_mm"]},
+                    **{k: {"field": "draft_basis", "eq": "percent"} for k in ["first_pct", "last_pct"]}},
     "loading-report": {k: {"field": "booklet", "eq": True} for k in ["criteria", "booklet_damage", "name", "write_files"]},
     "bonjean": {"paper": {"field": "draw", "eq": True}, "table": {"field": "draw", "eq": True}},
     "cfd": {**{k: {"field": "step", "eq": "case"} for k in ["speeds", "iterations", "processors", "cells_per_length",
@@ -277,7 +288,8 @@ DEF_FIXES = {
 # The fields of Drawing units that set the design units and the remembered inputs.
 DRAWING_UNITS_DESCRIPTION = (
     "The units of the numbers on the Shipshape drawings, the default units of the numbers in m, t, m² and kW in "
-    "the entry dialogs, and (if you select it) the design units of SolidCraft. The design keeps them. "
+    "the entry dialogs, and (if you select it) the design units of SolidCraft. Also the analysis extents: where "
+    "AP, the centreplane and the baseline are, with a construction box that shows them. The design keeps them. "
     "Notes stay in SI (lengths in m; forces and powers follow Forces and powers).")
 # The unit fields of Drawing units ($defs).
 UNITS_DEFS = {
@@ -293,6 +305,16 @@ UNITS_DEFS = {
 }
 DRAWING_UNITS_FIELDS = {
     "power": {"$ref": "#/$defs/units_power"},
+    "extents": {"$ref": "#/$defs/ext_origin_from"},
+    "hull": {"$ref": "#/$defs/hull"},
+    "forward": {"$ref": "#/$defs/forward"},
+    "up": {"$ref": "#/$defs/up"},
+    "origin_x_mm": {"$ref": "#/$defs/origin_x"},
+    "origin_y_mm": {"$ref": "#/$defs/origin_y"},
+    "origin_z_mm": {"$ref": "#/$defs/origin_z"},
+    "length_mm": {"$ref": "#/$defs/ext_length"},
+    "height_mm": {"$ref": "#/$defs/ext_height"},
+    "show_box": {"$ref": "#/$defs/show_box"},
     "design_units": {
         "type": "string", "title": "Design units (SolidCraft lengths in the model and in dialogs)", "default": "lengths",
         "description": "Sets the design's length units too, so that the model, the SolidCraft dialogs and the mm "
@@ -427,6 +449,17 @@ def layout(manifest: dict) -> tuple[dict, dict]:
             e["dialog_hook"] = True
         else:
             e.pop("dialog_hook", None)
+        # A length in mm or in % of the analysis extents (src/extents.rs).
+        if "size_basis" in props:
+            for k in PCT_PAIRS:
+                if k in props:
+                    props[k]["x-solidcraft-visible-when"] = {"field": "size_basis", "eq": "length"}
+                    props[PCT_PAIRS[k]]["x-solidcraft-visible-when"] = {"field": "size_basis", "eq": "percent"}
+        # The origin point shows only when it is given here (src/extents.rs). Hull setup has
+        # no choice: its origin is always the one of the form.
+        if "origin_from" in props:
+            for k in ("origin_x_mm", "origin_y_mm", "origin_z_mm"):
+                props[k]["x-solidcraft-visible-when"] = {"field": "origin_from", "eq": "given"}
         for k, cond in VISIBLE_WHEN.get(name, {}).items():
             props[k]["x-solidcraft-visible-when"] = cond
         for k, cond in ENABLED_WHEN.get(name, {}).items():

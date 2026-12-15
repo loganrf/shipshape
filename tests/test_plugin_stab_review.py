@@ -42,7 +42,7 @@ def test_g_on_the_axis(cad, pipe):
     assert c["value"] is None and c["passed"] is False
     w = " ".join(res["warnings"])
     assert "KG is 0 (G is on the baseline)" in w
-    assert "is 0.040 m above the lowest point of the hull: set the origin z to -40.0 mm" in w
+    assert "is 0.040 m above the lowest point of the hull: set Origin to The model's extents (or Given here with origin z -40.0 mm)" in w
     assert "24 m" in w
     assert "angle of maximum GZ is not defined" in w
 

@@ -47,6 +47,7 @@ pub mod criteria;
 pub mod damage;
 pub mod dialog;
 pub mod draw;
+pub mod extents;
 pub mod export;
 pub mod fonts;
 pub mod frame;
@@ -151,12 +152,26 @@ impl Guest for Plugin {
 /// `hydro-table`: the upright hydrostatic table, and a note with it on the design.
 fn hydro_table(p: &Value) -> Result<Value, PluginError> {
     let (hull, whole) = hull_input(p)?;
-    let drafts = drafts(p)?;
+    let z = hydro::z_range(&hull.frame, &whole);
+    let zb = (hull.ext.lo[2], hull.ext.hi[2]);
+    let drafts = drafts(p, zb)?;
     let sums = hydro::upright(&hull, &drafts, |f| control::progress(f as f32, "hydrostatics"))?;
-    let rows: Vec<Value> = sums.iter().map(|s| hydro::row(s, hull.density, hull.lpp)).collect();
-    let notes = hydro::table_notes(&rows, hydro::z_range(&hull.frame, &whole));
+    let mut rows: Vec<Value> = sums.iter().map(|s| hydro::row(s, hull.density, hull.lpp)).collect();
+    if p["draft_basis"].as_str() == Some("percent") {
+        // The percent of the hull height at each draft, for the reply.
+        for r in rows.iter_mut() {
+            let t = r["draft"].as_f64().unwrap_or(0.0) * 1e3;
+            r["draft_pct"] = json!((hull.ext.pct(2, t) * 1e6).round() / 1e6);
+        }
+    }
+    let notes = hydro::table_notes(&rows, z);
     if p["note"].as_bool().unwrap_or(true) {
         let mut text = note::hydro_text(&rows, hull.density);
+        if p["draft_basis"].as_str() == Some("percent") {
+            let pcts: Vec<String> = rows.iter().map(|r| format!("{}", r["draft_pct"].as_f64().unwrap_or(0.0))).collect();
+            text.push_str(&format!("\nDrafts in % of the analysis height ({:.3} m to {:.3} m above the baseline): {}",
+                                   zb.0 * 1e-3, zb.1 * 1e-3, pcts.join(", ")));
+        }
         for n in &notes {
             text.push_str(&format!("\nNote: {n}"));
         }
@@ -165,6 +180,66 @@ fn hydro_table(p: &Value) -> Result<Value, PluginError> {
     let mut out = json!({"rows": rows, "frame": hull.frame.to_json(), "density": hull.density, "notes": notes});
     out["drawing"] = json!(plots::hydro(p, &out, &hull, &whole)?);
     Ok(out)
+}
+
+/// The analysis extents of `drawing-units` (`extents`: keep, model or given): saves where AP,
+/// the centreplane and the baseline are (the model's extents, or a given point), and the length
+/// and height of the analysis box, in the design. Each entry with `origin_from: design` (the
+/// default) then uses them. Draws the box as construction lines (src/extents.rs).
+fn analysis_extents(p: &Value) -> Result<Value, PluginError> {
+    let mode = match p["extents"].as_str().unwrap_or("keep") {
+        "keep" => return Ok(Value::Null),
+        "model" => "model",
+        "given" => "given",
+        other => return Err(invalid("extents", format!("use keep, model or given, not `{other}`"))),
+    };
+    let length = p["length_mm"].as_f64().unwrap_or(0.0);
+    let height = p["height_mm"].as_f64().unwrap_or(0.0);
+    if length < 0.0 || height < 0.0 {
+        return Err(invalid(if length < 0.0 { "length_mm" } else { "height_mm" }, "give 0 (from the hull) or a positive length"));
+    }
+    let mut q = p.clone();
+    q["origin_from"] = json!(mode);
+    // A given origin needs no hull when there is no box to show (a design with no hull yet).
+    let show = p["show_box"].as_bool().unwrap_or(true);
+    if mode == "given" && !show && hull_bodies(p).is_err() {
+        let origin = [p["origin_x_mm"].as_f64().unwrap_or(0.0), p["origin_y_mm"].as_f64().unwrap_or(0.0),
+                      p["origin_z_mm"].as_f64().unwrap_or(0.0)];
+        let mut doc = loading::load()?;
+        doc["extents"] = json!({"mode": mode, "length_mm": length, "height_mm": height, "origin": origin});
+        loading::save(&doc)?;
+        extents::remove_box()?;
+        return Ok(json!({"mode": mode, "origin": origin, "box": null, "sketches": []}));
+    }
+    let (hull, whole) = hull_input(&q)?;
+    let fr = hull.frame;
+    let b = extents::box_of(&fr, &whole, length, height);
+    if !(b.size(0) > 0.0 && b.size(2) > 0.0) {
+        return Err(invalid("origin_x_mm", format!(
+            "the box from AP to FP and from the baseline to the top is empty ({:.1} mm by {:.1} mm): \
+             put AP aft of the bow and the baseline below the top", b.size(0), b.size(2))));
+    }
+    let mut doc = loading::load()?;
+    doc["extents"] = json!({"mode": mode, "length_mm": length, "height_mm": height});
+    if mode == "given" {
+        doc["extents"]["origin"] = json!(fr.origin);
+    }
+    loading::save(&doc)?;
+    let sketches = if show {
+        extents::draw_box(&fr, &b)?
+    } else {
+        extents::remove_box()?;
+        Vec::new()
+    };
+    let m = |v: f64| format!("{:.3}", v * 1e-3);
+    let text = format!(
+        "Shipshape: analysis extents ({})\nAP at model ({}, {}, {}) m\nLength AP to FP {} m, height above the baseline {} m, half-breadth {} m\n\
+         Analyses with Origin \"From Analysis extents\" use these. Percent inputs are percents of this box.",
+        if mode == "given" { "given" } else { "the model's extents" },
+        m(fr.origin[0]), m(fr.origin[1]), m(fr.origin[2]), m(b.size(0)), m(b.size(2)), m(b.size(1)));
+    show_note("Shipshape: analysis extents", &text, &whole)?;
+    Ok(json!({"mode": mode, "frame": fr.to_json(), "box": b.to_json(), "length": b.size(0) * 1e-3,
+              "height": b.size(2) * 1e-3, "half_breadth": b.size(1) * 1e-3, "sketches": sketches}))
 }
 
 /// `stab-gz`: the equilibrium, the GZ curve, the downflooding angles and the criteria for one
@@ -405,8 +480,8 @@ fn stab_warnings(hull: &hydro::Hull, whole: &[host::Body], kg: f64, criteria: &s
         let keel = fr.to_model([0.0, 0.0, z0]);
         let k = (0..3).find(|&k| fr.up[k] != 0.0).unwrap_or(2);
         out.push(format!(
-            "The baseline (z = 0) is {:.3} m {} the lowest point of the hull: set the origin {} to {:.1} mm to measure KG, \
-             VCB and the drafts from the keel. Until then, they are from the baseline.",
+            "The baseline (z = 0) is {:.3} m {} the lowest point of the hull: set Origin to The model's extents (or Given \
+             here with origin {} {:.1} mm) to measure KG, VCB and the drafts from the keel. Until then, they are from the baseline.",
             z0.abs() * 1e-3, if z0 > 0.0 { "below" } else { "above" }, ["x", "y", "z"][k], keel[k]));
     }
     if criteria != "none" {
@@ -1222,8 +1297,9 @@ fn drawing_units(p: &Value) -> Result<Value, PluginError> {
         Some(d) => host::call("document.units", json!({"units": d}))?["units"].clone(),
         None => Value::Null,
     };
+    let extents = analysis_extents(p)?;
     let q = units::Q::Immersion;
-    Ok(json!({"done": "drawing units", "drawing_units": u.to_json(), "design_units": design_units, "remember_inputs": remember,
+    Ok(json!({"done": "drawing units", "extents": extents, "drawing_units": u.to_json(), "design_units": design_units, "remember_inputs": remember,
               "examples": {"length": u.name(units::Q::Len), "mass": u.name(units::Q::Mass), "small_length": u.name(units::Q::Small),
                            "area": u.name(units::Q::Area), "volume": u.name(units::Q::Volume), "immersion": u.name(q),
                            "mct": u.name(units::Q::Mct), "moment": u.name(units::Q::Moment)}}))
@@ -1266,8 +1342,10 @@ fn loading_data(p: &Value) -> Result<Value, PluginError> {
     if !text.is_empty() {
         let add: Value = serde_json::from_str(text).map_err(|e| invalid("data", format!("not JSON: {e}")))?;
         if mode == "replace" {
-            // The hull setup data and the drawing units are not loading data: they stay.
+            // The hull setup data, the drawing units and the analysis extents are not loading
+            // data: they stay.
             let (hull, units, remember) = (doc["hull"].take(), doc["drawing_units"].take(), doc["remember_inputs"].take());
+            let extents = doc["extents"].take();
             doc = json!({"items": [], "tanks": [], "conditions": [], "compartments": [], "damage_cases": [],
                          "downflooding": {}, "weather": {}});
             if !hull.is_null() {
@@ -1278,6 +1356,9 @@ fn loading_data(p: &Value) -> Result<Value, PluginError> {
             }
             if !remember.is_null() {
                 doc["remember_inputs"] = remember;
+            }
+            if !extents.is_null() {
+                doc["extents"] = extents;
             }
         }
         loading::merge(&mut doc, &add).map_err(|e| invalid("data", e))?;
@@ -1460,12 +1541,13 @@ fn assembly_weights(p: &Value) -> Result<Value, PluginError> {
     let pre = assembly::read(&plain, &BTreeMap::new())?;
     let mut body_roles = BTreeMap::new();
     let mut envelope = None;
+    let ext;
     let frame = if from.is_empty() {
         let hull = pre.hull_bodies();
         if hull.is_empty() {
             return Err(invalid("envelope_from", "no body has the role envelope or appendage: give the components of the plates"));
         }
-        ship_frame(p, &host::measure(&hull)?)?
+        { let (f, e) = frame_box(p, &host::measure(&hull)?)?; ext = e; f }
     } else {
         let plates: Vec<String> = pre.bodies.iter()
             .filter(|b| from.contains(&b.group) || from.contains(&pre.parts[&b.component].name))
@@ -1473,7 +1555,8 @@ fn assembly_weights(p: &Value) -> Result<Value, PluginError> {
         if plates.is_empty() {
             return Err(invalid("envelope_from", format!("no bodies in {}", from.join(", "))));
         }
-        let frame = ship_frame(p, &host::measure(&plates)?)?;
+        let (frame, e) = frame_box(p, &host::measure(&plates)?)?;
+        ext = e;
         control::progress(0.15, "envelope");
         let cap = p["cap_mm"].as_f64().filter(|c| *c > 0.0);
         let env = assembly::make_envelope(&plates, &frame, cap, "Envelope")?;
@@ -1489,7 +1572,7 @@ fn assembly_weights(p: &Value) -> Result<Value, PluginError> {
     let asm = assembly::read(&frame, &body_roles)?;
     let out = asm.to_json();
     let hull = hydro::Hull { bodies: asm.hull_bodies(), frame, density: p["density"].as_f64().unwrap_or(1.025),
-                             midship_x: None, lpp: None };
+                             midship_x: None, lpp: None, ext };
     let total = asm.total();
     let floating = if p["afloat"].as_bool().unwrap_or(true) && host::num(&total["mass"]) > 0.0 && !hull.bodies.is_empty() {
         control::progress(0.4, "afloat");
@@ -1531,7 +1614,7 @@ fn assembly_weights(p: &Value) -> Result<Value, PluginError> {
 fn stab_params(p: &Value, hull: &[String], condition: &str, criteria: &str, heels: &[f64]) -> Value {
     let mut q = json!({"hull": hull.iter().map(|b| json!({"type": "body", "name": b})).collect::<Vec<_>>(),
                        "condition": condition, "criteria": criteria, "heels": heels, "note": false});
-    for k in ["forward", "up", "origin_x_mm", "origin_y_mm", "origin_z_mm", "density", "x_ref_mm"] {
+    for k in ["forward", "up", "origin_from", "origin_x_mm", "origin_y_mm", "origin_z_mm", "density", "x_ref_mm"] {
         if !p[k].is_null() {
             q[k] = p[k].clone();
         }
@@ -1627,12 +1710,13 @@ fn baseline_compare(p: &Value) -> Result<Value, PluginError> {
     control::progress(0.02, "components");
     let pre = assembly::read(&plain, &BTreeMap::new())?;
     let mut body_roles = BTreeMap::new();
+    let ext;
     let frame = if from.is_empty() {
         let hull = pre.hull_bodies();
         if hull.is_empty() {
             return Err(invalid("envelope_from", "no body has the role envelope or appendage: give the components of the plates"));
         }
-        ship_frame(p, &host::measure(&hull)?)?
+        { let (f, e) = frame_box(p, &host::measure(&hull)?)?; ext = e; f }
     } else {
         let plates: Vec<String> = pre.bodies.iter()
             .filter(|b| from.contains(&b.group) || from.contains(&pre.parts[&b.component].name))
@@ -1640,7 +1724,8 @@ fn baseline_compare(p: &Value) -> Result<Value, PluginError> {
         if plates.is_empty() {
             return Err(invalid("envelope_from", format!("no bodies in {}", from.join(", "))));
         }
-        let frame = ship_frame(p, &host::measure(&plates)?)?;
+        let (frame, e) = frame_box(p, &host::measure(&plates)?)?;
+        ext = e;
         control::progress(0.05, "envelope");
         let env = assembly::make_envelope(&plates, &frame, p["cap_mm"].as_f64().filter(|c| *c > 0.0), "Envelope")?;
         body_roles.insert(env["body"].as_str().unwrap_or("Envelope").to_string(), "envelope".to_string());
@@ -1653,7 +1738,7 @@ fn baseline_compare(p: &Value) -> Result<Value, PluginError> {
     let asm = assembly::read(&frame, &body_roles)?;
     let groups = asm.groups();
     let hull = hydro::Hull { bodies: asm.hull_bodies(), frame, density: p["density"].as_f64().unwrap_or(1.025),
-                             midship_x: None, lpp: None };
+                             midship_x: None, lpp: None, ext };
     let (data, _, missing) = compare::assembly_loading(&base, &groups);
     let hs: Vec<f64> = base["heels"].as_array().into_iter().flatten().filter_map(Value::as_f64).collect();
     let criteria = base["criteria"].as_str().unwrap_or("is2008-2.2");
@@ -1701,7 +1786,7 @@ fn all_bodies() -> Result<Vec<host::Body>, PluginError> {
 fn hull_input(p: &Value) -> Result<(hydro::Hull, Vec<host::Body>), PluginError> {
     let bodies = hull_bodies(p)?;
     let whole = host::measure(&bodies)?;
-    let frame = ship_frame(p, &whole)?;
+    let (frame, ext) = frame_box(p, &whole)?;
     let density = p["density"].as_f64().unwrap_or(1.025);
     if !(0.5..=2.0).contains(&density) {
         return Err(invalid("density", "give a density from 0.5 to 2.0 t/m³"));
@@ -1712,6 +1797,7 @@ fn hull_input(p: &Value) -> Result<(hydro::Hull, Vec<host::Body>), PluginError> 
         density,
         midship_x: p["midship_mm"].as_f64(),
         lpp: p["lpp_mm"].as_f64().filter(|l| *l > 0.0),
+        ext,
     };
     Ok((hull, whole))
 }
@@ -1791,9 +1877,9 @@ fn hull_bodies(p: &Value) -> Result<Vec<String>, PluginError> {
     Ok(out)
 }
 
-/// The ship frame from `forward`, `up` and `origin_*_mm`. `forward: "auto"` takes the longer
+/// The ship frame from `forward`, `up` and `origin_from` (src/extents.rs), and the analysis box. `forward: "auto"` takes the longer
 /// horizontal side of the hull's bounding box, + end forward.
-fn ship_frame(p: &Value, whole: &[host::Body]) -> Result<Frame, PluginError> {
+fn frame_box(p: &Value, whole: &[host::Body]) -> Result<(Frame, extents::Box3), PluginError> {
     let up = frame::axis(p["up"].as_str().unwrap_or("+Z")).ok_or_else(|| invalid("up", "use +X, -X, +Y, -Y, +Z or -Z"))?;
     let fwd_name = p["forward"].as_str().unwrap_or("auto");
     let fwd = if fwd_name == "auto" {
@@ -1808,20 +1894,44 @@ fn ship_frame(p: &Value, whole: &[host::Body]) -> Result<Frame, PluginError> {
     } else {
         frame::axis(fwd_name).ok_or_else(|| invalid("forward", "use auto, +X, -X, +Y, -Y, +Z or -Z"))?
     };
-    let origin: V3 = [
-        p["origin_x_mm"].as_f64().unwrap_or(0.0),
-        p["origin_y_mm"].as_f64().unwrap_or(0.0),
-        p["origin_z_mm"].as_f64().unwrap_or(0.0),
-    ];
-    Frame::new(origin, fwd, up).map_err(|e| invalid("up", e))
+    extents::resolve(p, fwd, up, whole)
 }
 
-/// `count` drafts (mm) from `first_mm` to `last_mm`.
-fn drafts(p: &Value) -> Result<Vec<f64>, PluginError> {
-    let first = p["first_mm"].as_f64().ok_or_else(|| invalid("first_mm", "give the first draft"))?;
-    let last = p["last_mm"].as_f64().unwrap_or(first);
+/// `count` drafts (mm above the baseline) in equal steps. With `draft_basis` "length" (the
+/// default) they go from `first_mm` to `last_mm`. With "percent" they go from `first_pct` to
+/// `last_pct` of the height `z` of the analysis box (mm above the baseline; src/extents.rs):
+/// with the model's extents, 0 % is the lowest point of the hull bodies (the keel) and 100 % is
+/// their highest point.
+fn drafts(p: &Value, z: (f64, f64)) -> Result<Vec<f64>, PluginError> {
     let n = p["count"].as_u64().unwrap_or(1).clamp(1, 200) as usize;
-    Ok((0..n).map(|i| if n == 1 { first } else { first + (last - first) * i as f64 / (n - 1) as f64 }).collect())
+    let steps = |first: f64, last: f64| -> Vec<f64> {
+        (0..n).map(|i| if n == 1 { first } else { first + (last - first) * i as f64 / (n - 1) as f64 }).collect()
+    };
+    match p["draft_basis"].as_str().unwrap_or("length") {
+        "length" => {
+            let first = p["first_mm"].as_f64().ok_or_else(|| invalid("first_mm", "give the first draft"))?;
+            let last = p["last_mm"].as_f64().unwrap_or(first);
+            Ok(steps(first, last))
+        }
+        "percent" => {
+            let first = p["first_pct"].as_f64().ok_or_else(|| invalid("first_pct", "give the first draft in %"))?;
+            let last = p["last_pct"].as_f64().unwrap_or(first);
+            for (field, v) in [("first_pct", first), ("last_pct", last)] {
+                if !(0.0 < v && v < 100.0) {
+                    return Err(invalid(field, format!(
+                        "give a percent more than 0 and less than 100, not {v}: at 0 % (the keel) and 100 % (the top) \
+                         the hull has no waterplane")));
+                }
+            }
+            Ok(steps(first, last).into_iter().map(|pct| pct_draft(pct, z)).collect())
+        }
+        other => Err(invalid("draft_basis", format!("use length or percent, not `{other}`"))),
+    }
+}
+
+/// The draft (mm above the baseline) at `pct` % of the hull height `z` (mm above the baseline).
+pub fn pct_draft(pct: f64, z: (f64, f64)) -> f64 {
+    z.0 + pct / 100.0 * (z.1 - z.0)
 }
 
 pub fn invalid(field: &str, reason: impl ToString) -> PluginError {

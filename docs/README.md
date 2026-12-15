@@ -33,6 +33,7 @@ Details and history of each phase:
 | [stability-plan.md](stability-plan.md) | v0.5.0 plan: damaged stability, floodable length, ISO 12217, stability booklet |
 | [iso12217.md](iso12217.md) | v0.5.0, steps I1 and I2: ISO 12217-1:2015 and ISO 12217-2:2013 (STIX) tests by calculation, inputs, method, check |
 | [damage.md](damage.md) | v0.5.0, steps D1 and D2: damaged stability by lost buoyancy, damage criteria, floodable length, V-20, V-21 |
+| [extents.md](extents.md) | The analysis extents (AP, centreplane, baseline from the model by default), the extents box, drafts and lines plan lengths in percent |
 | [dialogs.md](dialogs.md) | The entry dialogs: sections, fields that show when they apply, units from Drawing units, last inputs kept in the design |
 
 Pictures: the diagrams and sheet images are in [img/](img/).

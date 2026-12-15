@@ -1,6 +1,6 @@
 """``shipshape``: hull setup and hydrostatics from the command line.
 
-    shipshape hydro design.sc --hull Hull --drafts 0.2:2.0:0.1 [--forward +Y --up +Z --origin X,Y,Z]
+    shipshape hydro design.sc --hull Hull --drafts 0.2:2.0:0.1 (or 10%:90%:10%) [--forward +Y --up +Z --origin X,Y,Z]
                               [--density seawater] [--midship 15.0] [--lpp 29.0] [--out table.csv|.json]
     shipshape bonjean design.sc --hull Hull --stations 0:30:3 --drafts 0.5,1.0,1.5 [--out bonjean.csv]
     shipshape setup design.sc --dims dims.json [--n 10 --half-ends --waterlines 0.5,1,2 --buttocks 1,2]
@@ -59,7 +59,7 @@ import numpy as np
 from .cad import Cad, CadError
 from .frame import AxisMap
 from .hullform import PlaneSet, Principal, setup
-from .hydrostatics import COLUMNS, Hull, bonjean, upright
+from .hydrostatics import COLUMNS, Hull, bonjean, pct_drafts, upright
 from .units import density
 
 
@@ -101,7 +101,11 @@ def cmd_hydro(args) -> int:
                 openings=list(args.openings or []))
     with _open(args.design, [args.out]) as cad:
         t = time.perf_counter()
-        rows = upright(cad, hull, _range(args.drafts))
+        if "%" in args.drafts:
+            drafts = pct_drafts(cad, hull, _range(args.drafts.replace("%", "")))
+        else:
+            drafts = _range(args.drafts)
+        rows = upright(cad, hull, drafts)
         took = time.perf_counter() - t
     _write_table(args.out, COLUMNS, [[getattr(r, c) for c in COLUMNS] for r in rows])
     notes = [n for r in rows for n in r.notes]
@@ -785,7 +789,8 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("design")
     q.add_argument("--hull", nargs="+", required=True, help="hull body name(s)")
     q.add_argument("--openings", nargs="+", help="bodies open to the sea, such as a moon pool (HS-06)")
-    q.add_argument("--drafts", required=True, help="m: a:b:step or a,b,c")
+    q.add_argument("--drafts", required=True, help="m: a:b:step or a,b,c; with %%, percent of the hull height "
+                   "(0 %%: keel, 100 %%: top), for example 10%%:90%%:10%%")
     q.add_argument("--density", default="seawater")
     q.add_argument("--midship", type=float, help="m from AP (default: middle of the waterline)")
     q.add_argument("--lpp", type=float, help="m, the length for MCT (default: LWL)")

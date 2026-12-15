@@ -98,7 +98,9 @@ def test_tank_table_note_and_drawing(cad, design):
 def test_tank_table_bad_inputs(cad, design):
     with pytest.raises(Exception, match="no tank `Nope`"):
         entry(cad, "tank-table", hull=HULL, forward="+X", tank="Nope")
-    with pytest.raises(Exception, match="1 to 50 steps"):
+    # The plugin's message, or SolidCraft's (it checks the schema first when a field has a
+    # visibility rule).
+    with pytest.raises(Exception, match="1 to 50 steps|at least 1"):
         entry(cad, "tank-table", hull=HULL, forward="+X", steps=0)
 
 

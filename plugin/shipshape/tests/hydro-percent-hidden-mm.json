@@ -1,0 +1,7 @@
+{
+  "entry": "hydro-table",
+  "design": "barge-design.json",
+  "params": {"hull": [{"type": "body", "name": "Hull"}], "draft_basis": "percent", "first_mm": 3500, "first_pct": 50,
+             "count": 1, "forward": "+X", "note": false},
+  "expect": {"reply": {"result": {"rows": [{"draft": 1.5, "draft_pct": 50}]}}}
+}

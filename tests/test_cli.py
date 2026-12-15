@@ -31,6 +31,12 @@ def test_setup_then_hydro(tmp_path, monkeypatch):
     assert [float(r["draft"]) for r in rows] == [0.5, 1.0, 1.5]
     assert float(rows[1]["volume"]) == pytest.approx(120.0)
     assert float(rows[1]["bmt"]) == pytest.approx(3.0)
+    # Drafts in percent of the hull height: the barge is 3 m high, keel on the baseline.
+    assert main(["hydro", "hull.sc", "--hull", "Barge", "--drafts", "25%:50%:25%", "--out", "pct.csv"]) == 0
+    rows = list(csv.DictReader(open(tmp_path / "pct.csv")))
+    assert [float(r["draft"]) for r in rows] == pytest.approx([0.75, 1.5])
+    with pytest.raises(ValueError, match="more than 0"):
+        main(["hydro", "hull.sc", "--hull", "Barge", "--drafts", "0%,50%"])
     assert main(["bonjean", "hull.sc", "--hull", "Barge", "--stations", "0,10,20", "--drafts", "1", "--out", "b.json"]) == 0
     b = json.loads((tmp_path / "b.json").read_text())
     assert [r["T=1"] for r in b] == pytest.approx([6.0, 6.0, 6.0])

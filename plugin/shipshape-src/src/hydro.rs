@@ -31,6 +31,8 @@ pub struct Hull {
     pub midship_x: Option<f64>,
     /// mm; the length for MCT; None: LWL.
     pub lpp: Option<f64>,
+    /// The analysis box (ship frame, mm) that percent inputs refer to.
+    pub ext: crate::extents::Box3,
 }
 
 /// The sums that one draft gives, in mm and the ship frame.
