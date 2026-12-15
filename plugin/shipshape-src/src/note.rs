@@ -134,6 +134,17 @@ fn opt(v: &Value, digits: usize) -> String {
     v.as_f64().map(|x| format!("{x:.digits$}")).unwrap_or_else(|| "-".into())
 }
 
+/// The result of a check: "pass", "FAIL", with " (n/a)" when its value is not defined and " (at
+/// the last heel)" when its value is a lower limit.
+pub fn result(k: &Value) -> String {
+    let r = if k["passed"].as_bool() == Some(true) { "pass" } else { "FAIL" };
+    match k["flag"].as_str() {
+        Some("undefined") => format!("{r} (n/a)"),
+        Some("edge") => format!("{r} (last heel)"),
+        _ => r.to_string(),
+    }
+}
+
 /// The `stab-gz` result as text: the equilibrium, the GZ curve and the criteria.
 pub fn stab_text(out: &Value) -> String {
     let (fl, c, a) = (&out["equilibrium"], &out["curve"], &out["assessment"]);
@@ -159,7 +170,7 @@ pub fn stab_text(out: &Value) -> String {
             s.push_str(&format!("{} {}: {} ({bound} {:.3}) {}  {}\n", k["id"].as_str().unwrap_or_default(),
                                 k["text"].as_str().unwrap_or_default(), opt(&k["value"], 3), num(&k["limit"]),
                                 k["unit"].as_str().unwrap_or_default(),
-                                if k["passed"].as_bool() == Some(true) { "pass" } else { "FAIL" }));
+                                result(k)));
         }
         for w in a["weather"].as_array().into_iter().flatten() {
             s.push_str(&format!("  Wind to {}: lw1 {:.4} m, θ0 {:.2}°, θ1 {:.2}°, θ2 {:.2}°, area a {:.4}, area b {:.4} m·rad\n",
@@ -170,6 +181,10 @@ pub fn stab_text(out: &Value) -> String {
             }
         }
         s.push_str(a["note"].as_str().unwrap_or_default());
+        s.push('\n');
+    }
+    for w in out["warnings"].as_array().into_iter().flatten() {
+        s.push_str(&format!("Warning: {}\n", w.as_str().unwrap_or_default()));
     }
     s.trim_end().to_string()
 }

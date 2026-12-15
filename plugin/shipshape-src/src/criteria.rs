@@ -124,8 +124,11 @@ pub const NEEDS_HEEL_WEATHER: f64 = 50.0;
 /// of `criteria.Assessment.as_dict`.
 /// With `weather` (one 2.3 result for each side, from `weather::assess`), the set is
 /// `is2008-general`, with the checks 2.3.1.1 and 2.3.1.2 for the worse side.
+/// `gz_tol` (m): a largest GZ of this value or less is not positive (the angle of maximum GZ is
+/// then not defined). Each check has a `flag`, as `criteria.Check.flag`: "", "edge" (the largest
+/// GZ is at the last heel, so the value is a lower limit) or "undefined".
 pub fn assess(heels: &[f64], gz: &[f64], gm0: f64, flooding_angle: Option<f64>, displacement: f64, kg_fluid: f64,
-              weather: Option<&[Value]>) -> Result<Value, String> {
+              weather: Option<&[Value]>, gz_tol: f64) -> Result<Value, String> {
     let sp = Spline::new(heels, gz)?;
     let end = *heels.last().unwrap();
     let rad = std::f64::consts::PI / 180.0;
@@ -133,6 +136,7 @@ pub fn assess(heels: &[f64], gz: &[f64], gm0: f64, flooding_angle: Option<f64>, 
     let mut all = true;
     for (id, text, kind, from, to, to_flooding, limit, unit) in IS_CODE_2_2 {
         let mut detail = String::new();
+        let mut flag = "";
         let stop = match flooding_angle {
             Some(f) if to_flooding => end.min(f),
             _ => end,
@@ -153,19 +157,36 @@ pub fn assess(heels: &[f64], gz: &[f64], gm0: f64, flooding_angle: Option<f64>, 
                 if stop > from {
                     let (v, at) = sp.maximum(from, stop);
                     detail = format!("at {at:.1}°");
+                    if at_edge(at, stop, end) {
+                        flag = "edge";
+                        detail.push_str(" (the last heel: GZ can be larger at a larger heel)");
+                    }
                     v
                 } else {
                     detail = "at nan°".into();
                     f64::NAN
                 }
             }
-            "angle_of_max_gz" => sp.maximum(heels[0], stop).1,
+            "angle_of_max_gz" => {
+                let (top, at) = sp.maximum(heels[0], stop);
+                if !(top > gz_tol) {
+                    flag = "undefined";
+                    detail = "GZ is not positive at any heel: the angle of maximum GZ is not defined".into();
+                    f64::NAN
+                } else {
+                    if at_edge(at, stop, end) {
+                        flag = "edge";
+                        detail = format!("the last heel: the true angle is {end:.1}° or more");
+                    }
+                    at
+                }
+            }
             _ => gm0,
         };
         let passed = !value.is_nan() && value >= limit;
         all &= passed;
         checks.push(json!({"id": id, "text": text, "value": value, "limit": limit, "unit": unit,
-                           "margin": value - limit, "passed": passed, "detail": detail}));
+                           "margin": value - limit, "passed": passed, "detail": detail, "flag": flag}));
     }
     let (name, note) = match weather {
         Some(w) => {
@@ -180,6 +201,12 @@ pub fn assess(heels: &[f64], gz: &[f64], gm0: f64, flooding_angle: Option<f64>, 
     Ok(json!({"set_name": name, "note": note, "condition": "", "displacement": displacement,
               "kg_fluid": kg_fluid, "gm0": gm0, "flooding_angle": flooding_angle, "checks": checks,
               "weather": weather.unwrap_or(&[]), "passed": all}))
+}
+
+/// True when a maximum at `at` is at the last computed heel `end` (not at a stop before it, such
+/// as the downflooding angle), as `criteria._at_edge`.
+pub fn at_edge(at: f64, stop: f64, end: f64) -> bool {
+    at.is_finite() && stop >= end && at >= end - 1e-3
 }
 
 /// 2.3.1.1 (θ0 ≤ 16° and 80 % of the deck edge angle) and 2.3.1.2 (area b ≥ area a), each for
@@ -213,4 +240,62 @@ fn weather_checks(results: &[Value]) -> Result<Vec<Value>, String> {
                "detail": format!("wind to {}; θ1 = {:.1}°, θ2 = {:.1}°, lw2 = {:.4} m{}", area["direction"].as_str().unwrap_or(""),
                                  f(area, "theta1"), f(area, "theta2"), f(area, "lw2"), warn(area))}),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn heels(end: f64) -> Vec<f64> {
+        (0..=(end as usize / 5)).map(|i| i as f64 * 5.0).collect()
+    }
+
+    fn check<'a>(a: &'a Value, id: &str) -> &'a Value {
+        a["checks"].as_array().unwrap().iter().find(|c| c["id"] == id).unwrap()
+    }
+
+    /// A circular section with G at its centre: GZ = 0 (with noise) at all heels. The angle of
+    /// maximum GZ is not defined, and 2.2.3 fails (it was "pass" at the argmax of the noise).
+    #[test]
+    fn zero_gz_has_no_angle_of_max() {
+        let hs = heels(80.0);
+        let gz: Vec<f64> = hs.iter().enumerate().map(|(i, _)| if i % 2 == 0 { 0.0 } else { 3e-9 }).collect();
+        let a = assess(&hs, &gz, 0.0, None, 0.005, 0.0, None, 1e-6).unwrap();
+        let c = check(&a, "2.2.3");
+        assert_eq!(c["flag"], "undefined");
+        assert!(c["value"].is_null());
+        assert_eq!(c["passed"], false);
+        assert_eq!(a["passed"], false);
+    }
+
+    /// G 0.050 m below the centre of a circular section: GZ = 0.05 sin φ. Its maximum (90°) is
+    /// after the last heel (80°): 2.2.2 and 2.2.3 have the flag "edge"; to 180° they do not.
+    #[test]
+    fn maximum_at_the_last_heel_is_flagged() {
+        let gz = |hs: &[f64]| hs.iter().map(|h| 0.05 * h.to_radians().sin()).collect::<Vec<_>>();
+        let hs = heels(80.0);
+        let a = assess(&hs, &gz(&hs), 0.05, None, 0.005, -0.05, None, 1e-6).unwrap();
+        assert_eq!(check(&a, "2.2.2")["flag"], "edge");
+        let c = check(&a, "2.2.3");
+        assert_eq!(c["flag"], "edge");
+        assert!((c["value"].as_f64().unwrap() - 80.0).abs() < 1e-3);
+        let hs = heels(180.0);
+        let a = assess(&hs, &gz(&hs), 0.05, None, 0.005, -0.05, None, 1e-6).unwrap();
+        assert_eq!(check(&a, "2.2.2")["flag"], "");
+        let c = check(&a, "2.2.3");
+        assert_eq!(c["flag"], "");
+        assert!((c["value"].as_f64().unwrap() - 90.0).abs() < 0.2, "{}", c["value"]);
+    }
+
+    /// A maximum at the downflooding angle (before the last heel) is not at the edge.
+    #[test]
+    fn stop_at_flooding_is_not_the_edge() {
+        let hs = heels(80.0);
+        let gz: Vec<f64> = hs.iter().map(|h| 0.05 * h.to_radians().sin()).collect();
+        assert!(!at_edge(40.0, 40.0, 80.0));
+        assert!(at_edge(80.0, 80.0, 80.0));
+        let a = assess(&hs, &gz, 0.05, Some(40.0), 0.005, -0.05, None, 1e-6).unwrap();
+        // 2.2.3 does not stop at φf, so it is still at the edge; the areas stop at φf.
+        assert_eq!(check(&a, "2.2.3")["flag"], "edge");
+    }
 }

@@ -203,9 +203,24 @@ pub fn stab(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginE
             series.push(Series { label: String::new(), points: vec![[0.0, 0.0], [gm_end, gm * gm_end.to_radians()]], kind: "hidden", label_at: None });
         }
         let map = chart(&mut art, r, "GZ curve (free trim)", "Heel (°)", &u.head("GZ", Q::Len), &series, Some((0.0, heel_end)), Some((ymin, ytop)));
-        if gm_ok {
-            let q = map(gm_end, gm * gm_end.to_radians());
-            art.text([q[0] - 1.0, q[1] - 1.0], &format!("GM {gm:.3} {}", u.length), CAP_SMALL, "right");
+        // The frame of the chart (as draw::chart): the labels stay inside it.
+        let (frame_r, frame_t) = (r.x + r.w - 4.0, r.y + r.h - 8.0);
+        // No "-0.000" for a GM of about 0.
+        let gm_text = format!("GM {:.3} {}", if gm.abs() < 5e-4 { 0.0 } else { gm }, u.length);
+        let o = map(0.0, 0.0);
+        let q = map(gm_end, gm * gm_end.to_radians());
+        if gm_ok && (q[0] - o[0]).hypot(q[1] - o[1]) >= 8.0 {
+            // Above and to the left of the end of the line (the line and the curve are under
+            // it), or to the right when the line stops at the top of the chart.
+            if q[1] + 1.0 + CAP_SMALL > frame_t {
+                art.text([q[0] + 1.5, q[1] - 1.0 - CAP_SMALL], &gm_text, CAP_SMALL, "left");
+            } else {
+                art.text([q[0] - 1.0, q[1] + 1.0], &gm_text, CAP_SMALL, "right");
+            }
+        } else if gm.is_finite() {
+            // No room for the line (GM is about 0 or less): the value goes at the top left,
+            // clear of the tick labels.
+            art.text([o[0] + 2.0, frame_t - 2.0 - CAP_SMALL], &gm_text, CAP_SMALL, "left");
         }
         if let Some(phi) = c["flooding_angle"].as_f64() {
             let (b, t) = (map(phi, ymin), map(phi, ytop));
@@ -213,12 +228,19 @@ pub fn stab(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginE
             art.text([t[0] + 1.0, t[1] - 3.0], &format!("φf {phi:.1}°"), CAP_SMALL, "left");
         }
         // The largest GZ, from the criteria when there are some.
-        if let Some(k) = arr(&a["checks"]).iter().find(|k| k["id"] == "2.2.3") {
+        // No mark when the angle is not defined (no positive GZ).
+        if let Some(k) = arr(&a["checks"]).iter().find(|k| k["id"] == "2.2.3" && k["value"].as_f64().is_some_and(f64::is_finite)) {
             let at = f(&k["value"]);
             let top = pts.iter().map(|q| f(&q["gz"]) * kl).fold(f64::NEG_INFINITY, f64::max);
             let m = map(at, top);
             art.line(&[[m[0], m[1] - 2.0], [m[0], m[1] + 2.0]], "visible");
-            art.text([m[0], m[1] + 3.0], &format!("max at {at:.1}°"), CAP_SMALL, "centre");
+            let text = if k["flag"] == "edge" { format!("max at {at:.1}° (last heel)") } else { format!("max at {at:.1}°") };
+            let w = draw::text_width(text.chars().count(), CAP_SMALL);
+            // Centred over the mark, else against it on the side away from the right of the frame;
+            // under the mark when there is no room above it.
+            let (x, anchor) = if m[0] + w / 2.0 > frame_r - 1.0 { (m[0] - 1.0, "right") } else { (m[0], "centre") };
+            let y = if m[1] + 3.0 + CAP_SMALL > frame_t { m[1] - 3.0 - CAP_SMALL } else { m[1] + 3.0 };
+            art.text([x, y], &text, CAP_SMALL, anchor);
         }
     }
     if picks[1] {
@@ -233,13 +255,19 @@ pub fn stab(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginE
         let r = slots.next().unwrap();
         let checks = arr(&a["checks"]);
         let txt = |k: &str| checks.iter().map(|x| x[k].as_str().unwrap_or_default().to_string()).collect::<Vec<_>>();
-        let res: Vec<String> = checks.iter().map(|x| if x["passed"].as_bool() == Some(true) { "pass".into() } else { "FAIL".into() }).collect();
+        let res: Vec<String> = checks.iter().map(crate::note::result).collect();
         let verdict = if a["passed"].as_bool() == Some(true) { "PASS" } else { "FAIL" };
         table(&mut art, r, &format!("{}: {verdict}", a["set_name"].as_str().unwrap_or_default()), &[
             ("Item".into(), txt("id")), ("Criterion".into(), txt("text")), ("Value".into(), col(&checks, "value", 3)),
             ("Limit".into(), col(&checks, "limit", 3)), ("Unit".into(), txt("unit")), ("Result".into(), res),
         ]);
         art.text([r.x, r.y + 2.0], a["note"].as_str().unwrap_or_default(), CAP_SMALL, "left");
+    }
+    // The first three warnings, in short, under the two lines of the title (the design note has
+    // them in full).
+    for (i, w) in arr(&out["warnings"]).iter().filter_map(|w| w.as_str()).take(3).enumerate() {
+        let first = w.split(". ").next().unwrap_or(w).trim_end_matches('.');
+        art.text([18.0, 274.0 - 3.2 * i as f64], &format!("Warning: {first}."), CAP_SMALL, "left");
     }
     let l = |v: &Value| u.with(f(v), Q::Len, 3);
     let mut title = format!("Stability: {hull}. Δ {}, KG {} (with free surface), LCG {}, TCG {}.",

@@ -345,12 +345,18 @@ fn stab_run(p: &Value, given: Option<&Value>) -> Result<Value, PluginError> {
     } else {
         None
     };
+    // A largest GZ of this value or less is not positive: 1e-4 of the breadth, at least 1 µm.
+    let fr = hull.frame;
+    let ext = |k: usize| whole.iter().map(|b| fr.extent(b.lo, b.hi, k))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |a, e| (a.0.min(e.0), a.1.max(e.1)));
+    let gz_tol = (1e-4 * (ext(1).1 - ext(1).0) * 1e-3).max(1e-6);
     let assessment = if criteria == "none" {
         Value::Null
     } else {
-        criteria::assess(&heels, &gz, gm0, flood_angle, disp, kg_fluid, weather_results.as_deref())
+        criteria::assess(&heels, &gz, gm0, flood_angle, disp, kg_fluid, weather_results.as_deref(), gz_tol)
             .map_err(|e| invalid("heel_max_deg", e))?
     };
+    let warnings = stab_warnings(&hull, &whole, kg, criteria, &assessment, *heels.last().unwrap(), gz_tol);
     let flooding: serde_json::Map<String, Value> = curve.flooding.iter().map(|(k, a)| (k.clone(), json!(a))).collect();
     let mut out = json!({
         "equilibrium": fl,
@@ -361,12 +367,56 @@ fn stab_run(p: &Value, given: Option<&Value>) -> Result<Value, PluginError> {
         "assessment": assessment,
         "condition": cond,
         "frame": hull.frame.to_json(), "density": hull.density,
+        "warnings": warnings,
     });
     if p["note"].as_bool().unwrap_or(true) {
         show_note(note::STAB, &note::stab_text(&out), &whole)?;
     }
     out["drawing"] = json!(plots::stab(p, &out, &hull.bodies.join(", "))?);
     Ok(out)
+}
+
+/// The warnings of a `stab-gz` result (docs/phase2.md, "Report warnings"): inputs that look like
+/// defaults, a baseline that is not at the keel, a small craft for the IS Code, and checks
+/// whose largest GZ is at the last heel or is not positive.
+fn stab_warnings(hull: &hydro::Hull, whole: &[host::Body], kg: f64, criteria: &str, a: &Value, end: f64, gz_tol: f64) -> Vec<String> {
+    // The most important first: the drawing shows the first three. The first sentence of each
+    // is the short form on the drawing.
+    let mut out = Vec::new();
+    let checks = a["checks"].as_array().cloned().unwrap_or_default();
+    if checks.iter().any(|c| c["flag"] == "undefined") {
+        out.push(format!("GZ is not positive at any heel, so the angle of maximum GZ is not defined and its check fails. \
+                          The largest GZ is {gz_tol:.1e} m or less."));
+    }
+    let edge: Vec<&str> = checks.iter().filter(|c| c["flag"] == "edge").filter_map(|c| c["id"].as_str()).collect();
+    if !edge.is_empty() {
+        out.push(format!("The largest GZ is at the last heel ({end:.1}°), so the values of {} are lower limits. \
+                          Set a larger last heel (to 180°) to find the true maximum.", edge.join(" and ")));
+    }
+    if kg.abs() < 1e-12 {
+        out.push("KG is 0 (G is on the baseline): check that this is the real KG and not a default value.".to_string());
+    }
+    let fr = hull.frame;
+    let ext = |k: usize| whole.iter().map(|b| fr.extent(b.lo, b.hi, k))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |a, e| (a.0.min(e.0), a.1.max(e.1)));
+    let ((x0, x1), (z0, z1)) = (ext(0), ext(2));
+    if z0.is_finite() && z0.abs() > (0.01 * (z1 - z0)).max(0.5) {
+        // The model point of the lowest point of the hull, on the line through the origin.
+        let keel = fr.to_model([0.0, 0.0, z0]);
+        let k = (0..3).find(|&k| fr.up[k] != 0.0).unwrap_or(2);
+        out.push(format!(
+            "The baseline (z = 0) is {:.3} m {} the lowest point of the hull: set the origin {} to {:.1} mm to measure KG, \
+             VCB and the drafts from the keel. Until then, they are from the baseline.",
+            z0.abs() * 1e-3, if z0 > 0.0 { "below" } else { "above" }, ["x", "y", "z"][k], keel[k]));
+    }
+    if criteria != "none" {
+        let l = hull.lpp.unwrap_or(x1 - x0) * 1e-3;
+        if l < 24.0 {
+            out.push(format!("The IMO IS Code is for ships of 24 m in length and over, and this hull is {l:.2} m long: \
+                              use the results as a reference only. The limits do not scale to a small craft."));
+        }
+    }
+    out
 }
 
 /// `kn-table`: KN cross curves, as `stability.kn_table`. For each displacement, G is on the
@@ -1688,8 +1738,8 @@ fn heels(p: &Value) -> Result<Vec<f64>, PluginError> {
     }
     let max = p["heel_max_deg"].as_f64().unwrap_or(80.0);
     let step = p["heel_step_deg"].as_f64().unwrap_or(5.0);
-    if !(step > 0.0 && step <= max && max <= 90.0) {
-        return Err(invalid("heel_step_deg", "give a step above 0° and a last heel to 90°"));
+    if !(step > 0.0 && step <= max && max <= 180.0) {
+        return Err(invalid("heel_step_deg", "give a step above 0° and a last heel to 180°"));
     }
     let n = (max / step + 1e-9).floor() as usize;
     let mut out: Vec<f64> = (0..=n).map(|i| i as f64 * step).collect();
