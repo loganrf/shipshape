@@ -15,7 +15,9 @@ Kinds:
   ``to_flooding``, ``to`` is the smaller of ``to`` and the downflooding angle φf.
 - ``gz_max_from``: the largest GZ (m) at ``from`` degrees or more, to the end of the curve (or
   to φf with ``to_flooding``).
-- ``angle_of_max_gz``: the heel (degrees) of the largest GZ.
+- ``angle_of_max_gz``: the heel (degrees) of the largest GZ. When GZ is not positive at any heel
+  (the largest GZ is ``gz_tol`` or less), the angle is not defined: the value is NaN and the
+  check fails (flag ``undefined``).
 - ``gm0``: the initial GM (m), corrected for free surface.
 - ``gz_at``: GZ (m) at ``at`` degrees.
 - ``weather_heel``: the steady wind heel θ0 of Part A, 2.3 (degrees). Its limit is ``max``: 16°,
@@ -26,6 +28,10 @@ The two weather kinds need the results of :func:`shipshape.weather.weather`, one
 the wind can heel the ship to; the worse side counts.
 
 Between the computed heels, GZ is a natural cubic spline. A file can hold a user set (ST-05).
+
+When the largest GZ of ``gz_max_from`` or ``angle_of_max_gz`` is at the last computed heel, the
+true maximum can be at a larger heel. The check then has the flag ``edge``: its value is a lower
+limit (the true value is the same or more), and the curve must go to a larger heel to find it.
 """
 
 from __future__ import annotations
@@ -138,6 +144,9 @@ class Check:
     margin: float         # value − limit
     passed: bool
     detail: str = ""
+    #: "" for a normal result; "edge" when the largest GZ is at the last computed heel (the value
+    #: is a lower limit); "undefined" when the value has no meaning (no positive GZ).
+    flag: str = ""
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -187,6 +196,12 @@ def _weather_check(c: dict, results: Sequence | None) -> Check:
                  unit=c.get("unit", ""), margin=float(margin), passed=bool(margin >= 0), detail=detail)
 
 
+def _at_edge(at: float, stop: float, end: float) -> bool:
+    """True when a maximum at ``at`` is at the last computed heel ``end`` (not at a stop before
+    it, such as the downflooding angle)."""
+    return math.isfinite(at) and stop >= end and at >= end - 1e-3
+
+
 def load_set(spec: str | Path | dict) -> dict:
     """A criteria set: a built-in name (``is2008-2.2``), a JSON file, or a dict."""
     if isinstance(spec, dict):
@@ -198,8 +213,11 @@ def load_set(spec: str | Path | dict) -> dict:
 
 def assess(heels: Sequence[float], gz: Sequence[float], gm0: float, criteria: str | Path | dict = "is2008-2.2",
            flooding_angle: float | None = None, condition: str = "", displacement: float = float("nan"),
-           kg_fluid: float = float("nan"), weather: Sequence | None = None) -> Assessment:
-    """Check a GZ curve (degrees, m) against a criteria set (ST-04, ST-05)."""
+           kg_fluid: float = float("nan"), weather: Sequence | None = None, gz_tol: float = 1e-6) -> Assessment:
+    """Check a GZ curve (degrees, m) against a criteria set (ST-04, ST-05).
+
+    ``gz_tol`` (m): a largest GZ of this value or less is not positive (numerical noise of a
+    curve that is zero, for example a circular section with G at its centre)."""
     cs = load_set(criteria)
     sp = Spline(heels, gz)
     end = float(heels[-1])
@@ -212,6 +230,7 @@ def assess(heels: Sequence[float], gz: Sequence[float], gm0: float, criteria: st
             continue
         limit = float(c["min"])
         detail = ""
+        flag = ""
         stop = min(end, flooding_angle) if (c.get("to_flooding") and flooding_angle is not None) else end
         if kind == "area":
             hi = float(c["to"])
@@ -225,8 +244,17 @@ def assess(heels: Sequence[float], gz: Sequence[float], gm0: float, criteria: st
             lo = float(c["from"])
             value, at = sp.maximum(lo, stop) if stop > lo else (float("nan"), float("nan"))
             detail = f"at {at:.1f}°"
+            if _at_edge(at, stop, end):
+                flag = "edge"
+                detail += " (the last heel: GZ can be larger at a larger heel)"
         elif kind == "angle_of_max_gz":
-            _, value = sp.maximum(float(heels[0]), stop)
+            top, value = sp.maximum(float(heels[0]), stop)
+            if not top > gz_tol:
+                value, flag = float("nan"), "undefined"
+                detail = "GZ is not positive at any heel: the angle of maximum GZ is not defined"
+            elif _at_edge(value, stop, end):
+                flag = "edge"
+                detail = f"the last heel: the true angle is {end:.1f}° or more"
         elif kind == "gm0":
             value = gm0
         elif kind == "gz_at":
@@ -235,7 +263,8 @@ def assess(heels: Sequence[float], gz: Sequence[float], gm0: float, criteria: st
             raise ValueError(f"unknown criterion kind {kind!r}")
         passed = bool(value >= limit) if not math.isnan(value) else False
         out.append(Check(id=c["id"], text=c.get("text", c["id"]), value=float(value), limit=limit,
-                         unit=c.get("unit", ""), margin=float(value - limit), passed=passed, detail=detail))
+                         unit=c.get("unit", ""), margin=float(value - limit), passed=passed, detail=detail,
+                         flag=flag))
     return Assessment(set_name=cs["name"], note=cs.get("note", ""), condition=condition, displacement=displacement,
                       kg_fluid=kg_fluid, gm0=gm0, flooding_angle=flooding_angle, checks=out,
                       weather=list(weather) if weather and needs_weather(cs) else [])
