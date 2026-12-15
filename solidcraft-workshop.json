@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "id": "shipshape",
+  "name": "Shipshape",
+  "kind": "plugin",
+  "version": "0.5.2",
+  "licence": "MIT",
+  "min_app_version": "0.65.0",
+  "summary": "Naval architecture on a hull body: hydrostatics, stability criteria, resistance, propulsion, planing, and lines plan and tank drawings.",
+  "description": "WORKSHOP.md",
+  "category": "other",
+  "tags": [
+    "naval-architecture",
+    "hydrostatics",
+    "stability",
+    "ship",
+    "boat",
+    "hull",
+    "resistance",
+    "marine",
+    "lines-plan",
+    "usv"
+  ],
+  "permissions": [
+    "files:read",
+    "files:write",
+    "commands:body",
+    "commands:component",
+    "commands:construct",
+    "commands:document",
+    "commands:drawing",
+    "commands:edit",
+    "commands:inspect",
+    "commands:model",
+    "commands:note",
+    "commands:parameters",
+    "commands:sketch",
+    "commands:solid",
+    "commands:storage",
+    "commands:timeline"
+  ],
+  "files": [
+    {
+      "asset": "shipshape-0.5.2.zip",
+      "role": "package"
+    },
+    {
+      "path": "docs/img/workshop-cover.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/img/sheet-lines-plan.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/img/sheet-stability.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/img/sheet-hydrostatics.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/img/sheet-resistance.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/img/sheet-loading.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/img/sheet-tank-tables.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/img/sheet-arrangement.png",
+      "role": "image"
+    },
+    {
+      "path": "docs/img/hull-setup-loft.png",
+      "role": "image"
+    }
+  ]
+}

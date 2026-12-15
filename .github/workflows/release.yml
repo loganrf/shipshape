@@ -2,6 +2,8 @@ name: release
 
 # Builds one plugin package for each SolidCraft version in plugin/hosts.json
 # (shipshape-plugin-<version>-solidcraft-<major.minor>.zip) and checks each on its SolidCraft.
+# The package of the newest SolidCraft is also shipshape-<version>.zip: the SolidCraft Workshop
+# (solidcraft-workshop.json) and SolidCraft's update check take this name (docs/workshop.md).
 # - A pushed tag v<version> makes a GitHub release with the package.
 # - A manual run with a tag does the same, and makes the tag on that commit.
 # - A manual run with no tag, and a pull request that changes the build files or the version, only build:
@@ -19,6 +21,8 @@ on:
       - plugin/build.sh
       - plugin/package.sh
       - plugin/shipshape/plugin.json
+      - plugin/workshop.py
+      - solidcraft-workshop.json
   workflow_dispatch:
     inputs:
       tag:
@@ -37,6 +41,7 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
       hosts: ${{ steps.version.outputs.hosts }}
+      newest: ${{ steps.version.outputs.newest }}
     steps:
       - uses: actions/checkout@v4
       - name: Version and tag
@@ -53,7 +58,9 @@ jobs:
             exit 1
           fi
           python3 plugin/hosts.py check
+          python3 plugin/workshop.py check
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "newest=$(python3 plugin/hosts.py newest)" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "hosts=$(python3 plugin/hosts.py matrix)" >> "$GITHUB_OUTPUT"
 
@@ -86,12 +93,19 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
           HOST: ${{ matrix.host.minor }}
+          NEWEST: ${{ needs.version.outputs.newest == matrix.host.solidcraft }}
         run: |
           mkdir release
           name="shipshape-plugin-$VERSION-solidcraft-$HOST.zip"
           cp "plugin/dist/shipshape-solidcraft-$HOST.zip" "release/$name"
           solidcraft plugin check "release/$name"
           (cd release && sha256sum "$name" > "$name.sha256")
+          if [ "$NEWEST" = "true" ]; then
+            # The Workshop and update-check package: the same zip, named <id>-<version>.zip.
+            cp "release/$name" "release/shipshape-$VERSION.zip"
+            (cd release && sha256sum "shipshape-$VERSION.zip" > "shipshape-$VERSION.zip.sha256")
+            python3 plugin/workshop.py check-release release
+          fi
           cat release/*.sha256
       - uses: actions/upload-artifact@v4
         with:
@@ -107,6 +121,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: shipshape-plugin-${{ needs.version.outputs.version }}-solidcraft-*
@@ -120,11 +135,12 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           ls release
-          hosts="$(ls release/*.zip | sed -E 's/.*-solidcraft-([0-9.]+)\.zip/\1/' | paste -sd, - | sed 's/,/, /g')"
+          python3 plugin/workshop.py check-release release
+          hosts="$(ls release/*-solidcraft-*.zip | sed -E 's/.*-solidcraft-([0-9.]+)\.zip/\1/' | paste -sd, - | sed 's/,/, /g')"
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" release/* --clobber
           else
             gh release create "$TAG" release/* --target "$GITHUB_SHA" \
               --title "Shipshape plugin $VERSION" --generate-notes \
-              --notes "Install: take the package for your SolidCraft version ($hosts): shipshape-plugin-$VERSION-solidcraft-<your major.minor>.zip. For a SolidCraft version between two of these, take the older one. In SolidCraft, open File › Plugins…, click Install plugin… and select the package. The README has the steps for the command line."
+              --notes "Install: take the package for your SolidCraft version ($hosts): shipshape-plugin-$VERSION-solidcraft-<your major.minor>.zip. For a SolidCraft version between two of these, take the older one. shipshape-$VERSION.zip is the package for the newest of these versions (the SolidCraft Workshop and SolidCraft's update check use it). In SolidCraft, open File › Plugins…, click Install plugin… and select the package. The README has the steps for the command line."
           fi

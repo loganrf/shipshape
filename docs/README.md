@@ -19,6 +19,7 @@ Details and history of each phase:
 | [is-code-check.md](is-code-check.md) | The IS Code criteria check |
 | [hull-100ft.md](hull-100ft.md) | The 100 ft test hull and its mesh check |
 | [solidcraft-versions.md](solidcraft-versions.md) | The supported SolidCraft versions, one plugin package for each, and the weekly steps |
+| [workshop.md](workshop.md) | The SolidCraft Workshop listing: its rules, how Shipshape meets them, and the steps to list and update it |
 | [plugin-spike.md](plugin-spike.md) | The plugin spike and the rules of the SolidCraft plugin host |
 | [phase3.md](phase3.md) | Phase 3: the Rust plugin, Gate 3 |
 | [phase4.md](phase4.md) | Phase 4: drawing sheets |

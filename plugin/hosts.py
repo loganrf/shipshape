@@ -8,6 +8,8 @@ Usage:
     hosts.py features VERSION The Cargo features for VERSION, comma-separated (can be empty).
     hosts.py nearest VERSION  The newest host that is not newer than VERSION (the oldest host if all
                               are newer). CI builds the plugin for this host to test a new SolidCraft.
+    hosts.py newest           The newest host. Its package is also the release's shipshape-<version>.zip
+                              (SolidCraft Workshop and update check; docs/workshop.md).
     hosts.py weeks [DATE]     The weeks that the hosts cover, and the weeks with no host, up to DATE
                               (default: today, UTC).
 """
@@ -124,6 +126,9 @@ def main(argv: list[str]) -> int:
         key = lambda v: tuple((list(map(int, re.findall(r"\d+", v))) + [0, 0, 0])[:3])  # noqa: E731
         older = [h["solidcraft"] for h in hosts if key(h["solidcraft"]) <= key(argv[1])]
         print(older[-1] if older else hosts[0]["solidcraft"])
+        return 0
+    if cmd == "newest":
+        print(hosts[-1]["solidcraft"])
         return 0
     if cmd == "weeks":
         today = dt.date.fromisoformat(argv[1]) if len(argv) > 1 else dt.datetime.now(dt.timezone.utc).date()
