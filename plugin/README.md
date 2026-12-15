@@ -342,9 +342,14 @@ that a later run makes uses them. Run the drawing entries again to change drawin
 
 | Field | Values | Used for |
 | --- | --- | --- |
-| **Lengths, heights and centres** | m (default), ft | drafts, KB, BM, KM, LCB, LCF, GZ, KN, centres of gravity, soundings; areas (m², ft²) and volumes (m³, ft³) |
+| **Lengths, heights and centres** | m (default), cm, ft | drafts, KB, BM, KM, LCB, LCF, GZ, KN, centres of gravity, soundings; areas (m², cm², ft²) and volumes (m³, cm³, ft³) |
 | **Masses and displacement** | t (default), kg, LT (long ton, 1016.047 kg) | Δ, masses, FSM (mass × length), densities (mass/volume) |
 | **Offsets and plate thickness** | mm (default), cm, m, in, ft | the table of offsets, the waterline and buttock names of the lines plan, plate thicknesses |
+| **Forces and powers** | auto (default: kN and kW, N and W for a small craft), kN and kW, N and W | resistance, propulsion, planing and CFD: tables, charts and notes |
+
+Use cm and "N and W" for a small craft (USV, ROV or a model). With cm, densities stay per m³
+(for example 1025 kg/m³), TPC is mass per cm, and MCT is mass·cm per cm of trim (kg·cm/cm: 100
+times the value in kg·m/cm).
 
 With ft, the drawings show TPI (mass per inch) in place of TPC (mass per cm), and MCT per inch
 (mass·ft/in) in place of MCT per cm. The calculations, the reply and the notes stay in SI.

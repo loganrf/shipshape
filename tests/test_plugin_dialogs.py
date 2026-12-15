@@ -74,8 +74,14 @@ def test_numbers_follow_the_unit_choices(cad):
         assert stored()["items"][3]["mass"] == pytest.approx(2.0) and stored()["items"][3]["lcg"] == pytest.approx(10.0)
         with pytest.raises(Exception):
             run("weight-item", name="E", mass_t=1.0, lcg_m=1.0, tcg_m=0.0, vcg_m=1.0, length_unit="furlong")
+        # Small craft: Drawing units in cm; the design units follow.
+        res = run("drawing-units", length="cm", mass="kg", small_length="mm", power="W")
+        assert res["design_units"] == "cm" and cad.call("document.inspect")["units"] == "cm"
+        run("weight-item", name="F", group="deadweight", mass_t=1.5, lcg_m=45.0, tcg_m=0.0, vcg_m=8.0)
+        f = stored()["items"][4]
+        assert f["mass"] == pytest.approx(0.0015) and f["lcg"] == pytest.approx(0.45) and f["vcg"] == pytest.approx(0.08)
     finally:
-        back = run("drawing-units", length="m", mass="t", small_length="mm", design_units="mm")
+        back = run("drawing-units", length="m", mass="t", small_length="mm", power="auto", design_units="mm")
         assert back["design_units"] == "mm"
         assert run("drawing-units", length="m", design_units="keep")["design_units"] is None
         run("loading-data", data=json.dumps({"items": [], "tanks": [], "conditions": []}), mode="replace")
@@ -111,6 +117,25 @@ def test_dialogs_remember_the_last_inputs(cad, bodies):
             run("kn-table", hull=hull, forward="+X")
     finally:
         run("drawing-units", length="m", mass="t", small_length="mm", design_units="mm", remember_inputs=False)
+
+
+@pytest.mark.cad
+def test_power_and_area_follow_the_unit_choices(cad):
+    """A number in kW follows `power_unit` (kW, W), and a number in m² follows `area_unit` (m², cm², ft²).
+    The run fails at the check of the installed power: the message gives the power in kW."""
+    from test_plugin import PKG
+
+    m = json.loads((PKG / "plugin.json").read_text())
+    props = next(e for e in m["runtime"]["entries"] if e["name"] == "propulsion")["input_schema"]["properties"]
+    assert props["max_power_kw"]["x-solidcraft-unit-from"] == "power_unit"
+    assert props["aux_kw"]["x-solidcraft-unit-from"] == "power_unit"
+    assert [o["const"] for o in m["$defs"]["power_unit"]["oneOf"]] == ["kW", "W"]
+    assert [o["const"] for o in m["$defs"]["area_unit"]["oneOf"]] == ["m²", "cm²", "ft²"]
+    assert [o["const"] for o in m["$defs"]["length_unit"]["oneOf"]] == ["m", "cm", "ft"]
+    # 0 W is not above 0: the same check as 0 kW.
+    with pytest.raises(Exception, match="above 0|exclusiveMinimum|must be"):
+        _cad_entry(cad, PKG, "propulsion", hull=[{"type": "body", "name": "none"}], forward="+X", draft_mm=100.0,
+                   max_power_kw=0.0, power_unit="W")
 
 
 def _resolved(m: dict, prop: dict) -> dict:

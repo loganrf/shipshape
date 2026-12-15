@@ -10,10 +10,10 @@ The rules (docs/dialogs.md):
 - Each dialog has sections with a heading (`x-solidcraft-section`), and the sections fold
   (`x-solidcraft-sections: collapsible`). The order is: the hull and the water, the inputs of
   the analysis, "Results" (note, drawings, files), "Hull axes and origin", "Units".
-- A number in m, t or m² follows a unit choice of the same dialog (`x-solidcraft-unit-from`):
-  `length_unit` (m, ft), `mass_unit` (t, kg, LT) or `area_unit` (m², ft²). The dialog hook gives
-  these choices the units of the entry Drawing units. The plugin changes the numbers back to
-  m, t and m² before it uses them (src/dialog.rs). A text list of distances in m follows
+- A number in m, t, m² or kW follows a unit choice of the same dialog (`x-solidcraft-unit-from`):
+  `length_unit` (m, cm, ft), `mass_unit` (t, kg, LT), `area_unit` (m², cm², ft²) or `power_unit`
+  (kW, W). The dialog hook gives these choices the units of the entry Drawing units. The plugin
+  changes the numbers back to m, t, m² and kW before it uses them (src/dialog.rs). A text list of distances in m follows
   `length_unit` too.
 - A number in mm is a SolidCraft length: the dialog shows it in the design's units.
 - A field that LAYOUT does not name stays after the field that is before it in plugin.json.
@@ -38,9 +38,10 @@ UNITS = "Units (from Drawing units)"
 
 # The unit choices. The base unit (the first) is the unit that the plugin uses.
 UNIT_FIELDS = {
-    "length_unit": {"base": "m", "title": "Lengths", "consts": [("m", "m"), ("ft", "ft")]},
+    "length_unit": {"base": "m", "title": "Lengths", "consts": [("m", "m"), ("cm", "cm"), ("ft", "ft")]},
     "mass_unit": {"base": "t", "title": "Masses", "consts": [("t", "t"), ("kg", "kg"), ("LT", "LT (long ton)")]},
-    "area_unit": {"base": "m²", "title": "Areas", "consts": [("m²", "m²"), ("ft²", "ft²")]},
+    "area_unit": {"base": "m²", "title": "Areas", "consts": [("m²", "m²"), ("cm²", "cm²"), ("ft²", "ft²")]},
+    "power_unit": {"base": "kW", "title": "Powers", "consts": [("kW", "kW"), ("W", "W")]},
 }
 UNIT_OF = {spec["base"]: name for name, spec in UNIT_FIELDS.items()}
 # Text fields with distances in m, separated by spaces.
@@ -148,7 +149,7 @@ LAYOUT = {
         ("Windage", ["hull_windage", "windage_from_assembly"]),
         ("Deck edge and roll", ["deck_edge", "bilge_keel_area_m2", "sharp_bilge", "roll_period_s"]),
     ],
-    "drawing-units": [("Units of the drawings and the input dialogs", ["length", "mass", "small_length"]),
+    "drawing-units": [("Units of the drawings and the input dialogs", ["length", "mass", "small_length", "power"]),
                       ("Design units", ["design_units"]),
                       ("Dialogs", ["remember_inputs"])],
     "lightship-estimate": [
@@ -275,15 +276,28 @@ DEF_FIXES = {
 
 # The fields of Drawing units that set the design units and the remembered inputs.
 DRAWING_UNITS_DESCRIPTION = (
-    "The units of the numbers on the Shipshape drawings, the default units of the numbers in m, t and m² in "
+    "The units of the numbers on the Shipshape drawings, the default units of the numbers in m, t, m² and kW in "
     "the entry dialogs, and (if you select it) the design units of SolidCraft. The design keeps them. "
-    "Notes stay in SI.")
+    "Notes stay in SI (lengths in m; forces and powers follow Forces and powers).")
+# The unit fields of Drawing units ($defs).
+UNITS_DEFS = {
+    "units_length": {
+        "type": "string", "title": "Lengths, heights and centres", "default": "m",
+        "oneOf": [{"const": "m", "title": "m"}, {"const": "cm", "title": "cm (small craft: USV, ROV, models)"},
+                  {"const": "ft", "title": "ft (TPI and MCT per inch)"}]},
+    "units_power": {
+        "type": "string", "title": "Forces and powers", "default": "auto",
+        "description": "Resistance, propulsion, planing and CFD tables, charts and notes.",
+        "oneOf": [{"const": "auto", "title": "kN and kW (N and W for a small craft)"},
+                  {"const": "kW", "title": "kN and kW"}, {"const": "W", "title": "N and W"}]},
+}
 DRAWING_UNITS_FIELDS = {
+    "power": {"$ref": "#/$defs/units_power"},
     "design_units": {
         "type": "string", "title": "Design units (SolidCraft lengths in the model and in dialogs)", "default": "lengths",
         "description": "Sets the design's length units too, so that the model, the SolidCraft dialogs and the mm "
                        "fields of the Shipshape dialogs use the same unit.",
-        "oneOf": [{"const": "lengths", "title": "Same as Lengths (m or ft)"}, {"const": "mm", "title": "mm"},
+        "oneOf": [{"const": "lengths", "title": "Same as Lengths (m, cm or ft)"}, {"const": "mm", "title": "mm"},
                   {"const": "cm", "title": "cm"}, {"const": "m", "title": "m"}, {"const": "in", "title": "in"},
                   {"const": "ft", "title": "ft"}, {"const": "keep", "title": "Do not change"}]},
     "remember_inputs": {
@@ -311,6 +325,8 @@ def fix_content(m: dict) -> None:
                 q[k] = v
                 if k == "title":
                     q["unit"] = unit
+    for name, q in UNITS_DEFS.items():
+        m["$defs"][name] = json.loads(json.dumps(q))
     schemas = list(m["$defs"].values()) + [p for e in m["runtime"]["entries"] for p in e["input_schema"]["properties"].values()]
     for q in schemas:
         if q.get("unit") == "deg":

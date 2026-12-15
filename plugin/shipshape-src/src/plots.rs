@@ -350,7 +350,7 @@ pub fn resistance(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
         return Ok(None);
     }
     let rows = arr(&out["rows"]);
-    let (k, fu, pu) = crate::resistance::units_for(rows.iter().map(|r| f(&r["rt"])).fold(0.0, f64::max));
+    let (k, fu, pu) = crate::resistance::units_for(units::load()?, rows.iter().map(|r| f(&r["rt"])).fold(0.0, f64::max));
     let rows = crate::resistance::scaled(&rows, &crate::resistance::FORCE_KEYS, k);
     let mut art = Art::default();
     let charts = curves && rows.len() >= 2;
@@ -379,11 +379,12 @@ pub fn resistance(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
             c(&format!("PE ({pu})"), "pe", 1),
         ]);
     }
-    let u = &out["used"];
-    let sig = crate::resistance::sig;
-    let mut title = format!("Resistance: {hull}. {}. L {:.2} m, T {:.3} m, ∇ {} m³, S {} m², iE {:.1}°, AT {} m².",
-                            out["method"].as_str().unwrap_or("Holtrop-Mennen (1982), ITTC-1957"), f(&u["L"]), f(&u["T"]), sig(f(&u["volume"]), 4),
-                            sig(u["S"].as_f64().unwrap_or(f(&u["s_formula"])), 4), u["ie"].as_f64().unwrap_or(f(&u["ie_formula"])), sig(f(&u["at"]), 3));
+    let (u, du) = (&out["used"], units::load()?);
+    let mut title = format!("Resistance: {hull}. {}. L {}, T {}, ∇ {}, S {}, iE {:.1}°, AT {}.",
+                            out["method"].as_str().unwrap_or("Holtrop-Mennen (1982), ITTC-1957"), du.with(f(&u["L"]), Q::Len, 2),
+                            du.with(f(&u["T"]), Q::Len, 3), du.with_sig(f(&u["volume"]), Q::Volume, 0),
+                            du.with_sig(u["S"].as_f64().unwrap_or(f(&u["s_formula"])), Q::Area, 0), u["ie"].as_f64().unwrap_or(f(&u["ie_formula"])),
+                            du.with_sig(f(&u["at"]), Q::Area, 0));
     if let Some(c) = out["condition"]["condition"].as_str() {
         title.push_str(&format!(" Condition {c}."));
     }
@@ -399,8 +400,8 @@ pub fn propulsion(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
     }
     let res = &out["result"];
     let pts = arr(&res["points"]);
-    // Small craft: W (PB below 1 kW at all speeds).
-    let (k, pu) = if pts.iter().map(|q| f(&q["pb_kw"])).fold(0.0, f64::max) < 1.0 { (1e3, "W") } else { (1.0, "kW") };
+    // The power unit of Drawing units; "auto": W for a small craft (PB below 1 kW at all speeds).
+    let (k, _, pu) = units::load()?.force_power(pts.iter().map(|q| f(&q["pb_kw"])).fold(0.0, f64::max) < 1.0);
     let pts = crate::resistance::scaled(&pts, &["pe", "pd_kw", "ps_kw", "pb_kw"], k);
     let fuel = !out["fuel"].is_null();
     let charts = curves && pts.len() >= 2;
@@ -437,13 +438,14 @@ pub fn propulsion(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
         table(&mut art, r, "Propulsion", &cols);
     }
     let screws = if f(&res["count"]) > 1.5 { "twin screw" } else { "single screw" };
-    let mut title = format!("Propulsion: {hull}. Holtrop-Mennen (1982), B-series, {screws}: D {:.3} m, Z {}, P/D {:.3}, AE/A0 {:.3}.",
-                            f(&res["D"]), f(&res["Z"]), f(&res["pd"]), f(&res["ear"]));
+    let du = units::load()?;
+    let mut title = format!("Propulsion: {hull}. Holtrop-Mennen (1982), B-series, {screws}: D {}, Z {}, P/D {:.3}, AE/A0 {:.3}.",
+                            du.with_sig(f(&res["D"]), Q::Len, 0), f(&res["Z"]), f(&res["pd"]), f(&res["ear"]));
     if let Some(c) = out["condition"]["condition"].as_str() {
         title.push_str(&format!(" Condition {c}."));
     }
     if fuel {
-        title.push_str(&format!(" Fuel {:.2} t.", f(&out["fuel"]["mass"])));
+        title.push_str(&format!(" Fuel {}.", du.with_sig(f(&out["fuel"]["mass"]), Q::Mass, 2)));
     }
     draw::publish(PROPULSION, &title, art).map(Some)
 }
@@ -455,9 +457,11 @@ pub fn cfd(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginEr
     if (!curves && !tab) || runs.is_empty() {
         return Ok(None);
     }
+    let (k, fu, pu) = crate::resistance::units_for(units::load()?, runs.iter().map(|r| f(&r["RT"])).fold(0.0, f64::max));
+    let runs = crate::resistance::scaled(&runs, &["RT", "RP", "RV", "PE"], k);
     let mut base: Vec<&Value> = runs.iter().filter(|r| r["mesh"] == "mesh").collect();
     base.sort_by(|a, b| f(&a["speed_kn"]).total_cmp(&f(&b["speed_kn"])));
-    let hol = arr(&out["holtrop"]);
+    let hol = crate::resistance::scaled(&arr(&out["holtrop"]), &["rt"], k);
     let charts = curves && base.len() >= 2;
     let mut art = Art::default();
     let mut slots = draw::panels(charts as usize + tab as usize).into_iter();
@@ -469,20 +473,21 @@ pub fn cfd(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, PluginEr
             s.push(Series { label: "Holtrop".into(), points: hol.iter().map(|r| [f(&r["speed"]), f(&r["rt"])]).collect(),
                             kind: "hidden", label_at: None });
         }
-        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Resistance", "Speed (kn)", "RT (kN)", &s, None, None);
+        let _ = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Resistance", "Speed (kn)", &format!("RT ({fu})"), &s, None, None);
     }
     if tab {
         let r = slots.next().unwrap();
         let c = |h: &str, k: &str, dp: usize| (h.to_string(), col(&runs, k, dp));
-        let mut cols = vec![c("V (kn)", "speed_kn", 2), c("Fn", "Fn", 3), c("RT (kN)", "RT", 3), c("RP (kN)", "RP", 3),
-                            c("RV (kN)", "RV", 3), c("PE (kW)", "PE", 1), c("Spread %", "spread", 1)];
+        let mut cols = vec![c("V (kn)", "speed_kn", 2), c("Fn", "Fn", 3), c(&format!("RT ({fu})"), "RT", 3), c(&format!("RP ({fu})"), "RP", 3),
+                            c(&format!("RV ({fu})"), "RV", 3), c(&format!("PE ({pu})"), "PE", 1), c("Spread %", "spread", 1)];
         cols.push(("CT x1000".into(), runs.iter().map(|r| format!("{:.3}", f(&r["CT"]) * 1e3)).collect()));
         cols.push(("Mesh".into(), runs.iter().map(|r| r["mesh"].as_str().unwrap_or("-").to_string()).collect()));
         table(&mut art, r, "CFD runs", &cols);
     }
     let st = &out["setup"];
-    let title = format!("CFD resistance: {hull}. OpenFOAM incompressibleVoF, hull fixed. L {:.2} m, T {:.3} m, S {:.1} m².",
-                        f(&st["L"]), f(&st["T"]), f(&st["S"]));
+    let du = units::load()?;
+    let title = format!("CFD resistance: {hull}. OpenFOAM incompressibleVoF, hull fixed. L {}, T {}, S {}.",
+                        du.with(f(&st["L"]), Q::Len, 2), du.with(f(&st["T"]), Q::Len, 3), du.with_sig(f(&st["S"]), Q::Area, 1));
     draw::publish(CFD, &title, art).map(Some)
 }
 
@@ -493,6 +498,9 @@ pub fn planing(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, Plug
     if (!curves && !tab) || rows.is_empty() {
         return Ok(None);
     }
+    let du = units::load()?;
+    let (k, fu, pu) = crate::resistance::units_for(du, rows.iter().map(|r| f(&r["rt"])).fold(0.0, f64::max));
+    let rows = crate::resistance::scaled(&rows, &["rt", "rt_bf", "df", "pe"], k);
     let charts = curves && rows.len() >= 2;
     let mut art = Art::default();
     let mut slots = draw::panels(2 * charts as usize + tab as usize).into_iter();
@@ -505,11 +513,11 @@ pub fn planing(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, Plug
         if some("rt_bf").len() >= 2 {
             s.push(Series { label: "RT Blount-Fox".into(), points: some("rt_bf"), kind: "hidden", label_at: None });
         }
-        let map = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Resistance", "Speed (kn)", "R (kN)", &s, None, None);
-        let mut m = marks(out, "rt", "kN", 2, 1.0);
+        let map = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Resistance", "Speed (kn)", &format!("R ({fu})"), &s, None, None);
+        let mut m = marks(out, "rt", fu, 2, k);
         for q in m.iter_mut() {
             if let Some(pe) = arr(&out["marked"]).iter().find(|x| f(&x["speed"]) == q.1).and_then(|x| x["pe"].as_f64()) {
-                q.0.push_str(&format!(", {pe:.1} kW"));
+                q.0.push_str(&format!(", {:.1} {pu}", pe * k));
             }
         }
         draw::callouts(&mut art, &map, &m);
@@ -525,12 +533,13 @@ pub fn planing(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, Plug
         let c = |h: &str, k: &str, dp: usize| (h.to_string(), col(&rows, k, dp));
         table(&mut art, r, "Planing", &[
             c("V (kn)", "speed", 1), c("CV", "cv", 2), c("Fn vol", "fnv", 2), c("Trim (deg)", "tau", 2),
-            c("Porp. limit (deg)", "tau_crit", 2), c("Lambda", "lam", 2), c("LK (m)", "lk", 2), c("Df (kN)", "df", 2),
-            c("RT (kN)", "rt", 2), c("RT B-F (kN)", "rt_bf", 2), c("PE (kW)", "pe", 1), c("RT/W", "rt_w", 3),
+            c("Porp. limit (deg)", "tau_crit", 2), c("Lambda", "lam", 2), (du.head("LK", Q::Len), du.col(&rows, "lk", Q::Len, 2)), c(&format!("Df ({fu})"), "df", 2),
+            c(&format!("RT ({fu})"), "rt", 2), c(&format!("RT B-F ({fu})"), "rt_bf", 2), c(&format!("PE ({pu})"), "pe", 1), c("RT/W", "rt_w", 3),
         ]);
     }
     let i = &out["inputs"];
-    let title = format!("Planing resistance: {hull}. Savitsky (1964). W {:.2} t, b {:.3} m, deadrise {:.1} deg, LCG {:.3} m from the transom.",
-                        f(&i["displacement"]), f(&i["beam"]), f(&i["deadrise"]), f(&i["lcg"]));
+    let title = format!("Planing resistance: {hull}. Savitsky (1964). W {}, b {}, deadrise {:.1} deg, LCG {} from the transom.",
+                        du.with_sig(f(&i["displacement"]), Q::Mass, 2), du.with(f(&i["beam"]), Q::Len, 3), f(&i["deadrise"]),
+                        du.with(f(&i["lcg"]), Q::Len, 3));
     draw::publish(PLANING, &title, art).map(Some)
 }

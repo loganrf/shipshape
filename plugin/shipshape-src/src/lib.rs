@@ -403,7 +403,7 @@ fn resistance_entry(p: &Value) -> Result<Value, PluginError> {
     let r = resistance_run(p)?;
     let mut out = r.out;
     if p["note"].as_bool().unwrap_or(true) {
-        show_note(note::RESISTANCE, &resistance::text(note::RESISTANCE, out["method"].as_str().unwrap_or_default(), &out["measured"], &r.rows, &out["condition"]), &r.whole)?;
+        show_note(note::RESISTANCE, &resistance::text(note::RESISTANCE, out["method"].as_str().unwrap_or_default(), &out["measured"], &r.rows, &out["condition"], units::load()?), &r.whole)?;
     }
     out["drawing"] = json!(plots::resistance(p, &out, &r.hull.bodies.join(", "))?);
     Ok(out)
@@ -473,7 +473,7 @@ fn planing_entry(p: &Value) -> Result<Value, PluginError> {
     let mut out = json!({"method": "Savitsky (1964), planing hull", "condition": condition, "inputs": inp.to_json(),
                          "measured": measured, "marked": marked, "rows": rows});
     if p["note"].as_bool().unwrap_or(true) {
-        show_note(note::PLANING, &planing::text(note::PLANING, &out), &whole)?;
+        show_note(note::PLANING, &planing::text(note::PLANING, &out, units::load()?), &whole)?;
     }
     out["drawing"] = json!(plots::planing(p, &out, if hull_names.is_empty() { "planing hull" } else { &hull_names })?);
     Ok(out)
@@ -787,7 +787,7 @@ fn propulsion_entry(p: &Value) -> Result<Value, PluginError> {
         "fuel": fuel.as_ref().map(|f| f.to_json()), "propeller": prop.to_json(), "result": res,
         "resistance": r.rows, "measured": r.out["measured"], "frame": r.out["frame"]});
     if p["note"].as_bool().unwrap_or(true) {
-        show_note(note::PROPULSION, &propulsion::text(note::PROPULSION, &out["result"], &out["condition"], &out["fuel"]), &r.whole)?;
+        show_note(note::PROPULSION, &propulsion::text(note::PROPULSION, &out["result"], &out["condition"], &out["fuel"], units::load()?), &r.whole)?;
     }
     out["drawing"] = json!(plots::propulsion(p, &out, &r.hull.bodies.join(", "))?);
     Ok(out)

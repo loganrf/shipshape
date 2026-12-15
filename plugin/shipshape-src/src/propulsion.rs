@@ -335,7 +335,7 @@ pub fn propulsion(p: &Particulars, rows: &[Value], prop: &Propeller, design_spee
 }
 
 /// The propulsion result as text for a note.
-pub fn text(title: &str, res: &Value, cond: &Value, fuel: &Value) -> String {
+pub fn text(title: &str, res: &Value, cond: &Value, fuel: &Value, u: crate::units::Units) -> String {
     let n = |v: &Value| num(v);
     let screws = if n(&res["count"]) > 1.5 { "twin screw" } else { "single screw" };
     let mut out = format!("{title} (Holtrop-Mennen 1982, Wageningen B-series, Keller)\n");
@@ -349,7 +349,7 @@ pub fn text(title: &str, res: &Value, cond: &Value, fuel: &Value) -> String {
             n(&fuel["mass"]), n(&fuel["sfc"]), n(&fuel["reserve"]), n(&fuel["margin"]), n(&fuel["aux_kw"])));
     }
     let pts = res["points"].as_array().cloned().unwrap_or_default();
-    let (k, pu) = if pts.iter().map(|q| n(&q["pb_kw"])).fold(0.0, f64::max) < 1.0 { (1e3, "W") } else { (1.0, "kW") };
+    let (k, _, pu) = u.force_power(pts.iter().map(|q| n(&q["pb_kw"])).fold(0.0, f64::max) < 1.0);
     out.push_str(&format!("V (kn)  w      t      J      η0     ηD     rpm     PB ({pu})  Range (nm)\n"));
     let pts = crate::resistance::scaled(&pts, &["pb_kw"], k);
     for q in &pts {
