@@ -8,11 +8,11 @@ publish = false
 [workspace]
 
 [dependencies]
-# marinekit layer 1 (energy, EL1). The pin moves to the tag v0.1.0 when it exists (S0a).
-marinekit-core = { git = "https://github.com/loganrf/marinekit", rev = "bb05ac29ade88f99c921a4297d1c471de8a772af" }
-miniz_oxide = "0.8"
 serde_json = "1"
-wit-bindgen = "0.63"
+# The shared host layer (https://github.com/loganrf/marinekit). Pin a tag; a new tag comes in a normal PR.
+marinekit-host = { git = "https://github.com/loganrf/marinekit", rev = "47f16bfa90bea1187112939049e2bacc266e82f7" }
+# Layer 1 (energy, EL1). Same pin as marinekit-host.
+marinekit-core = { git = "https://github.com/loganrf/marinekit", rev = "47f16bfa90bea1187112939049e2bacc266e82f7" }
 
 # Host features: code that only one SolidCraft version needs goes behind a feature named for that
 # version (for example host-0-65), and plugin/hosts.json lists the feature for the version. Unless

@@ -12,8 +12,7 @@ requires-python = ">=3.10"
 dependencies = [
     "solidcraft>=0.62,<0.66",
     "numpy>=1.24",
-    # marinekit layer 1 (energy). The pin moves to the tag v0.1.0 when it exists (S0a).
-    "marinekit @ git+https://github.com/loganrf/marinekit@bb05ac29ade88f99c921a4297d1c471de8a772af",
+    "marinekit[host] @ git+https://github.com/loganrf/marinekit@47f16bfa90bea1187112939049e2bacc266e82f7",
 ]
 
 [project.optional-dependencies]

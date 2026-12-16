@@ -97,9 +97,20 @@ dependencies = [
 [[package]]
 name = "marinekit-core"
 version = "0.1.0"
-source = "git+https://github.com/loganrf/marinekit?rev=bb05ac29ade88f99c921a4297d1c471de8a772af#bb05ac29ade88f99c921a4297d1c471de8a772af"
+source = "git+https://github.com/loganrf/marinekit?rev=47f16bfa90bea1187112939049e2bacc266e82f7#47f16bfa90bea1187112939049e2bacc266e82f7"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "marinekit-host"
+version = "0.1.0"
+source = "git+https://github.com/loganrf/marinekit?rev=47f16bfa90bea1187112939049e2bacc266e82f7#47f16bfa90bea1187112939049e2bacc266e82f7"
+dependencies = [
+ "marinekit-core",
+ "miniz_oxide",
+ "serde_json",
+ "wit-bindgen",
 ]
 
 [[package]]
@@ -198,9 +209,8 @@ name = "shipshape-src"
 version = "0.6.0"
 dependencies = [
  "marinekit-core",
- "miniz_oxide",
+ "marinekit-host",
  "serde_json",
- "wit-bindgen",
 ]
 
 [[package]]
