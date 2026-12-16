@@ -2,6 +2,11 @@
 
 **Human Note: This is AI slop, full stop. I started this project to assist with my other personal projects, but do not take it as a polished product or trust it implicitly for any use-case.**
 
+**Provenance:** an AI model (Claude, from Anthropic, through Claude Code) wrote almost all of the
+code, tests and documents in this repository (86 of the 89 commits to 16 Dec 2026). Logan gave the
+requirements and the decisions, and reviewed and merged the pull requests. Do not use the results
+for design approval, class, flag or safety decisions without an independent check.
+
 Shipshape does naval architecture on the exact B-rep of a hull body in SolidCraft. It measures
 the solid itself: no offsets table and no second hull model.
 

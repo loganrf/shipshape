@@ -1,5 +1,7 @@
 # Shipshape documents
 
+> **AI-written project.** Read the note at the top of the [main README](../README.md) before you use the results.
+
 Start with these two guides:
 
 | Document | Read it to |
