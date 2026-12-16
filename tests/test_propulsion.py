@@ -347,3 +347,31 @@ def test_sizing_at_a_draft_and_errors(tmp_path):
     assert e8["range_nm"] == pytest.approx(300.0, rel=1e-9)
     with pytest.raises(SystemExit, match="target-speed"):
         main(["propulsion", design, *SIZING_ARGS[:-12], "--draft", "1.2", "--target-range", "100", "--out", str(out)])
+
+
+@pytest.mark.cad
+def test_battery_energy_from_items(tmp_path):
+    """EL4: with a condition and --specific-energy and no --battery-kwh, the battery energy is the
+    mass of the condition's battery items × the specific energy, with a note."""
+    import json
+    from pathlib import Path
+
+    from shipshape.cli import main
+
+    root = Path(__file__).parents[1]
+    data = json.loads((root / "examples" / "hull-100ft" / "loading.json").read_text())
+    data["items"].append({"name": "Packs", "group": "lightship", "weight_group": "battery", "mass": 12.0,
+                          "lcg": 12.0, "tcg": 0.0, "vcg": 1.0})
+    for c in data["conditions"]:
+        if c["name"] == "Full load departure":
+            c["items"].append("Packs")
+    loading = tmp_path / "loading.json"
+    loading.write_text(json.dumps(data))
+    out = tmp_path / "e.json"
+    assert main(["propulsion", str(root / "tests" / "data" / "hull-100ft.sc"), "--hull", "Hull", "--forward", "+Y",
+                 "--loading", str(loading), "--condition", "Full load departure", "--speeds", "7,8", "--D", "0.9",
+                 "--hub", "0.55", "--screws", "2", "--specific-energy", "150", "--pack-v", "800",
+                 "--out", str(out)]) == 0
+    d = json.loads(out.read_text())
+    assert d["power_source"] == "battery" and d["battery"]["energy"] == pytest.approx(12.0 * 150, rel=1e-12)
+    assert "12 t × 150 Wh/kg = 1800 kWh" in d["battery_note"]

@@ -314,3 +314,20 @@ pub fn floodable_at(hull: &Hull, displacement: f64, lcg: f64, kg: f64, xc: f64, 
     }
     Ok(((lo + hi) / 2.0, false, n))
 }
+
+/// The flooded battery spaces of a damage case (EL4), as `damage.battery_spaces`: name, the height
+/// (m) of the top of the space (box top, at the middle of the box) above the damaged waterline,
+/// and a note. A space from a body has no top height.
+pub fn battery_spaces(comps: &[Value], fl: &Value, x_ref: f64) -> Vec<Value> {
+    comps.iter().filter(|c| c["battery"] == true).map(|c| {
+        let name = c["name"].as_str().unwrap_or_default();
+        let b = &c["box"];
+        let mid = |k: &str, d: f64| b[k].as_array().map_or(d, |v| (num(&v[0]) + num(&v[1])) / 2.0);
+        let top = b["z"].as_array().map(|z| height(fl, x_ref, [mid("x", x_ref), mid("y", 0.0), num(&z[1])]));
+        let mut note = format!("battery space {name} is flooded");
+        if let Some(t) = top.filter(|t| *t < 0.0) {
+            note.push_str(&format!("; the top of the space is {:.3} m below the damaged waterline", -t));
+        }
+        json!({"name": name, "top_height": top, "below": top.map(|t| t < 0.0), "note": note})
+    }).collect()
+}

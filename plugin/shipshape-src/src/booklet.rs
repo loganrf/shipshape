@@ -107,7 +107,15 @@ pub fn make(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
                 parts.push("Damage cases".into());
             }
         }
-        cover_sheet(&cover, hull, &label, &names, &stab, &damage, &parts, &hydro)?;
+        // EL4: the battery items, with their mass and centre, for the cover sheet.
+        let mut battery = Vec::new();
+        for it in loading::battery_items(&doc, None) {
+            let (m, c) = loading::item_mass(hull, &it)?;
+            battery.push(json!({"name": it["name"], "mass": m, "lcg": c[0], "vcg": c[2],
+                                "chemistry": it["chemistry"], "energy_kwh": it["energy_kwh"]}));
+        }
+        let standards = p["standards"].as_str().map(str::trim).unwrap_or("");
+        cover_sheet(&cover, hull, &label, &names, &stab, &damage, &parts, &hydro, &battery, standards)?;
         let summary: Vec<Value> = names.iter().zip(&stab).map(|(n, s)| json!({
             "condition": n, "displacement": s["curve"]["displacement"], "draft": s["equilibrium"]["draft"],
             "trim": s["equilibrium"]["trim"], "kg_fluid": s["curve"]["kg"], "gmt": s["equilibrium"]["gmt"],
@@ -115,7 +123,14 @@ pub fn make(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
         let damage_summary: Vec<Value> = damage.iter().map(|d| json!({
             "case": d["case"], "condition": d["condition"]["name"], "draft": d["floating"]["draft"],
             "heel": d["floating"]["heel"], "passed": d["criteria"]["passed"]})).collect();
-        Ok(json!({"drawing": dr, "parts": parts, "conditions": summary, "damage": damage_summary}))
+        let mut res = json!({"drawing": dr, "parts": parts, "conditions": summary, "damage": damage_summary});
+        if !battery.is_empty() {
+            res["battery"] = json!(battery);
+        }
+        if !standards.is_empty() {
+            res["standards"] = json!(standards);
+        }
+        Ok(res)
     })();
     let (sheets, texts) = draw::book_end();
     let mut out = result?;
@@ -156,7 +171,7 @@ pub fn make(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
 /// contents and the instructions to the master.
 #[allow(clippy::too_many_arguments)]
 fn cover_sheet(sheet: &Value, hull: &Hull, label: &str, names: &[String], stab: &[Value], damage: &[Value],
-               parts: &[String], hydro: &Value) -> Result<(), PluginError> {
+               parts: &[String], hydro: &Value, battery: &[Value], standards: &str) -> Result<(), PluginError> {
     let u = units::load()?;
     let whole = host::measure(&hull.bodies)?;
     let fr = hull.frame;
@@ -173,7 +188,7 @@ fn cover_sheet(sheet: &Value, hull: &Hull, label: &str, names: &[String], stab: 
                 u.with(hull.density, Q::Density, 3)),
         format!("Hydrostatics: {} drafts. Criteria: {}.", hydro["rows"].as_array().map_or(0, Vec::len),
                 stab.first().and_then(|s| s["assessment"]["set_name"].as_str()).unwrap_or("none")),
-    ] {
+    ].into_iter().chain((!standards.is_empty()).then(|| format!("Battery installation standards (as given; not checked): {standards}."))) {
         art.text([18.0, y], &line, CAP, "left");
         y -= 5.0;
     }
@@ -196,6 +211,18 @@ fn cover_sheet(sheet: &Value, hull: &Hull, label: &str, names: &[String], stab: 
             (u.head("T", Q::Len), damage.iter().map(|d| cell(&d["floating"]["draft"], Q::Len, 3)).collect()),
             ("Heel (°)".into(), damage.iter().map(|d| draw::cell(&d["floating"]["heel"], 2)).collect()),
             ("Criteria".into(), damage.iter().map(|d| verdict(&d["criteria"])).collect()),
+        ]);
+        top -= used + 6.0;
+    }
+    if !battery.is_empty() && top > 30.0 {
+        let txt = |k: &str| battery.iter().map(|b| b[k].as_str().unwrap_or("-").to_string()).collect::<Vec<_>>();
+        let used = table(&mut art, Rect { x: 18.0, y: 14.0, w: 250.0, h: top - 14.0 }, "Battery items", &[
+            ("Item".into(), txt("name")),
+            (u.head("Mass", Q::Mass), battery.iter().map(|b| cell(&b["mass"], Q::Mass, 3)).collect()),
+            (u.head("LCG", Q::Len), battery.iter().map(|b| cell(&b["lcg"], Q::Len, 3)).collect()),
+            (u.head("VCG", Q::Len), battery.iter().map(|b| cell(&b["vcg"], Q::Len, 3)).collect()),
+            ("Chemistry".into(), txt("chemistry")),
+            ("Energy (kWh)".into(), battery.iter().map(|b| if b["energy_kwh"].is_number() { draw::cell(&b["energy_kwh"], 1) } else { "-".into() }).collect()),
         ]);
         top -= used + 6.0;
     }

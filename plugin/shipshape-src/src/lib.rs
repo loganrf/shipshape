@@ -893,12 +893,6 @@ fn cfd_text(out: &Value) -> String {
     t
 }
 
-/// True for a tank named FO..., or with "fuel" in its name, as `cli.is_fuel_tank`.
-fn is_fuel_tank(name: &str) -> bool {
-    let n = name.trim().to_lowercase();
-    let b = n.as_bytes();
-    (n.starts_with("fo") && (b.len() == 2 || !b[2].is_ascii_alphabetic())) || n.contains("fuel")
-}
 
 /// `propulsion`: the resistance (as `resistance`), then the propellers, the delivered and brake
 /// power, and the fuel use and range (RP-05 to RP-08), as `shipshape propulsion`.
@@ -906,6 +900,8 @@ fn propulsion_entry(p: &Value) -> Result<Value, PluginError> {
     if p["target_range_nm"].as_f64().is_some_and(|v| v > 0.0) {
         return sized_entry(p);
     }
+    let with_items = battery_from_items(p)?;
+    let p = with_items.as_ref().unwrap_or(p);
     if p["drive"].as_str() == Some("thruster") {
         return thruster_entry(p);
     }
@@ -914,6 +910,43 @@ fn propulsion_entry(p: &Value) -> Result<Value, PluginError> {
     let r = resistance_run(p)?;
     control::progress(0.8, "propellers");
     propulsion_after(p, prop, r, opt)
+}
+
+/// EL4: with a battery, no battery energy, a specific energy and a condition, the energy is the
+/// mass of the battery items (weight group battery) of the condition × the specific energy, as
+/// `shipshape propulsion`. Returns the form with `battery_kwh` and `battery_note` set.
+fn battery_from_items(p: &Value) -> Result<Option<Value>, PluginError> {
+    let se = p["specific_energy"].as_f64().filter(|v| *v > 0.0);
+    let cond = p["condition"].as_str().map(str::trim).filter(|s| !s.is_empty());
+    let (Some(se), Some(cond)) = (se, cond) else { return Ok(None) };
+    if p["power_source"].as_str() != Some("battery") || p["battery_kwh"].as_f64().is_some_and(|v| v > 0.0) {
+        return Ok(None);
+    }
+    let doc = loading::load()?;
+    let items = loading::battery_items(&doc, Some(cond));
+    if items.is_empty() {
+        return Ok(None);
+    }
+    let mut mass = 0.0;
+    for i in &items {
+        mass += i["mass"].as_f64().ok_or_else(|| invalid("battery_kwh", format!(
+            "battery item {} has a body and no mass: give its mass, or give the battery energy", i["name"])))?;
+    }
+    let mut q = p.clone();
+    q["battery_kwh"] = json!(mass * se);
+    q["battery_note"] = json!(format!("battery energy from the battery items: {} t × {} Wh/kg = {} kWh",
+                                      sig4(mass), sig4(se), sig4(mass * se)));
+    Ok(Some(q))
+}
+
+/// A number with 4 significant digits at most and no trailing zeros (Python `{:.4g}` below 1e4).
+fn sig4(x: f64) -> String {
+    if x == 0.0 || !x.is_finite() {
+        return format!("{x}");
+    }
+    let d = (3 - x.abs().log10().floor() as i32).max(0) as usize;
+    let t = format!("{x:.d$}");
+    if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.').to_string() } else { t }
 }
 
 /// The propeller of the `propulsion` form.
@@ -946,7 +979,7 @@ fn propulsion_after(p: &Value, prop: propulsion::Propeller, r: ResistanceRun, op
         .filter(|s| !s.is_empty()).collect();
     let mut fuel_mass: f64 = r.lines.iter().filter(|l| l["group"].as_str() == Some("tank")).filter(|l| {
         let n = l["name"].as_str().unwrap_or("");
-        if tanks.is_empty() { is_fuel_tank(n) } else { tanks.iter().any(|t| t == n) }
+        if tanks.is_empty() { loading::is_fuel_tank(n) } else { tanks.iter().any(|t| t == n) }
     }).map(|l| host::num(&l["mass"])).sum();
     if let Some(m) = p["fuel_t"].as_f64().filter(|v| *v > 0.0) {
         fuel_mass = m;
@@ -987,11 +1020,17 @@ fn propulsion_after(p: &Value, prop: propulsion::Propeller, r: ResistanceRun, op
         out["best_range"] = ej["best_range"].clone();
         out["energy"] = ej;
     }
+    if let Some(n) = p["battery_note"].as_str() {
+        out["battery_note"] = json!(n);
+    }
     if p["note"].as_bool().unwrap_or(true) {
         let mut text = propulsion::text(note::PROPULSION, &out["result"], &out["condition"], &out["fuel"], units::load()?);
         if !out["energy"].is_null() {
             text.push('\n');
             text.push_str(&propulsion::battery_text(&out["energy"], units::load()?));
+        }
+        if let Some(n) = p["battery_note"].as_str() {
+            text.push_str(&format!("\nNote: {n}"));
         }
         show_note(note::PROPULSION, &text, &r.whole)?;
     }
@@ -1146,11 +1185,17 @@ fn thruster_entry(p: &Value) -> Result<Value, PluginError> {
         out["best_range"] = ej["best_range"].clone();
         out["energy"] = ej;
     }
+    if let Some(n) = p["battery_note"].as_str() {
+        out["battery_note"] = json!(n);
+    }
     if p["note"].as_bool().unwrap_or(true) {
         let mut text = propulsion::thruster_text(&out, units::load()?);
         if !out["energy"].is_null() {
             text.push('\n');
             text.push_str(&propulsion::battery_text(&out["energy"], units::load()?));
+        }
+        if let Some(n) = p["battery_note"].as_str() {
+            text.push_str(&format!("\nNote: {n}"));
         }
         show_note(note::PROPULSION, &text, &r.whole)?;
     }
@@ -1199,6 +1244,20 @@ fn weight_item(p: &Value) -> Result<Value, PluginError> {
     }
     let group = p["group"].as_str().unwrap_or("lightship");
     let mut item = json!({"name": name, "group": group});
+    // EL4: a weight group; a battery item also keeps its chemistry and its energy for the booklet.
+    let battery = p["battery"].as_bool().unwrap_or(false);
+    let group_text = if battery { Some(loading::BATTERY) } else { p["weight_group"].as_str().map(str::trim) };
+    if let Some(g) = group_text.filter(|s| !s.is_empty()) {
+        item["weight_group"] = json!(g);
+        if g.eq_ignore_ascii_case(loading::BATTERY) {
+            if let Some(c) = p["chemistry"].as_str().filter(|s| !s.is_empty()) {
+                item["chemistry"] = json!(c);
+            }
+            if let Some(e) = p["energy_kwh"].as_f64().filter(|e| *e > 0.0) {
+                item["energy_kwh"] = json!(e);
+            }
+        }
+    }
     let body = one_body(p, "body")?;
     if let Some(b) = &body {
         item["body"] = json!(b);
@@ -1271,6 +1330,9 @@ fn compartment(p: &Value) -> Result<Value, PluginError> {
         return Err(invalid("permeability", "give a permeability more than 0 and not more than 1"));
     }
     let mut c = json!({"name": name, "permeability": mu});
+    if p["battery"].as_bool().unwrap_or(false) {
+        c["battery"] = json!(true);
+    }
     match one_body(p, "body")? {
         Some(b) => c["body"] = json!(b),
         None => {
@@ -1367,8 +1429,10 @@ fn damage_stability(p: &Value) -> Result<Value, PluginError> {
     let assessment = damage::assess(&side, gm0, &openings, deck_dry, disp, kg_fluid, &label)
         .map_err(|e| invalid("heel_max_deg", e))?;
     let flooding: serde_json::Map<String, Value> = curve.flooding.iter().map(|(k, a)| (k.clone(), json!(a))).collect();
+    let battery = damage::battery_spaces(&comps, &fl, xr);
     let out = json!({
         "case": case, "compartments": comps, "condition": cond, "floating": fl, "gm_upright": gm0,
+        "battery": battery,
         "gz": curve.points.iter().map(|q| json!({"heel": q.json["heel"], "gz": q.json["gz"], "draft": q.json["draft"],
                                                   "trim": q.json["trim"]})).collect::<Vec<_>>(),
         "side": side.side, "phi_e": side.phi_e, "phi_v": side.phi_v, "phi_f": side.phi_f,
@@ -1377,7 +1441,11 @@ fn damage_stability(p: &Value) -> Result<Value, PluginError> {
         "frame": hull.frame.to_json(), "density": hull.density,
     });
     if p["note"].as_bool().unwrap_or(true) {
-        show_note(note::DAMAGE, &note::damage_text(&out), &whole)?;
+        let mut text = note::damage_text(&out);
+        for b in out["battery"].as_array().into_iter().flatten() {
+            text.push_str(&format!("\nNote: {}", b["note"].as_str().unwrap_or_default()));
+        }
+        show_note(note::DAMAGE, &text, &whole)?;
     }
     Ok(out)
 }
@@ -1405,8 +1473,17 @@ fn iso_12217(p: &Value) -> Result<Value, PluginError> {
         return Err(invalid("heel_step_deg", "give a step above 0° and a last heel to 180°"));
     }
     let heels = iso::heel_list(max, step, inp.part, inp.option);
-    let out = iso::assess(&hull, &doc, &inp, &heels, p["x_ref_mm"].as_f64(),
-                          |f, what| control::progress(f as f32, what))?;
+    let mut out = iso::assess(&hull, &doc, &inp, &heels, p["x_ref_mm"].as_f64(),
+                              |f, what| control::progress(f as f32, what))?;
+    // EL4: a battery craft keeps its battery mass at arrival.
+    let arrival = doc["iso12217"]["conditions"]["loaded_arrival"].as_str().map(str::to_string);
+    if let Some(n) = arrival.and_then(|c| loading::arrival_note(&doc, &c, Some(true))) {
+        if let Some(w) = out["warnings"].as_array_mut() {
+            if !w.iter().any(|x| x == n.as_str()) {
+                w.push(json!(n));
+            }
+        }
+    }
     if p["note"].as_bool().unwrap_or(true) {
         show_note(note::ISO, &iso::note_text(note::ISO, &out), &whole)?;
     }

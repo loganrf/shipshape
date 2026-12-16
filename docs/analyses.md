@@ -415,7 +415,7 @@ flowchart LR
 
 | Part | Rules |
 | --- | --- |
-| Weight item | `group` is `lightship` or `deadweight`. Give `mass`, `lcg`, `tcg` and `vcg`, or a `body`. A body gives its mass and centre from its material. A typed `mass` replaces the material mass and keeps the body's centre. `weight_group` (optional) is the sub-assembly that replaces the item in a compare (section 16) |
+| Weight item | `group` is `lightship` or `deadweight`. Give `mass`, `lcg`, `tcg` and `vcg`, or a `body`. A body gives its mass and centre from its material. A typed `mass` replaces the material mass and keeps the body's centre. `weight_group` (optional) is the sub-assembly that replaces the item in a compare (section 16). `weight_group` battery (dialog: **Battery pack**) marks a battery pack, with optional `chemistry` and `energy_kwh` (docs/propulsion.md, EL4) |
 | Tank | A closed `body`, or a `box` that cuts the inside of the hull. Leave out an axis of the box for no cut on that axis. Tanks are moulded: no plate thickness or structure is taken off |
 | Fill | A % of the tank volume, or `{"volume": m³}`. The fill plane is level, with the ship upright |
 | Free-surface moment | Density × the second moment of the fill plane about its own longitudinal axis (the largest value, as the IS Code takes for a tank that is not full). A full or empty tank has none |

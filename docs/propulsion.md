@@ -166,6 +166,30 @@ shipshape propulsion hull.sc --hull Hull --forward +Y --loading loading.json \
 Check V-13: the 100 ft hull, 300 nm at 8 kn, LFP at 800 V, hotel 10 kW: 2950 kWh, 24.6 t, the
 mass settles in 4 runs, and the final run gives 300 nm at 8 kn.
 
+## Battery craft: loading, damage and booklet (EL4)
+
+A battery pack is a weight item with `"weight_group": "battery"` (plugin: **Weight item**, set
+**Battery pack**). It stays in its group (lightship or deadweight). Two optional fields are for
+the booklet only: `chemistry` (`lfp`, `nmc`, `lead`, `other`) and `energy_kwh`.
+
+```json
+{"name": "Packs", "group": "lightship", "weight_group": "battery", "mass": 12.0,
+ "lcg": 12.0, "tcg": 0.0, "vcg": 1.0, "chemistry": "lfp", "energy_kwh": 1800}
+```
+
+- Propulsion: with `--condition` and `--specific-energy` and no `--battery-kwh` (plugin: battery
+  energy blank), the battery energy is the mass of the condition's battery items × the specific
+  energy. The reply has `battery_note`, for example "battery energy from the battery items:
+  12 t × 150 Wh/kg = 1800 kWh". An item with a body and no typed mass stops the run.
+- Arrival note: a condition with "arrival" in its name, with battery items and no fuel tanks
+  (FO..., or "fuel" in the name), gets the note "battery craft: the arrival condition has the
+  same battery mass as departure" (`shipshape condition`, `loading-report`). ISO 12217 adds the
+  same note to the warnings for its loaded arrival condition.
+- Damage: a compartment with `"battery": true` (plugin: **Battery space**) is a battery space. See
+  [damage.md](damage.md).
+- Booklet: the cover lists the battery items, and the text of **Booklet: battery standards**. See
+  [booklet.md](booklet.md).
+
 ## Reply
 
 The reply has one row for each speed: w, t, ηR, J, KT, KQ, η0, ηH, ηD, rpm, thrust and torque

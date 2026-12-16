@@ -71,6 +71,13 @@ The compartments and the damage cases are in the loading file, or in a file of t
 | `damage_cases` | Each case floods its compartments together |
 | `downflooding` | Openings for the damage cases, added to the loading's `downflooding` points. Give only openings that are not weathertight |
 
+A compartment with `"battery": true` is a battery space (EL4; plugin: **Battery space**). When a
+damage case floods it, the reply has `battery`: for each space its name, `top_height` (m, the top
+of the box at the middle of the box, above the damaged waterline; none for a body), `below` and a
+note, for example "battery space Batt is flooded; the top of the space is 0.512 m below the damaged
+waterline". The note is also in the CLI output and the plugin note. Shipshape does not apply a
+battery rule: compare the result with the rule of your class society.
+
 Typical permeabilities: 0.95 for accommodation and voids, 0.85 for machinery, 0.60 for
 stores. Use the values of your rule.
 
