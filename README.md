@@ -2,6 +2,11 @@
 
 **Human Note: This is AI slop, full stop. I started this project to assist with my other personal projects, but do not take it as a polished product or trust it implicitly for any use-case.**
 
+**Provenance:** an AI model (Claude, from Anthropic, through Claude Code) wrote almost all of the
+code, tests and documents in this repository (86 of the 89 commits to 16 Dec 2026). Logan gave the
+requirements and the decisions, and reviewed and merged the pull requests. Do not use the results
+for design approval, class, flag or safety decisions without an independent check.
+
 shipshape does naval architecture on the exact B-rep of a SolidCraft design. It is the Python
 prototype (phases 1 and 2) of the SolidCraft marine architecture plugin. The specification is the
 "SolidCraft marine architecture plugin: specification and feasibility" document.

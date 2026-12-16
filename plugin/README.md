@@ -1,5 +1,7 @@
 # The Shipshape plugin (phases 3 and 4)
 
+> **AI-written project.** Read the note at the top of the [main README](../README.md) before you use the results.
+
 The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Python prototype in
 `src/shipshape`, and they call the same SolidCraft commands. The tests in
 `tests/test_plugin.py`, `tests/test_plugin_loading.py` and `tests/test_plugin_export.py` compare its results with the Python results.
