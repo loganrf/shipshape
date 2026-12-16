@@ -8,9 +8,9 @@ publish = false
 [workspace]
 
 [dependencies]
-miniz_oxide = "0.8"
 serde_json = "1"
-wit-bindgen = "0.63"
+# The shared host layer (https://github.com/loganrf/marinekit). Pin a tag; a new tag comes in a normal PR.
+marinekit-host = { git = "https://github.com/loganrf/marinekit", rev = "bab36e983f76a0ee2e4b95bdab33117626a6a07a" }
 
 # Host features: code that only one SolidCraft version needs goes behind a feature named for that
 # version (for example host-0-65), and plugin/hosts.json lists the feature for the version. Unless

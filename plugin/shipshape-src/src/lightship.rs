@@ -15,7 +15,7 @@ use crate::hydro::{self, Hull, ON_PLANE};
 use crate::{PluginError, invalid, stab};
 
 /// The names of the estimate's weight items start with this. A new estimate replaces them.
-pub const PREFIX: &str = "Estimate: ";
+pub const PREFIX: &str = crate::assembly::LIGHTSHIP_PREFIX;
 /// The loading condition that the estimate makes.
 pub const CONDITION: &str = "Lightship (estimate)";
 /// The name of the drawing.

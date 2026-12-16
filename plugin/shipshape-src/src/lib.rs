@@ -36,9 +36,10 @@
 //!   the floodable length curve (DS-06). SolidCraft allows 32 entries, so the damage cases and the
 //!   floodable length have no entries of their own.
 
-wit_bindgen::generate!({ path: "wit", world: "shipshape", generate_all });
+pub use marinekit_host::{craft, exports};
+// The shared host layer (marinekit layer 2): these modules keep their `crate::` paths.
+pub use marinekit_host::{assembly, draw, fonts, frame, host, invalid, mesh, note, pdf, units};
 
-pub mod assembly;
 pub mod bonjean;
 pub mod booklet;
 pub mod cfd;
@@ -46,20 +47,13 @@ pub mod compare;
 pub mod criteria;
 pub mod damage;
 pub mod dialog;
-pub mod draw;
 pub mod extents;
 pub mod export;
-pub mod fonts;
-pub mod frame;
-pub mod host;
 pub mod hull;
 pub mod hydro;
 pub mod iso;
 pub mod lines;
 pub mod loading;
-pub mod mesh;
-pub mod note;
-pub mod pdf;
 pub mod plots;
 pub mod propulsion;
 pub mod resistance;
@@ -68,11 +62,10 @@ pub mod planing;
 pub mod sheets;
 pub mod stab;
 pub mod tables;
-pub mod units;
 pub mod weather;
 
 use craft::host::limits;
-use craft::plugin::types::{FieldFailure, PluginError};
+use craft::plugin::types::PluginError;
 use craft::plugin::{commands, control};
 use exports::craft::plugin::entry::Guest;
 use serde_json::{Value, json};
@@ -1934,9 +1927,6 @@ pub fn pct_draft(pct: f64, z: (f64, f64)) -> f64 {
     z.0 + pct / 100.0 * (z.1 - z.0)
 }
 
-pub fn invalid(field: &str, reason: impl ToString) -> PluginError {
-    PluginError::InvalidInput(FieldFailure { field: field.into(), reason: reason.to_string() })
-}
 
 impl exports::craft::plugin::dialog_provider::Guest for Plugin {
     fn update_fields(entry: String, values: String) -> Result<String, PluginError> {
@@ -1944,4 +1934,4 @@ impl exports::craft::plugin::dialog_provider::Guest for Plugin {
     }
 }
 
-export!(Plugin);
+marinekit_host::export!(Plugin with_types_in marinekit_host);
