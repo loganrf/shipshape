@@ -38,7 +38,7 @@ permissions:
 
 jobs:
   release:
-    uses: loganrf/marinekit/.github/workflows/plugin-release.yml@fc838ce4b078ce434055a592ee68f84122b486d2
+    uses: loganrf/marinekit/.github/workflows/plugin-release.yml@570fa10077f64a53304c262d61d9cc054c41beba
     with:
       plugin: shipshape
       title: Shipshape
