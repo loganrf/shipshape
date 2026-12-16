@@ -28,7 +28,7 @@ def test_listing_is_as_apply_writes_it(tmp_path, monkeypatch):
     """`workshop.py apply` changes nothing: version, SolidCraft version, asset and permissions are current."""
     out = tmp_path / "solidcraft-workshop.json"
     out.write_text(workshop.LISTING.read_text())
-    monkeypatch.setattr(workshop, "LISTING", out)
+    monkeypatch.setattr(workshop.W, "listing", out)
     workshop.apply()
     assert out.read_text() == (ROOT / "solidcraft-workshop.json").read_text()
 
