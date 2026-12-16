@@ -66,6 +66,8 @@ class Item:
     vcg: float | None = None
     body: str | None = None           # a SolidCraft body that gives the mass and the centre
     weight_group: str | None = None   # the weight group for a compare with an assembly (AS-09)
+    chemistry: str | None = None      # battery items (EL4): the cell chemistry, for the booklet
+    energy_kwh: float | None = None   # battery items (EL4): the nominal energy, for the booklet
 
     def resolve(self, cad: Cad | None, frame: AxisMap) -> "Item":
         """The item with mass and centre filled in from its body, when it names one."""
@@ -78,7 +80,8 @@ class Item:
         mass_g, com, _ = cad.inertia([self.body])[self.body]
         c = frame.to_ship(com) * MM
         return Item(self.name, self.group, self.mass if self.mass is not None else mass_g * 1e-6,
-                    float(c[0]), float(c[1]), float(c[2]), self.body, self.weight_group)
+                    float(c[0]), float(c[1]), float(c[2]), self.body, self.weight_group,
+                    self.chemistry, self.energy_kwh)
 
 
 @dataclass
@@ -357,3 +360,39 @@ class Loading:
         kg = sum(r["mass"] * r["vcg"] for r in lines) / mass
         fsm = sum(r["fsm"] for r in lines)
         return ConditionResult(cond.name, mass, lcg, tcg, kg, fsm, kg + fsm / mass, lines)
+
+
+# -- battery items (EL4) ------------------------------------------------------------------------------
+
+#: The weight group of a battery item. A battery stays in group lightship (a permanent item).
+BATTERY = "battery"
+
+ARRIVAL_NOTE = "battery craft: the arrival condition has the same battery mass as departure"
+
+
+def is_fuel_tank(name: str) -> bool:
+    n = name.strip().lower()
+    return n.startswith("fo") and (len(n) == 2 or not n[2].isalpha()) or "fuel" in n
+
+
+def battery_items(loading: "Loading", condition: str | None = None) -> list[Item]:
+    """The battery items (``weight_group`` battery) of the loading data, or of one condition."""
+    names = set(loading.condition(condition).items) if condition else None
+    return [i for i in loading.items if (i.weight_group or "").lower() == BATTERY and (names is None or i.name in names)]
+
+
+def arrival_note(loading: "Loading", condition: str, arrival: bool | None = None) -> str | None:
+    """The note for an arrival condition of a battery craft (battery items and no fuel tanks).
+    ``arrival`` None: the condition is an arrival condition when its name says "arrival"."""
+    if arrival is None:
+        arrival = "arrival" in condition.lower()
+    if not arrival or not battery_items(loading, condition):
+        return None
+    if any(is_fuel_tank(t.name) for t in loading.tanks):
+        return None
+    return ARRIVAL_NOTE
+
+
+def battery_energy_note(mass_t: float, specific_energy: float) -> str:
+    return (f"battery energy from the battery items: {mass_t:.4g} t × {specific_energy:g} Wh/kg = "
+            f"{mass_t * specific_energy:.4g} kWh")

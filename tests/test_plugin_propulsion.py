@@ -278,3 +278,36 @@ def test_sizing_matches_python(hull100, tmp_path):
         assert got["sizing"]["sizing"][k] == pytest.approx(want["sizing"]["sizing"][k], rel=1e-4), k
     e8 = next(q for q in got["energy"]["points"] if q["speed"] == 8)
     assert e8["range_nm"] == pytest.approx(300.0, rel=0.01)
+
+
+# -- battery energy from the battery items (EL4) ----------------------------------------------------
+
+
+def test_battery_energy_from_items_matches_python(hull100, tmp_path):
+    """EL4: no battery energy, a specific energy and a condition with battery items: the plugin takes
+    the energy from the items' mass, as the CLI does. 8 t: with 10 t or 12 t SolidCraft 0.65 fails to
+    cut the 100 ft hull at the waterline (solid.split_body, BSplineCurve::trim); not a Shipshape fault."""
+    from shipshape.cli import main
+
+    data = json.loads(LOADING_100FT.read_text())
+    data["items"].append({"name": "Packs", "group": "lightship", "weight_group": "battery", "mass": 8.0,
+                          "lcg": 12.0, "tcg": 0.0, "vcg": 1.0})
+    for c in data["conditions"]:
+        if c["name"] == "Full load departure":
+            c["items"].append("Packs")
+    loading = tmp_path / "loading.json"
+    loading.write_text(json.dumps(data))
+    entry(hull100, "loading-data", data=json.dumps(data), mode="replace")
+    got = entry(hull100, "propulsion", hull=HULL, forward="+Y", condition="Full load departure", speed_first_kn=7,
+                speed_last_kn=8, speed_count=2, diameter_mm=900, hub_mm=550, screws="twin",
+                power_source="battery", specific_energy=150.0, pack_v=800.0)
+    out = tmp_path / "e.json"
+    assert main(["propulsion", str(DESIGN_100FT), "--hull", "Hull", "--forward", "+Y", "--loading", str(loading),
+                 "--condition", "Full load departure", "--speeds", "7,8", "--D", "0.9", "--hub", "0.55",
+                 "--screws", "2", "--specific-energy", "150", "--pack-v", "800", "--out", str(out)]) == 0
+    want = json.loads(out.read_text())
+    assert got["battery"]["energy"] == pytest.approx(want["battery"]["energy"], rel=1e-12) == 1200.0
+    assert got["battery_note"] == want["battery_note"]
+    for g, w in zip(got["energy"]["points"], want["energy"]["points"]):
+        assert g["range_nm"] == pytest.approx(w["range_nm"], rel=1e-6)
+    entry(hull100, "loading-data", data=LOADING_100FT.read_text(), mode="replace")

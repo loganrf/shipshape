@@ -114,6 +114,9 @@
       ],
       "mass_unit": [
         "mass_t"
+      ],
+      "energy_unit": [
+        "energy_kwh"
       ]
     },
     "lists": []

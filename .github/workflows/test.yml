@@ -105,7 +105,7 @@ jobs:
         run: |
           solidcraft plugin test plugin/shipshape --require-cases
           solidcraft plugin check "plugin/dist/shipshape-solidcraft-${{ matrix.host.minor }}.zip"
-      - run: python -m pytest -q tests/test_plugin.py tests/test_plugin_loading.py tests/test_plugin_export.py tests/test_plugin_hull.py tests/test_plugin_drawings.py tests/test_plugin_lightship.py tests/test_plugin_resistance.py tests/test_plugin_propulsion.py tests/test_plugin_assembly.py tests/test_plugin_compare.py tests/test_plugin_assembly_a4.py tests/test_plugin_assembly_a5.py tests/test_plugin_tables.py tests/test_plugin_bonjean.py tests/test_plugin_cfd.py tests/test_plugin_planing.py tests/test_plugin_dialogs.py
+      - run: python -m pytest -q tests/test_plugin.py tests/test_plugin_loading.py tests/test_plugin_export.py tests/test_plugin_hull.py tests/test_plugin_drawings.py tests/test_plugin_lightship.py tests/test_plugin_resistance.py tests/test_plugin_propulsion.py tests/test_plugin_assembly.py tests/test_plugin_compare.py tests/test_plugin_assembly_a4.py tests/test_plugin_assembly_a5.py tests/test_plugin_tables.py tests/test_plugin_bonjean.py tests/test_plugin_cfd.py tests/test_plugin_planing.py tests/test_plugin_dialogs.py tests/test_plugin_battery.py
       - uses: actions/upload-artifact@v4
         with:
           name: shipshape-plugin-solidcraft-${{ matrix.host.minor }}

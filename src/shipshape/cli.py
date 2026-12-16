@@ -255,7 +255,10 @@ def cmd_condition(args) -> int:
     with _open(args.design, [args.out]) as cad:
         cs = condition_stability(cad, _hull(args), ld, args.condition, args.criteria, _range(args.heels))
     a = cs.assessment
-    data = {"condition": cs.condition.as_dict(), "floating": cs.floating.as_dict(),
+    from .loading import arrival_note
+
+    note = arrival_note(ld, args.condition)
+    data = {"condition": cs.condition.as_dict(), "floating": cs.floating.as_dict(), "notes": [note] if note else [],
             "gz": [{"heel": p.heel, "gz": p.gz, "draft": p.draft, "trim": p.trim} for p in cs.curve.points],
             "flooding": cs.curve.flooding, "criteria": a.as_dict(),
             "limit": "Results support design work. They are not from approved software (spec R-09)."}
@@ -271,6 +274,8 @@ def cmd_condition(args) -> int:
             print(f"    warning: {m}", file=sys.stderr)
     if a.note:
         print(f"  Note: {a.note}", file=sys.stderr)
+    if note:
+        print(f"  Note: {note}", file=sys.stderr)
     return 0 if a.passed else 1
 
 
@@ -290,6 +295,8 @@ def cmd_damage(args) -> int:
             print(f"{case}: {'PASS' if a.passed else 'FAIL'} ({a.set_name})", file=sys.stderr)
             print(f"  T {f.draft:.3f} m, T AP {f.draft_ap:.3f} m, T FP {f.draft_fp:.3f} m, heel {f.heel:+.2f}°, "
                   f"GM {f.gmt:.3f} m, GM upright {r.gm_upright:.3f} m", file=sys.stderr)
+            for b in r.battery:
+                print(f"  Note: {b['note']}", file=sys.stderr)
             for c in a.checks:
                 lim = f"max {c.limit:g}" if c.text == "Angle of heel" else f"min {c.limit:g}"
                 print(f"  {c.id:6} {c.text:36} {c.value:9.4f} {c.unit:6} {lim:9} {'pass' if c.passed else 'FAIL'} "
@@ -348,6 +355,11 @@ def cmd_iso12217(args) -> int:
     with _open(args.design, [args.out]) as cad:
         r = assess(cad, _hull(args), ld, iso, _range(args.heels) if args.heels else None,
                    progress=lambda s: print(f"  {s} ...", file=sys.stderr))
+    from .loading import arrival_note
+
+    note = arrival_note(ld, iso.conditions["loaded_arrival"], arrival=True) if "loaded_arrival" in iso.conditions else None
+    if note and note not in r.warnings:
+        r.warnings.append(note)
     data = r.as_dict()
     data["limit"] = "Results support design work. They are not from approved software (spec R-09)."
     _dump(args.out, data)
@@ -561,9 +573,7 @@ def _planing_inputs(cad, hull, args, m):
         raise SystemExit(str(e))
 
 
-def is_fuel_tank(name: str) -> bool:
-    n = name.strip().lower()
-    return n.startswith("fo") and (len(n) == 2 or not n[2].isalpha()) or "fuel" in n
+from .loading import is_fuel_tank  # noqa: E402,F401 (moved to loading for EL4; kept here for old imports)
 
 
 def cmd_resistance(args) -> int:
@@ -731,6 +741,17 @@ def cmd_propulsion(args) -> int:
         except ValueError as e:
             raise SystemExit(str(e))
         args.sizing, _ = _size_battery(args, battery, drive, _power_at)
+    elif args.battery_kwh is None and args.condition and args.specific_energy and args.loading:
+        # EL4: the battery energy from the battery items of the condition (mass × specific energy).
+        from .loading import Loading, battery_energy_note, battery_items
+
+        items = battery_items(Loading.from_json(_loading_data(args)), args.condition)
+        if items:
+            if any(i.mass is None for i in items):
+                raise SystemExit("battery items with a body: give --battery-kwh")
+            mass = sum(i.mass for i in items)
+            args.battery_kwh = mass * args.specific_energy
+            args.battery_note = battery_energy_note(mass, args.specific_energy)
     if args.battery_kwh is not None:
         if args.fuel_mass or args.fuel_tanks:
             raise SystemExit("give a battery (--battery-kwh) or fuel (--fuel-mass, --fuel-tanks), not both")
@@ -767,6 +788,7 @@ def cmd_propulsion(args) -> int:
                                        for c in cols] for q in res.points])
     else:
         _dump(args.out, {"power_source": "battery" if battery else "fuel", "sizing": args.sizing,
+                         "battery_note": getattr(args, "battery_note", None),
                          **({"battery": energy.battery.as_dict(), "drive": energy.drive.as_dict(),
                              "best_range": energy.best_range,
                              "energy": energy.as_dict() | {"marked": marked_points(
@@ -782,7 +804,8 @@ def cmd_propulsion(args) -> int:
                                                  ["pe", "pd_kw", "pb_kw", "rpm", "fuel_kg_h", "range_nm"]),
                          "fuel": fuel.__dict__ if fuel else None, "propeller": prop.__dict__,
                          "result": res.as_dict(), "resistance": [r.as_dict() for r in rows]})
-    notes = list(dict.fromkeys((args.sizing["notes"] if args.sizing else []) + m.notes + res.notes
+    notes = list(dict.fromkeys((args.sizing["notes"] if args.sizing else [])
+                               + ([args.battery_note] if getattr(args, "battery_note", None) else []) + m.notes + res.notes
                                + [n for q in res.points for n in q.notes]))
     print(f"measured in {took:.1f} s; P/D {res.pd:.3f}, AE/A0 {res.ear:.3f}"
           + (f"; {len(notes)} notes: " + "; ".join(notes) if notes else ""), file=sys.stderr)
@@ -863,7 +886,7 @@ def _thruster_propulsion(args, battery, drive) -> int:
                                        for c in cols] for q in points])
     else:
         _dump(args.out, {"power_source": "battery" if battery else None, "drive": "thruster",
-                         "sizing": getattr(args, "sizing", None),
+                         "sizing": getattr(args, "sizing", None), "battery_note": getattr(args, "battery_note", None),
                          "thruster": thruster.as_dict(), "wake": {"w": w, "t": t}, "margin_pct": args.margin,
                          **({"battery": energy.battery.as_dict(), "battery_drive": energy.drive.as_dict(),
                              "best_range": energy.best_range,
@@ -877,7 +900,8 @@ def _thruster_propulsion(args, battery, drive) -> int:
                          "marked": marked_points(points, marks, ["pe", "thrust", "power_w", "pb_kw", "rpm"]),
                          "points": [q.as_dict() for q in points], "notes": notes,
                          "resistance": [r.as_dict() for r in rows]})
-    all_notes = list(dict.fromkeys((args.sizing["notes"] if getattr(args, "sizing", None) else []) + m.notes + notes + (energy.notes if energy else [])
+    all_notes = list(dict.fromkeys((args.sizing["notes"] if getattr(args, "sizing", None) else [])
+                                   + ([args.battery_note] if getattr(args, "battery_note", None) else []) + m.notes + notes + (energy.notes if energy else [])
                                    + [n for q in points for n in q.notes]))
     print(f"measured in {took:.1f} s; {thruster.count} thruster(s), {len(thruster.power)} table points"
           + (f"; {len(all_notes)} notes: " + "; ".join(all_notes) if all_notes else ""), file=sys.stderr)
@@ -1276,7 +1300,8 @@ def main(argv: list[str] | None = None) -> int:
     z = q.add_argument_group("battery sizing (EL3): the battery for a target range (sets --battery-kwh)")
     z.add_argument("--target-range", type=float, help="nm, the range to make at --target-speed: turns on sizing")
     z.add_argument("--target-speed", type=float, help="kn, the speed of the target range")
-    z.add_argument("--specific-energy", type=float, help="Wh/kg at pack level (default: lfp 120, nmc 160, lead 35)")
+    z.add_argument("--specific-energy", type=float, help="Wh/kg at pack level (default: lfp 120, nmc 160, lead 35); "
+                   "with --condition and no --battery-kwh: the energy of the battery items (EL4)")
     z.add_argument("--energy-density", type=float, help="Wh/L at pack level (default: lfp 200, nmc 300, lead 80)")
     z.add_argument("--battery-lcg", type=float, help="m, ship frame: the battery centre (with --condition)")
     z.add_argument("--battery-tcg", type=float, default=0.0, help="m, ship frame (default 0)")

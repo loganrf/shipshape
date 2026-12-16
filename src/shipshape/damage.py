@@ -64,6 +64,7 @@ class Compartment:
     permeability: float = PERMEABILITY
     box: dict[str, Sequence[float]] | None = None
     body: str | None = None
+    battery: bool = False      # a battery space (EL4): the report says when it floods
 
     def __post_init__(self) -> None:
         if (self.body is None) == (self.box is None):
@@ -361,6 +362,7 @@ class DamageStability:
     openings: dict[str, float]        # m, height of each downflooding point above the final waterline
     deck_dry: bool                    # no deck edge point under the final waterline
     assessment: Assessment
+    battery: list[dict] = field(default_factory=list)   # flooded battery spaces (EL4)
 
     def as_dict(self) -> dict:
         d = {
@@ -369,7 +371,7 @@ class DamageStability:
             "gz": [{"heel": p.heel, "gz": p.gz, "draft": p.draft, "trim": p.trim} for p in self.curve.points],
             "side": self.damaged.side, "phi_e": self.damaged.phi_e, "phi_v": self.damaged.phi_v,
             "phi_f": self.damaged.phi_f, "openings": self.openings, "deck_dry": self.deck_dry,
-            "criteria": self.assessment.as_dict(),
+            "criteria": self.assessment.as_dict(), "battery": self.battery,
         }
         return d
 
@@ -410,9 +412,29 @@ def damage_stability(cad: Cad, hull: Hull, loading, damage: Damage, condition: s
     dc = _side_curve(curve, sign, abs(fl.heel), flood)
     a = assess(dc, gm0, openings, deck_dry, criteria, condition=f"{res.name}, {case}", displacement=res.displacement,
                kg_fluid=res.kg_fluid)
-    return DamageStability(case=case, compartments=[{k: v for k, v in asdict(c).items() if v is not None} for c in comps],
+    return DamageStability(case=case, compartments=[{k: v for k, v in asdict(c).items() if v is not None and v is not False}
+                                                    for c in comps],
                            condition=res, floating=fl, gm_upright=gm0, curve=curve, damaged=dc, openings=openings,
-                           deck_dry=deck_dry, assessment=a)
+                           deck_dry=deck_dry, assessment=a, battery=battery_spaces(comps, fl, xr))
+
+
+def battery_spaces(comps: Sequence[Compartment], fl: Floating, x_ref: float) -> list[dict]:
+    """The flooded battery spaces of a damage case (EL4): name, the height (m) of the top of the
+    space (box top, at the middle of the box) above the damaged waterline, and a note. A space
+    from a body has no top height."""
+    out = []
+    for c in comps:
+        if not c.battery:
+            continue
+        top = None
+        if c.box is not None and "z" in c.box:
+            mid = {k: (float(c.box[k][0]) + float(c.box[k][1])) / 2 for k in ("x", "y") if k in c.box}
+            top = _height(fl, x_ref, [mid.get("x", x_ref), mid.get("y", 0.0), float(c.box["z"][1])])
+        note = f"battery space {c.name} is flooded"
+        if top is not None and top < 0:
+            note += f"; the top of the space is {-top:.3f} m below the damaged waterline"
+        out.append({"name": c.name, "top_height": top, "below": None if top is None else bool(top < 0), "note": note})
+    return out
 
 
 # -- margin line and floodable length (DS-06) --------------------------------------------------

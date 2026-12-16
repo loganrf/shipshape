@@ -38,6 +38,11 @@ the KN table, the tank tables and the damage cases.
 
 The cover table and each sheet use the units of **Drawing units**.
 
+Battery craft (EL4): when the loading data has battery items (weight group battery), the cover
+has a table "Battery items" (name, mass, LCG, VCG, chemistry, energy). **Booklet: battery
+standards** is a text that goes on the cover as given, for example "ABS Rules, Part 4, Chapter 8".
+Shipshape does not check the installation against it. The reply has `battery` and `standards`.
+
 ## How the PDF is made
 
 A plugin cannot give `drawing.export` a file path: the command has no folder grant. A plugin

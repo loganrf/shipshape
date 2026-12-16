@@ -437,8 +437,12 @@ pub fn evaluate(doc: &Value, hull: &Hull, name: &str) -> Result<Value, PluginErr
         let n = i.as_str().unwrap_or_default();
         let it = find("items", n).ok_or_else(|| crate::invalid("condition", format!("condition {name}: no item {n:?}")))?;
         let (mass, c) = item_mass(hull, &it)?;
-        lines.push(json!({"name": n, "group": it["group"].as_str().unwrap_or("lightship"), "mass": mass,
-                          "lcg": c[0], "tcg": c[1], "vcg": c[2], "fsm": 0.0}));
+        let mut line = json!({"name": n, "group": it["group"].as_str().unwrap_or("lightship"), "mass": mass,
+                              "lcg": c[0], "tcg": c[1], "vcg": c[2], "fsm": 0.0});
+        if is_battery(&it) {
+            line["battery"] = json!(true);
+        }
+        lines.push(line);
     }
     for (t, how) in cond["fills"].as_object().into_iter().flatten() {
         let tank = find("tanks", t).ok_or_else(|| crate::invalid("condition", format!("condition {name}: no tank {t:?}")))?;
@@ -455,8 +459,12 @@ pub fn evaluate(doc: &Value, hull: &Hull, name: &str) -> Result<Value, PluginErr
     let m = |k: &str| lines.iter().map(|l| num(&l["mass"]) * num(&l[k])).sum::<f64>() / mass;
     let (lcg, tcg, kg) = (m("lcg"), m("tcg"), m("vcg"));
     let fsm: f64 = lines.iter().map(|l| num(&l["fsm"])).sum();
-    Ok(json!({"name": name, "displacement": mass, "lcg": lcg, "tcg": tcg, "kg": kg, "fsm": fsm,
-              "kg_fluid": kg + fsm / mass, "lines": lines}))
+    let mut out = json!({"name": name, "displacement": mass, "lcg": lcg, "tcg": tcg, "kg": kg, "fsm": fsm,
+                         "kg_fluid": kg + fsm / mass, "lines": lines});
+    if let Some(n) = arrival_note(doc, name, None) {
+        out["notes"] = json!([n]);
+    }
+    Ok(out)
 }
 
 /// The downflooding points of the document, as (name, ship-frame point in m).
@@ -474,6 +482,10 @@ pub fn summary(doc: &Value) -> String {
     for i in list("items") {
         let n = i["name"].as_str().unwrap_or_default();
         let g = i["group"].as_str().unwrap_or("lightship");
+        let g = if is_battery(&i) {
+            let e = i["energy_kwh"].as_f64().map(|e| format!(", {e} kWh")).unwrap_or_default();
+            format!("{g}, battery{}{e}", i["chemistry"].as_str().map(|c| format!(" {c}")).unwrap_or_default())
+        } else { g.to_string() };
         match i["body"].as_str() {
             Some(b) => s.push_str(&format!("  {n} ({g}): body {b}{}\n",
                 i["mass"].as_f64().map(|m| format!(", mass {m} t")).unwrap_or_default())),
@@ -504,9 +516,10 @@ pub fn summary(doc: &Value) -> String {
         for c in list("compartments") {
             let n = c["name"].as_str().unwrap_or_default();
             let mu = c["permeability"].as_f64().unwrap_or(crate::damage::PERMEABILITY);
+            let bat = if c["battery"] == true { ", battery space" } else { "" };
             match c["body"].as_str() {
-                Some(b) => s.push_str(&format!("  {n}: body {b}, μ {mu}\n")),
-                None => s.push_str(&format!("  {n}: hull inside box {}, μ {mu}\n", c["box"])),
+                Some(b) => s.push_str(&format!("  {n}: body {b}, μ {mu}{bat}\n")),
+                None => s.push_str(&format!("  {n}: hull inside box {}, μ {mu}{bat}\n", c["box"])),
             }
         }
     }
@@ -542,9 +555,57 @@ pub fn condition_text(r: &Value) -> String {
                         num(&r["kg"]), num(&r["fsm"]), num(&r["kg_fluid"]));
     for l in r["lines"].as_array().into_iter().flatten() {
         let pct = l["percent"].as_f64().map(|p| format!(" ({p:.0} %)")).unwrap_or_default();
+        let pct = if l["battery"] == true { format!("{pct} (battery)") } else { pct };
         s.push_str(&format!("  {}{pct}: {:.2} t at {:.3}, {:.3}, {:.3} m{}\n", l["name"].as_str().unwrap_or_default(),
                             num(&l["mass"]), num(&l["lcg"]), num(&l["tcg"]), num(&l["vcg"]),
                             if num(&l["fsm"]) > 0.0 { format!(", FSM {:.2} t·m", num(&l["fsm"])) } else { String::new() }));
     }
+    for n in r["notes"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        s.push_str(&format!("  Note: {n}\n"));
+    }
     s
+}
+
+// --- EL4: battery items -------------------------------------------------------------------------
+
+/// The weight group of a battery item.
+pub const BATTERY: &str = "battery";
+/// The note for the arrival condition of a battery craft, as `loading.ARRIVAL_NOTE`.
+pub const ARRIVAL_NOTE: &str = "battery craft: the arrival condition has the same battery mass as departure";
+
+/// True for a tank named FO..., or with "fuel" in its name, as `loading.is_fuel_tank`.
+pub fn is_fuel_tank(name: &str) -> bool {
+    let n = name.trim().to_lowercase();
+    let b = n.as_bytes();
+    (n.starts_with("fo") && (b.len() == 2 || !b[2].is_ascii_alphabetic())) || n.contains("fuel")
+}
+
+/// True for an item with the weight group battery.
+pub fn is_battery(item: &Value) -> bool {
+    item["weight_group"].as_str().is_some_and(|g| g.eq_ignore_ascii_case(BATTERY))
+}
+
+/// The battery items of the document, or of one condition, as `loading.battery_items`.
+pub fn battery_items(doc: &Value, condition: Option<&str>) -> Vec<Value> {
+    let names: Option<Vec<String>> = condition.map(|c| {
+        doc["conditions"].as_array().into_iter().flatten().filter(|x| x["name"] == c)
+            .flat_map(|x| x["items"].as_array().cloned().unwrap_or_default())
+            .filter_map(|v| v.as_str().map(str::to_string)).collect()
+    });
+    doc["items"].as_array().into_iter().flatten()
+        .filter(|i| is_battery(i))
+        .filter(|i| names.as_ref().is_none_or(|n| n.iter().any(|x| i["name"] == x.as_str())))
+        .cloned().collect()
+}
+
+/// The arrival note of a battery craft (battery items in the condition, no fuel tanks), as
+/// `loading.arrival_note`. `arrival` None: the condition name says "arrival".
+pub fn arrival_note(doc: &Value, condition: &str, arrival: Option<bool>) -> Option<String> {
+    let arrival = arrival.unwrap_or_else(|| condition.to_lowercase().contains("arrival"));
+    if !arrival || battery_items(doc, Some(condition)).is_empty() {
+        return None;
+    }
+    let fuel = doc["tanks"].as_array().into_iter().flatten()
+        .any(|t| is_fuel_tank(t["name"].as_str().unwrap_or_default()));
+    (!fuel).then(|| ARRIVAL_NOTE.to_string())
 }

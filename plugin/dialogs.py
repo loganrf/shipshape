@@ -136,7 +136,7 @@ LAYOUT = {
         (RESULTS, ["note", "draw_chart", "draw_table", "write_files"]),
     ],
     "compartment": [
-        ("Compartment", ["name", "permeability", "cases", "remove"]),
+        ("Compartment", ["name", "permeability", "cases", "battery", "remove"]),
         ("Shape: a body, or a box in the hull", ["body", "box_x_from_m", "box_x_to_m", "box_y_from_m", "box_y_to_m",
                                                  "box_z_from_m", "box_z_to_m"]),
     ],
@@ -154,7 +154,7 @@ LAYOUT = {
         ("Reference lengths", ["x_ref_mm", "lpp_mm"]),
     ],
     "weight-item": [
-        ("Item", ["name", "group", "remove"]),
+        ("Item", ["name", "group", "weight_group", "battery", "chemistry", "energy_kwh", "remove"]),
         ("Mass and centre (or a body)", ["body", "mass_t", "lcg_m", "tcg_m", "vcg_m"]),
     ],
     "tank": [
@@ -184,7 +184,7 @@ LAYOUT = {
     "loading-report": [
         ("Hull", ["hull", "density"]),
         ("Conditions", ["condition"]),
-        ("Stability booklet", ["booklet", "criteria", "booklet_damage", "name"]),
+        ("Stability booklet", ["booklet", "criteria", "booklet_damage", "name", "standards"]),
     ],
     "export-cfd": [
         ("Hull", ["hull", "density"]),
@@ -264,7 +264,9 @@ VISIBLE_WHEN = {
     "hydro-table": {"side": {"field": "draw_side", "eq": True}, "dwl_t": {"field": "draw_side", "eq": True},
                     **{k: {"field": "draft_basis", "eq": "length"} for k in ["first_mm", "last_mm"]},
                     **{k: {"field": "draft_basis", "eq": "percent"} for k in ["first_pct", "last_pct"]}},
-    "loading-report": {k: {"field": "booklet", "eq": True} for k in ["criteria", "booklet_damage", "name", "write_files"]},
+    "weight-item": {"weight_group": {"field": "battery", "eq": False},
+                    **{k: {"field": "battery", "eq": True} for k in ["chemistry", "energy_kwh"]}},
+    "loading-report": {k: {"field": "booklet", "eq": True} for k in ["criteria", "booklet_damage", "name", "standards", "write_files"]},
     "bonjean": {"paper": {"field": "draw", "eq": True}, "table": {"field": "draw", "eq": True}},
     "cfd": {**{k: {"field": "step", "eq": "case"} for k in ["speeds", "iterations", "processors", "cells_per_length",
                                                            "hull_level", "layers", "full_width", "chord_mm",

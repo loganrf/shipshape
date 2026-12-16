@@ -137,3 +137,23 @@ def test_condition_stability_box(cad, design):
     phi_f = cs.assessment.flooding_angle
     assert phi_f == pytest.approx(math.degrees(math.atan((2.4 - T) / 2.0)), abs=0.05)
     assert {c.id for c in cs.assessment.checks} == {c["id"] for c in IS_CODE_2_2["criteria"]}
+
+
+def test_battery_items_and_arrival_note():
+    """EL4: battery items are lightship items with weight_group battery; an arrival condition of a
+    battery craft (no fuel tanks) gets a note; a craft with a fuel tank does not."""
+    from shipshape.loading import ARRIVAL_NOTE, Loading, arrival_note, battery_energy_note, battery_items
+
+    data = {"items": [{"name": "Hull", "mass": 2.0, "lcg": 3.0, "tcg": 0.0, "vcg": 0.5},
+                      {"name": "Pack", "weight_group": "battery", "mass": 0.3, "lcg": 2.5, "tcg": 0.0, "vcg": 0.2}],
+            "conditions": [{"name": "Departure", "items": ["Hull", "Pack"]},
+                           {"name": "Arrival", "items": ["Hull", "Pack"]},
+                           {"name": "Light arrival", "items": ["Hull"]}]}
+    ld = Loading.from_json(data)
+    assert [i.name for i in battery_items(ld)] == ["Pack"] and ld.items[1].group == "lightship"
+    assert arrival_note(ld, "Arrival") == ARRIVAL_NOTE
+    assert arrival_note(ld, "Departure") is None and arrival_note(ld, "Departure", arrival=True) == ARRIVAL_NOTE
+    assert arrival_note(ld, "Light arrival") is None          # no battery in it
+    fuel = Loading.from_json({**data, "tanks": [{"name": "FO 1", "body": "T1", "density": 0.85}]})
+    assert arrival_note(fuel, "Arrival") is None
+    assert "0.3 t × 120 Wh/kg = 36 kWh" in battery_energy_note(0.3, 120)

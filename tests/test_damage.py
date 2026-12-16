@@ -231,3 +231,23 @@ def test_v21_floodable_length(cad, barge, xc, mu):
     assert not pt.limited
     assert pt.length == pytest.approx(ref, abs=0.02)
     assert curve.intact_clearance == pytest.approx(dm - 1.5, abs=1e-5)
+
+
+def test_battery_space_flooded(cad, barge):
+    """EL4: a flooded battery space gets a note, and the top height of the space above the damaged
+    waterline (below it here: the box top is at 1.0 m and the barge floats deeper than 1.5 m)."""
+    data = {
+        "items": [{"name": "Barge", "mass": V0 * RHO, "lcg": 10.0, "tcg": 0.0, "vcg": 1.6}],
+        "conditions": [{"name": "Loaded", "items": ["Barge"]}],
+        "compartments": [{"name": "Batt", "box": {"x": [8.0, 12.0], "y": [0.0, 3.5], "z": [0.2, 1.0]},
+                          "permeability": 0.6, "battery": True},
+                         {"name": "Store", "box": {"x": [2.0, 4.0]}, "permeability": 0.6}],
+        "damage_cases": [{"name": "Batt open", "compartments": ["Batt", "Store"]}],
+    }
+    ld, dm = Loading.from_json(data), Damage.from_json(data)
+    r = damage_stability(cad, barge, ld, dm, "Loaded", "Batt open", heels=range(0, 30, 10))
+    (b,) = r.battery
+    assert b["name"] == "Batt" and b["below"] is True and b["top_height"] < -0.4
+    assert "battery space Batt is flooded" in b["note"] and "below the damaged waterline" in b["note"]
+    assert "battery" in r.compartments[0] and "battery" not in r.compartments[1]
+    assert r.as_dict()["battery"] == r.battery
