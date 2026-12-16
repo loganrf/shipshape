@@ -128,16 +128,22 @@ def test_compare_agrees_with_python(cad, barge):
 
 
 def test_import_list_remove(cad, barge):
+    """Does not use what other tests of this module put in the design: with pytest-xdist a worker
+    can run this test first, or without the test that saves "Concept"."""
     data = _data(_same(barge))
+    put_loading(cad, data)                                    # the compare is against this loading
+    before = entry(cad, "baseline", action="list")["baselines"]
     base = save_baseline(cad, Hull(bodies=["Moulded hull"]), data, "From Python", heels=HEELS).as_dict()
     res = entry(cad, "baseline", name="Python run", action="import", data=json.dumps(base))
     assert res["baseline"]["name"] == "Python run" and "Python run" in res["baselines"]
     res = entry(cad, "baseline-compare", baseline="Python run", forward="+X")
     assert res["compare"]["flags"] == 0
+    entry(cad, "baseline", name="Python run 2", action="import", data=json.dumps(base))
     with pytest.raises(Exception, match="give the baseline name"):
         entry(cad, "baseline-compare", forward="+X")          # more than one baseline
-    assert entry(cad, "baseline", name="Python run", action="remove")["done"] == "removed"
-    assert "Python run" not in entry(cad, "baseline", action="list")["baselines"]
+    for name in ("Python run", "Python run 2"):
+        assert entry(cad, "baseline", name=name, action="remove")["done"] == "removed"
+    assert entry(cad, "baseline", action="list")["baselines"] == before
     with pytest.raises(Exception, match="a baseline needs"):
         entry(cad, "baseline", name="Bad", action="import", data=json.dumps({"name": "x"}))
     with pytest.raises(Exception, match="baseline name"):

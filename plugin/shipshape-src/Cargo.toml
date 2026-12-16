@@ -18,7 +18,7 @@ marinekit-core = { git = "https://github.com/loganrf/marinekit", tag = "v0.4.0" 
 # version (for example host-0-65), and plugin/hosts.json lists the feature for the version. Unless
 # a host needs one, all packages are built from the same code. See docs/solidcraft-versions.md.
 [features]
-# SolidCraft 0.65: the inclined waterplane cuts the whole hull, not halves cut at x_ref (stab.rs).
+# SolidCraft 0.65 and newer (0.66 too): the inclined waterplane cuts the whole hull, not halves cut at x_ref (stab.rs).
 host-0-65 = ["marinekit-host/host-0-65"]
 
 [lib]

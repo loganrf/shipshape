@@ -11,7 +11,7 @@ shipshape does naval architecture on the exact B-rep of a SolidCraft design. It 
 prototype (phases 1 and 2) of the SolidCraft marine architecture plugin. The specification is the
 "SolidCraft marine architecture plugin: specification and feasibility" document.
 
-**Supported SolidCraft versions:** 0.62 and 0.65 (Shipshape 0.7.0). Shipshape supports at least
+**Supported SolidCraft versions:** 0.62 and 0.66 (Shipshape 0.7.0). Shipshape supports at least
 one SolidCraft version from each of the last 3 weeks, and at most 3 versions at a time. Each
 release has one plugin package for each version. See
 [docs/solidcraft-versions.md](docs/solidcraft-versions.md).
@@ -118,7 +118,7 @@ pip install -e '.[test]'
 
 The `solidcraft` package downloads its headless `solidcraft-cli` (about 150 MB) one time, on
 first use. If SolidCraft of the same minor version or newer is installed, the package uses that
-installation. Shipshape supports SolidCraft 0.62 and 0.65: see
+installation. Shipshape supports SolidCraft 0.62 and 0.66: see
 [docs/solidcraft-versions.md](docs/solidcraft-versions.md). To use one of them, add it to the
 install command, for example `pip install -e '.[test]' 'solidcraft==0.62.*'`.
 
@@ -128,7 +128,7 @@ There are two plugins: the spike in `spike/` (id `shipshape-spike`), and the pha
 `plugin/` (id `shipshape`, see [plugin/README.md](plugin/README.md)). Both install with the same
 steps; use `plugin/package.sh` and `plugin/dist/shipshape.zip` for the phase 3 plugin. You need SolidCraft 0.62.0 or newer (the manifest's
 `min_host_version`). A release has one `shipshape` package for each supported SolidCraft version
-(0.62 and 0.65): install the package for your version
+(0.62 and 0.66): install the package for your version
 ([docs/solidcraft-versions.md](docs/solidcraft-versions.md)). These steps were tested on 12 Dec 2026 with the headless `solidcraft-cli`
 0.62.0 on Linux. The app screens are from SolidCraft's plugin guide; they were not tested here.
 
