@@ -645,10 +645,14 @@ fn resistance_run(p: &Value) -> Result<ResistanceRun, PluginError> {
     let cond_name = p["condition"].as_str().map(str::trim).filter(|s| !s.is_empty());
     control::progress(0.0, "floating position");
     let mut lines = Vec::new();
+    let mut cond_g: Option<(f64, f64, f64)> = None;
     let (t, afloat) = match cond_name {
         Some(name) => {
-            let c = loading::evaluate(&loading::load()?, &hull, name)?;
+            // Battery sizing (EL3) gives a copy of the loading data with the sized battery in `_loading`.
+            let doc = if p["_loading"].is_object() { p["_loading"].clone() } else { loading::load()? };
+            let c = loading::evaluate(&doc, &hull, name)?;
             lines = c["lines"].as_array().cloned().unwrap_or_default();
+            cond_g = Some((host::num(&c["displacement"]), host::num(&c["lcg"]), host::num(&c["kg"])));
             let g = [host::num(&c["lcg"]), host::num(&c["tcg"]), host::num(&c["kg_fluid"])];
             let fl = stab::equilibrium(&hull, host::num(&c["displacement"]), g, None, false)?;
             let (ap, fp) = (host::num(&fl["draft_ap"]), host::num(&fl["draft_fp"]));
@@ -684,10 +688,43 @@ fn resistance_run(p: &Value) -> Result<ResistanceRun, PluginError> {
         m.notes.extend(note);
     }
     let method = p["method"].as_str().unwrap_or("holtrop");
-    let rows = resistance::resistance(&used, &speeds, method)?;
+    let mut planing_in = Value::Null;
+    let rows = if method == "savitsky" {
+        // EL3 (as Python `_planing_inputs`): the condition's displacement, LCG and KG, or the hull at
+        // the draft (LCG = LCB); the beam and deadrise measured at the LCG unless given.
+        let q = &m.particulars;
+        let (disp, lcg, kg) = match cond_g {
+            Some((d, l, k)) => (d, l, Some(k)),
+            None => (q.volume * q.rho / 1000.0, (m.x_ap + m.x_fp) / 2.0 + q.lcb / 100.0 * q.l, None),
+        };
+        let pm = planing::measure(&hull, lcg)?;
+        for n in pm["notes"].as_array().into_iter().flatten().filter_map(|n| n.as_str()) {
+            if !m.notes.iter().any(|x| x == n) {
+                m.notes.push(n.to_string());
+            }
+        }
+        let simple = p["simple"].as_bool().unwrap_or(false);
+        let inp = planing::Planing {
+            displacement: disp, beam: p["beam_mm"].as_f64().filter(|v| *v > 0.0).map(|v| v * 1e-3).unwrap_or(host::num(&pm["beam"])),
+            deadrise: p["deadrise_deg"].as_f64().filter(|v| *v > 0.0).unwrap_or(host::num(&pm["deadrise"])),
+            lcg: lcg - host::num(&pm["x_transom"]), vcg: if simple { None } else { p["vcg_m"].as_f64().filter(|v| *v > 0.0).or(kg) },
+            f: p["f_m"].as_f64().unwrap_or(0.0), epsilon: p["epsilon_deg"].as_f64().unwrap_or(0.0),
+            rho: q.rho, nu: 1.1883e-6, dcf: 0.0004,
+        };
+        planing_in = inp.to_json();
+        let (rows, extra) = propulsion::planing_rows(&planing::savitsky(&inp, &speeds));
+        m.notes.extend(extra);
+        if rows.is_empty() {
+            return Err(invalid("speed_last_kn", "Savitsky gives no result at any speed: give faster speeds"));
+        }
+        rows
+    } else {
+        resistance::resistance(&used, &speeds, method)?
+    };
     let marked = resistance::marked_points(&rows, &marks, &["rt", "pe"], &mut m.notes);
     let measured = m.to_json();
-    let out = json!({"method": resistance::method_name(method).unwrap_or_default(), "draft": t * 1e-3, "condition": afloat,
+    let out = json!({"method": if method == "savitsky" { "Savitsky (1964), planing hull".to_string() } else { resistance::method_name(method).unwrap_or_default().to_string() },
+                     "planing": planing_in, "draft": t * 1e-3, "condition": afloat,
                      "measured": measured, "used": used.to_json(), "hull_speed_kn": resistance::hull_speed(used.l),
                      "marked": marked, "rows": rows, "frame": hull.frame.to_json()});
     Ok(ResistanceRun { hull, whole, used, rows, lines, out })
@@ -866,9 +903,21 @@ fn is_fuel_tank(name: &str) -> bool {
 /// `propulsion`: the resistance (as `resistance`), then the propellers, the delivered and brake
 /// power, and the fuel use and range (RP-05 to RP-08), as `shipshape propulsion`.
 fn propulsion_entry(p: &Value) -> Result<Value, PluginError> {
+    if p["target_range_nm"].as_f64().is_some_and(|v| v > 0.0) {
+        return sized_entry(p);
+    }
     if p["drive"].as_str() == Some("thruster") {
         return thruster_entry(p);
     }
+    let prop = propeller_of(p)?;
+    let opt = |k: &str| p[k].as_f64().filter(|v| *v > 0.0);
+    let r = resistance_run(p)?;
+    control::progress(0.8, "propellers");
+    propulsion_after(p, prop, r, opt)
+}
+
+/// The propeller of the `propulsion` form.
+fn propeller_of(p: &Value) -> Result<propulsion::Propeller, PluginError> {
     let d = p["diameter_mm"].as_f64().filter(|v| *v > 0.0).ok_or_else(|| invalid("diameter_mm", "give the propeller diameter"))? * 1e-3;
     let opt = |k: &str| p[k].as_f64().filter(|v| *v > 0.0);
     let prop = propulsion::Propeller {
@@ -880,8 +929,19 @@ fn propulsion_entry(p: &Value) -> Result<Value, PluginError> {
     if !(prop.eta_s > 0.0 && prop.eta_s <= 1.0 && prop.eta_g > 0.0 && prop.eta_g <= 1.0) {
         return Err(invalid("eta_g", "efficiencies are above 0 and not above 1"));
     }
-    let r = resistance_run(p)?;
-    control::progress(0.8, "propellers");
+    Ok(prop)
+}
+
+/// The fixed w and t of the form (wake_w, wake_t), 0 and 0 with Savitsky, or None (Holtrop).
+fn wake_of(p: &Value) -> Option<(f64, f64)> {
+    let savitsky = p["method"].as_str() == Some("savitsky");
+    match (p["wake_w"].as_f64(), p["wake_t"].as_f64()) {
+        (None, None) if !savitsky => None,
+        (w, t) => Some((w.unwrap_or(0.0), t.unwrap_or(0.0))),
+    }
+}
+
+fn propulsion_after(p: &Value, prop: propulsion::Propeller, r: ResistanceRun, opt: impl Fn(&str) -> Option<f64>) -> Result<Value, PluginError> {
     let tanks: Vec<String> = p["fuel_tanks"].as_str().unwrap_or("").split(',').map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty()).collect();
     let mut fuel_mass: f64 = r.lines.iter().filter(|l| l["group"].as_str() == Some("tank")).filter(|l| {
@@ -903,12 +963,15 @@ fn propulsion_entry(p: &Value) -> Result<Value, PluginError> {
         Value::Null => None,
         v => Some(v.as_f64().ok_or_else(|| invalid("max_power_kw", "give a number of kW"))?),
     };
-    let mut res = propulsion::propulsion(&r.used, &r.rows, &prop, opt("design_speed_kn"), fuel.as_ref(), max_power)?;
+    let wake = wake_of(p);
+    let mut res = propulsion::propulsion(&r.used, &r.rows, &prop, opt("design_speed_kn"), fuel.as_ref(), max_power, wake)?;
     let energy = match &battery {
         Some((b, d)) => Some(propulsion::add_battery(&mut res, b, d, prop.eta_g)?),
         None => None,
     };
-    let mut out = json!({"power_source": if battery.is_some() { "battery" } else { "fuel" }, "method": "Holtrop and Mennen (1982) w, t, etaR; Wageningen B-series (Oosterveld and van Oossanen 1975); Keller",
+    let mut out = json!({"power_source": if battery.is_some() { "battery" } else { "fuel" }, "method": format!("{}; Wageningen B-series (Oosterveld and van Oossanen 1975); Keller",
+                         if wake.is_some() { "given w, t, etaR 1" } else { "Holtrop and Mennen (1982) w, t, etaR" }),
+        "planing": r.out["planing"],
         "resistance_method": p["method"].as_str().unwrap_or("holtrop"),
         "draft": r.out["draft"], "condition": r.out["condition"], "used": r.out["used"], "hull_speed_kn": r.out["hull_speed_kn"],
         "marked": resistance::marked_points(res["points"].as_array().map(|a| a.as_slice()).unwrap_or(&[]), &resistance::speed_marks(p),
@@ -933,6 +996,109 @@ fn propulsion_entry(p: &Value) -> Result<Value, PluginError> {
         show_note(note::PROPULSION, &text, &r.whole)?;
     }
     out["drawing"] = json!(plots::propulsion(p, &out, &r.hull.bodies.join(", "))?);
+    Ok(out)
+}
+
+/// `propulsion` with a target range (EL3b, as `shipshape propulsion --target-range`): the battery
+/// for the range at the target speed. With a loading condition, the battery goes into a copy of the
+/// loading data as "Battery (sized)" and the run repeats until the mass changes by less than 1 %
+/// (at most 5 repeats). Then the normal run with that battery.
+fn sized_entry(p: &Value) -> Result<Value, PluginError> {
+    const SIZED: &str = "Battery (sized)";
+    let target = p["target_speed_kn"].as_f64().filter(|v| *v > 0.0)
+        .ok_or_else(|| invalid("target_speed_kn", "give the speed of the target range"))?;
+    let range = host::num(&p["target_range_nm"]);
+    let mut q = p.clone();
+    q["power_source"] = json!("battery");
+    if !q["battery_kwh"].as_f64().is_some_and(|v| v > 0.0) {
+        q["battery_kwh"] = json!(1.0); // a template: sizing sets the energy
+    }
+    let (battery, drive) = propulsion::battery_inputs(&q)?.expect("battery");
+    let cond = p["condition"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    let centre = (p["battery_lcg_m"].as_f64(), p["battery_tcg_m"].as_f64().unwrap_or(0.0), p["battery_vcg_m"].as_f64());
+    if cond.is_some() && (centre.0.is_none() || centre.2.is_none()) {
+        return Err(invalid("battery_lcg_m", "give the battery LCG and VCG to put the sized battery in the condition"));
+    }
+    let base = if cond.is_some() { Some(loading::load()?) } else { None };
+    let (se, ed) = (p["specific_energy"].as_f64().filter(|v| *v > 0.0), p["energy_density"].as_f64().filter(|v| *v > 0.0));
+    let (mut notes, mut repeats, mut mass): (Vec<String>, Vec<Value>, Option<f64>) = (Vec::new(), Vec::new(), None);
+    let mut sizing = None;
+    for i in 0..6 {
+        let mut s = q.clone();
+        s["cruise_speed_kn"] = json!(target);
+        s["top_speed_kn"] = Value::Null;
+        s["hull_speed"] = json!(false);
+        control::progress(0.1 * i as f32, "battery sizing");
+        let r = resistance_run(&s)?;
+        let draft = if r.out["condition"].is_object() { r.out["condition"]["mean"].clone() } else { r.out["draft"].clone() };
+        let at = |rows: &[Value]| rows.iter().find(|x| (host::num(&x["speed"]) - target).abs() < 1e-9).cloned();
+        let (pkw, electrical) = if s["drive"].as_str() == Some("thruster") {
+            let th = propulsion::thruster_inputs(&s, |name| {
+                craft::plugin::files::read_file(export::GRANT, name).map(|b| String::from_utf8_lossy(&b).into_owned())
+                    .map_err(|_| invalid("thruster_file", format!("no file {name} in the export folder")))
+            })?;
+            let (pts, _) = propulsion::thruster_run(&r.rows, &th, s["thruster_w"].as_f64().unwrap_or(0.0),
+                                                    s["thruster_t"].as_f64().unwrap_or(0.0), s["margin_pct"].as_f64().unwrap_or(15.0))?;
+            let pb = at(&pts).and_then(|x| x["pb_kw"].as_f64())
+                .ok_or_else(|| invalid("target_speed_kn", format!("the thrusters cannot give the thrust at the target speed {target} kn")))?;
+            (pb, true)
+        } else {
+            let prop = propeller_of(&s)?;
+            let res = propulsion::propulsion(&r.used, &r.rows, &prop, s["design_speed_kn"].as_f64().filter(|v| *v > 0.0), None, None, wake_of(&s))?;
+            let pts = res["points"].as_array().cloned().unwrap_or_default();
+            (at(&pts).map(|x| host::num(&x["pb_kw"])).ok_or_else(|| invalid("target_speed_kn", "no result at the target speed"))?, false)
+        };
+        let d = if electrical {
+            marinekit_core::energy::Drive { motor_rated: None, hotel: drive.hotel, margin: 0.0, electrical: true, ..Default::default() }
+        } else {
+            drive.clone()
+        };
+        let z = marinekit_core::energy::size_battery(target, pkw, range, &battery, &d, se, ed)
+            .map_err(|e| invalid(match e.field { "target_range" => "target_range_nm", f => f }, e.reason))?;
+        let new = z.mass_kg / 1000.0;
+        repeats.push(json!({"repeat": i, "energy_kwh": z.energy_kwh, "mass_t": new, "pb_kw": pkw, "draft": draft}));
+        let done = match (&cond, mass) {
+            (None, _) => {
+                notes.push("with a draft the displacement does not change: give a loading condition (and the battery \
+                            position) to add the battery mass and repeat".to_string());
+                true
+            }
+            (Some(_), Some(m)) if (new - m).abs() <= 0.01 * m => true,
+            _ if i == 5 => {
+                notes.push("the battery mass did not settle within 1 % in 5 repeats".to_string());
+                true
+            }
+            _ => false,
+        };
+        sizing = Some(z);
+        if done {
+            break;
+        }
+        mass = Some(new);
+        let mut doc = base.clone().expect("loading");
+        let mut items: Vec<Value> = doc["items"].as_array().cloned().unwrap_or_default().into_iter()
+            .filter(|x| x["name"].as_str() != Some(SIZED)).collect();
+        items.push(json!({"name": SIZED, "group": "lightship", "weight_group": "battery", "mass": new,
+                          "lcg": centre.0, "tcg": centre.1, "vcg": centre.2}));
+        doc["items"] = json!(items);
+        let name = cond.clone().unwrap_or_default();
+        for c in doc["conditions"].as_array_mut().into_iter().flatten() {
+            if c["name"].as_str() == Some(name.as_str()) {
+                let mut names: Vec<Value> = c["items"].as_array().cloned().unwrap_or_default().into_iter()
+                    .filter(|x| x.as_str() != Some(SIZED)).collect();
+                names.push(json!(SIZED));
+                c["items"] = json!(names);
+            }
+        }
+        q["_loading"] = doc;
+    }
+    let z = sizing.expect("sizing");
+    notes.extend(z.notes.iter().cloned());
+    q["battery_kwh"] = json!(z.energy_kwh);
+    q["target_range_nm"] = Value::Null;
+    let mut out = propulsion_entry(&q)?;
+    out["sizing"] = json!({"sizing": z.to_json(), "repeats": repeats, "battery_item": if cond.is_some() { json!(SIZED) } else { Value::Null },
+                           "notes": notes});
     Ok(out)
 }
 

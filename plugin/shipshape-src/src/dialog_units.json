@@ -67,6 +67,13 @@
   },
   "propulsion": {
     "numbers": {
+      "length_unit": [
+        "vcg_m",
+        "f_m",
+        "battery_lcg_m",
+        "battery_tcg_m",
+        "battery_vcg_m"
+      ],
       "mass_unit": [
         "fuel_t"
       ],

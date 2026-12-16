@@ -54,7 +54,12 @@ HOOK_ONLY = {"drawing-units"}
 
 # `propulsion` (EL2): the propeller fields or the thruster fields, from the drive (a choice).
 PROPELLER_KEYS = ["screws", "diameter_mm", "blades", "hub_mm", "ear", "pitch_ratio", "rpm", "keller_k", "scale",
-                  "design_speed_kn", "eta_s", "eta_g", "max_power_kw"]
+                  "design_speed_kn", "eta_s", "eta_g", "max_power_kw", "wake_w", "wake_t"]
+# `propulsion` (EL3): battery sizing, with the power source battery.
+SIZING_KEYS = ["target_range_nm", "target_speed_kn", "specific_energy", "energy_density", "battery_lcg_m",
+               "battery_tcg_m", "battery_vcg_m"]
+# `propulsion` (EL3): the Savitsky inputs, with the method savitsky.
+PLANING_KEYS = ["beam_mm", "deadrise_deg", "vcg_m", "simple", "f_m", "epsilon_deg"]
 THRUSTER_KEYS = ["thruster_data", "thruster_file", "thruster_count", "thruster_vmax_kn", "thruster_volts",
                  "thruster_w", "thruster_t"]
 
@@ -101,16 +106,18 @@ LAYOUT = {
         ("Hull and method", ["hull", "density", "method", "stern"]),
         ("Draft or loading", ["draft_mm", "condition"]),
         ("Speeds", ["speed_first_kn", "speed_last_kn", "speed_count", "hull_speed", "cruise_speed_kn", "top_speed_kn", "design_speed_kn"]),
+        ("Planing (Savitsky)", PLANING_KEYS),
         ("Appendages", ["appendages", "sapp_m2", "k2"]),
         ("Holtrop formulas in place of measured values", ["ie_formula", "s_formula"]),
         ("Drive", ["drive"]),
-        ("Propeller", ["screws", "diameter_mm", "blades", "hub_mm", "ear", "pitch_ratio", "rpm", "keller_k", "scale"]),
+        ("Propeller", ["screws", "diameter_mm", "blades", "hub_mm", "ear", "pitch_ratio", "rpm", "keller_k", "scale", "wake_w", "wake_t"]),
         ("Thrusters from a data sheet", THRUSTER_KEYS),
         ("Engines and drive train", ["max_power_kw", "eta_s", "eta_g", "power_source", "margin_pct"]),
         ("Fuel and range", ["fuel_t", "fuel_tanks", "sfc", "reserve_pct", "aux_kw"]),
         ("Battery and range", ["battery_kwh", "chemistry", "pack_v", "dod_pct", "soh_pct", "temp_factor",
                                "battery_reserve_pct", "c_rate", "peukert", "rated_hours", "eta_bus", "motor_rated_kw",
                                "motor_eta", "ctrl_eta", "hotel_kw"]),
+        ("Battery sizing", SIZING_KEYS),
     ],
     "planing": [
         ("Hull", ["hull", "density"]),
@@ -247,8 +254,9 @@ BATTERY_KEYS = ["battery_kwh", "chemistry", "pack_v", "dod_pct", "soh_pct", "tem
 VISIBLE_WHEN = {
     "propulsion": {**{k: {"field": "drive", "eq": "propeller"} for k in PROPELLER_KEYS},
                    **{k: {"field": "drive", "eq": "thruster"} for k in THRUSTER_KEYS if k != "thruster_file"},
-                   "thruster_file": {"field": "thruster_data", "eq": "file"},**{k: {"field": "power_source", "eq": "fuel"} for k in FUEL_KEYS},
-                   **{k: {"field": "power_source", "eq": "battery"} for k in BATTERY_KEYS}},
+                   "thruster_file": {"field": "thruster_data", "eq": "file"},
+                   **{k: {"field": "method", "eq": "savitsky"} for k in PLANING_KEYS},**{k: {"field": "power_source", "eq": "fuel"} for k in FUEL_KEYS},
+                   **{k: {"field": "power_source", "eq": "battery"} for k in BATTERY_KEYS + SIZING_KEYS}},
     "drawing-units": {**{k: EXTENTS_SET for k in ["hull", "forward", "up", "length_mm", "height_mm", "show_box"]},
                       **{k: {"field": "extents", "eq": "given"} for k in ["origin_x_mm", "origin_y_mm", "origin_z_mm"]}},
     "hull-setup": {"bilge_radius_m": {"field": "section", "eq": "round-bilge"},

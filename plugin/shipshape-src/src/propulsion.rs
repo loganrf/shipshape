@@ -223,7 +223,15 @@ fn invalid(reason: String) -> PluginError {
 }
 
 pub fn propulsion(p: &Particulars, rows: &[Value], prop: &Propeller, design_speed: Option<f64>, fuel: Option<&Fuel>,
-                  max_power_kw: Option<f64>) -> Result<Value, PluginError> {
+                  max_power_kw: Option<f64>, wake: Option<(f64, f64)>) -> Result<Value, PluginError> {
+    // `wake` (w, t): fixed factors with ηR 1 in place of Holtrop's (the planing path, EL3).
+    if wake.is_some_and(|(w, t)| !((0.0..1.0).contains(&w) && (0.0..1.0).contains(&t))) {
+        return Err(crate::invalid("wake_w", "wake fraction w and thrust deduction t: 0 to below 1"));
+    }
+    let factors = |r: &Value, pd: f64, ear: f64| match wake {
+        Some((w, t)) => (w, t, 1.0),
+        None => holtrop_factors(p, r, prop, pd, ear),
+    };
     if max_power_kw.is_some_and(|m| !(m > 0.0)) {
         return Err(crate::invalid("max_power_kw", "the installed power must be above 0"));
     }
@@ -240,7 +248,7 @@ pub fn propulsion(p: &Particulars, rows: &[Value], prop: &Propeller, design_spee
     if prop.hub_height() + d / 2.0 > p.ta {
         notes.push("the propeller tip comes above the waterline at AP".into());
     }
-    if p.sapp <= 0.0 {
+    if p.sapp <= 0.0 && wake.is_none() {
         notes.push("SAPP is 0: RT has no drag of shafts, struts, rudders or thruster bodies; \
                     give the appendages, they can be a large part of RT on a small craft".into());
     }
@@ -253,7 +261,7 @@ pub fn propulsion(p: &Particulars, rows: &[Value], prop: &Propeller, design_spee
     let mut pd = prop.pd.unwrap_or(1.0);
     let mut optimum = false;
     for _ in 0..30 {
-        let (w, t, _) = holtrop_factors(p, drow, prop, pd, ear);
+        let (w, t, _) = factors(drow, pd, ear);
         let (thrust, va) = requirement(drow, w, t, prop);
         let old = (pd, ear);
         if prop.ear.is_none() {
@@ -292,7 +300,7 @@ pub fn propulsion(p: &Particulars, rows: &[Value], prop: &Propeller, design_spee
 
     let mut points = Vec::new();
     for r in &rows {
-        let (w, t, etar) = holtrop_factors(p, r, prop, pd, ear);
+        let (w, t, etar) = factors(r, pd, ear);
         let (thrust, va) = requirement(r, w, t, prop);
         let c = thrust / (rho * va * va * d * d);
         let j = solve_j(c, pd, ear, prop).ok_or_else(|| invalid(format!("P/D {pd:.3}: the propeller gives no thrust")))?;
@@ -549,4 +557,23 @@ pub fn thruster_text(out: &Value, u: crate::units::Units) -> String {
         }
     }
     s
+}
+
+// -- planing hulls (EL3) -----------------------------------------------------------------------------
+
+/// The Savitsky rows with a result, as rows for `propulsion` and the thrusters (speed, v, rt, pe,
+/// notes), and a note for the speeds with none (as Python `planing_rows`).
+pub fn planing_rows(rows: &[Value]) -> (Vec<Value>, Vec<String>) {
+    let (mut out, mut none) = (Vec::new(), Vec::new());
+    for r in rows {
+        match (r["rt"].as_f64(), r["pe"].as_f64()) {
+            (Some(rt), Some(pe)) => {
+                let v = num(&r["speed"]);
+                out.push(json!({"speed": v, "v": v * 1852.0 / 3600.0, "rt": rt, "pe": pe, "notes": r["notes"]}));
+            }
+            _ => none.push(format!("{}", num(&r["speed"]))),
+        }
+    }
+    let notes = if none.is_empty() { vec![] } else { vec![format!("Savitsky gives no result at {} kn: no power there", none.join(", "))] };
+    (out, notes)
 }

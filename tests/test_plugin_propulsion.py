@@ -226,3 +226,55 @@ def test_thruster_errors(usv):
         entry(cad, "propulsion", thruster_data="file", thruster_file="none.csv", **base)
     with pytest.raises(Exception, match="not fuel"):
         entry(cad, "propulsion", fuel_t=0.01, **base)
+
+
+# -- planing hulls (EL3a) -------------------------------------------------------------------------------
+
+
+def test_savitsky_matches_python(hull100, tmp_path):
+    """EL3a: the method savitsky in the plugin gives the CLI's Savitsky rows and propeller points."""
+    from shipshape.cli import main
+
+    got = entry(hull100, "propulsion", hull=HULL, forward="+Y", draft_mm=1200.0, method="savitsky",
+                speed_first_kn=12, speed_last_kn=20, speed_count=3, diameter_mm=900, hub_mm=550, screws="twin",
+                draw_chart=True, draw_table=True)
+    out = tmp_path / "s.json"
+    assert main(["propulsion", str(DESIGN_100FT), "--hull", "Hull", "--forward", "+Y", "--draft", "1.2", "--method",
+                 "savitsky", "--speeds", "12,16,20", "--D", "0.9", "--hub", "0.55", "--screws", "2",
+                 "--out", str(out)]) == 0
+    want = json.loads(out.read_text())
+    for k in ("displacement", "beam", "deadrise", "lcg"):
+        assert got["planing"][k] == pytest.approx(want["planing"][k], rel=1e-5), k
+    for g, w in zip(got["result"]["points"], want["result"]["points"], strict=True):
+        assert (g["w"], g["t"], g["etar"]) == (0, 0, 1)
+        for k in ("speed", "rt", "pe", "eta0", "pb_kw"):
+            assert g[k] == pytest.approx(w[k], rel=1e-5), k
+    assert got["method"].startswith("given w, t")
+
+
+# -- battery sizing (EL3b) ----------------------------------------------------------------------------
+
+
+def test_sizing_matches_python(hull100, tmp_path):
+    """EL3b: the plugin sizes the battery as the CLI does, with the condition repeat, and does not change
+    the loading data of the design."""
+    from shipshape.cli import main
+
+    data = json.loads(LOADING_100FT.read_text())
+    entry(hull100, "loading-data", data=json.dumps(data), mode="replace")
+    got = entry(hull100, "propulsion", hull=HULL, forward="+Y", condition="Full load departure", speed_first_kn=6,
+                speed_last_kn=10, speed_count=5, diameter_mm=900, hub_mm=550, screws="twin", design_speed_kn=9,
+                power_source="battery", target_range_nm=300.0, target_speed_kn=8.0, pack_v=800.0,
+                motor_rated_kw=150.0, hotel_kw=10.0, battery_lcg_m=12.0, battery_vcg_m=1.0)
+    out = tmp_path / "z.json"
+    assert main(["propulsion", str(DESIGN_100FT), "--hull", "Hull", "--forward", "+Y", "--speeds", "6:10:1", "--D", "0.9",
+                 "--hub", "0.55", "--screws", "2", "--design-speed", "9", "--target-range", "300", "--target-speed", "8",
+                 "--pack-v", "800", "--motor-rated", "150", "--hotel", "10", "--loading", str(LOADING_100FT),
+                 "--condition", "Full load departure", "--battery-lcg", "12", "--battery-vcg", "1.0",
+                 "--out", str(out)]) == 0
+    want = json.loads(out.read_text())
+    assert len(got["sizing"]["repeats"]) == len(want["sizing"]["repeats"])
+    for k in ("energy_kwh", "mass_kg", "volume_l", "p_draw_kw"):
+        assert got["sizing"]["sizing"][k] == pytest.approx(want["sizing"]["sizing"][k], rel=1e-4), k
+    e8 = next(q for q in got["energy"]["points"] if q["speed"] == 8)
+    assert e8["range_nm"] == pytest.approx(300.0, rel=0.01)
