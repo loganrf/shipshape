@@ -125,3 +125,45 @@ def test_errors(hull100):
     with pytest.raises(Exception, match="above the waterline"):
         entry(hull100, "propulsion", hull=HULL, forward="+Y", draft_mm=1200.0, speed_first_kn=9, speed_last_kn=9,
               speed_count=1, diameter_mm=900, hub_mm=1500)
+
+
+def test_100ft_battery_matches_python(hull100):
+    """EL1: the plugin's battery path gives the same result as Python `add_battery` (marinekit.energy)."""
+    from marinekit.energy import Battery, Drive
+
+    from shipshape.propulsion import add_battery
+
+    params = dict(hull=HULL, forward="+Y", draft_mm=1200.0, speed_first_kn=4, speed_last_kn=10, speed_count=7,
+                  diameter_mm=900, hub_mm=550, screws="twin", rpm=300, design_speed_kn=9, power_source="battery",
+                  battery_kwh=2000.0, pack_v=800.0, chemistry="nmc", motor_rated_kw=150.0,
+                  motor_eta="10:0.85, 25:0.92, 50:0.95, 100:0.95", hotel_kw=15.0, draw_chart=True, draw_table=True,
+                  cruise_speed_kn=7)
+    res = entry(hull100, "propulsion", **params)
+    assert res["power_source"] == "battery" and res["fuel"] is None
+    p = particulars(res["used"])
+    rows = holtrop_mennen(p, [4, 5, 6, 7, 8, 9, 10])
+    want = propulsion(p, rows, Propeller(D=0.9, count=2, hub=0.55, rpm=300), design_speed=9)
+    e = add_battery(want, Battery(2000.0, voltage=800.0, chemistry="nmc"),
+                    Drive(motor_rated=150.0, motor_eta="10:0.85, 25:0.92, 50:0.95, 100:0.95", hotel=15.0))
+    same(res["result"], want)
+    for g, w in zip(res["energy"]["points"], e.points, strict=True):
+        for k in ("p_draw_kw", "current_a", "c_rate", "endurance_h", "range_nm", "energy_per_nm", "eta_motor"):
+            assert g[k] == pytest.approx(getattr(w, k), rel=1e-9), (w.speed, k)
+        assert g["notes"] == w.notes
+    for k in ("speed_kn", "range_nm", "energy_per_nm"):
+        assert res["best_range"][k] == pytest.approx(e.best_range[k], rel=1e-9)
+    assert res["battery"]["defaults"] == ["dod", "c_rate", "peukert", "rated_hours"]
+    (cruise,) = res["energy"]["marked"]
+    assert cruise["speed"] == 7 and cruise["p_draw_kw"] > 0
+    assert res["drawing"]["name"] == "Shipshape propulsion"
+
+
+def test_battery_errors(hull100):
+    base = dict(hull=HULL, forward="+Y", draft_mm=1200.0, speed_first_kn=8, speed_last_kn=9, speed_count=2,
+                diameter_mm=900, hub_mm=550, screws="twin", power_source="battery")
+    with pytest.raises(Exception, match="battery energy"):
+        entry(hull100, "propulsion", **base)
+    with pytest.raises(Exception, match="rated power"):
+        entry(hull100, "propulsion", battery_kwh=100.0, motor_eta="10:0.8, 50:0.9", **base)
+    with pytest.raises(Exception, match="at least 50"):
+        entry(hull100, "propulsion", battery_kwh=100.0, soh_pct=20.0, **base)

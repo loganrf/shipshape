@@ -427,41 +427,73 @@ pub fn propulsion(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
         return Ok(None);
     }
     let res = &out["result"];
-    let pts = arr(&res["points"]);
+    let battery = !out["energy"].is_null();
+    // With a battery (EL1): the battery columns of each speed with the propulsion columns.
+    let mut pts = arr(&res["points"]);
+    if battery {
+        let e = arr(&out["energy"]["points"]);
+        for q in pts.iter_mut() {
+            if let Some(b) = e.iter().find(|b| f(&b["speed"]) == f(&q["speed"])) {
+                for key in ["p_draw_kw", "current_a", "c_rate", "energy_per_nm"] {
+                    q[key] = b[key].clone();
+                }
+            }
+        }
+    }
     // The power unit of Drawing units; "auto": W for a small craft (PB below 1 kW at all speeds).
     let (k, _, pu) = units::load()?.force_power(pts.iter().map(|q| f(&q["pb_kw"])).fold(0.0, f64::max) < 1.0);
-    let pts = crate::resistance::scaled(&pts, &["pe", "pd_kw", "ps_kw", "pb_kw"], k);
+    let eu = if pu == "W" { "Wh" } else { "kWh" };
+    let pts = crate::resistance::scaled(&pts, &["pe", "pd_kw", "ps_kw", "pb_kw", "p_draw_kw", "energy_per_nm"], k);
     let fuel = !out["fuel"].is_null();
+    let ranged = fuel || battery;
     let charts = curves && pts.len() >= 2;
-    let n = if charts { 1 + fuel as usize } else { 0 } + tab as usize;
+    let n = if charts { 1 + ranged as usize } else { 0 } + tab as usize;
     let mut art = Art::default();
     let mut slots = draw::panels(n).into_iter();
     let xy = |k: &str| pts.iter().map(|q| [f(&q["speed"]), f(&q[k])]).collect::<Vec<_>>();
     if charts {
         let r = slots.next().unwrap();
-        let s = vec![Series { label: "PB".into(), points: xy("pb_kw"), kind: "visible", label_at: None },
-                     Series { label: "PD".into(), points: xy("pd_kw"), kind: "thin", label_at: None },
-                     Series { label: "PE".into(), points: xy("pe"), kind: "hidden", label_at: None }];
+        let mut s = vec![Series { label: "PB".into(), points: xy("pb_kw"), kind: "visible", label_at: None },
+                         Series { label: "PD".into(), points: xy("pd_kw"), kind: "thin", label_at: None },
+                         Series { label: "PE".into(), points: xy("pe"), kind: "hidden", label_at: None }];
+        if battery {
+            s.insert(0, Series { label: "P batt".into(), points: xy("p_draw_kw"), kind: "visible", label_at: None });
+        }
         let map = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Power", "Speed (kn)", &format!("P ({pu})"), &s, None, None);
         let mut m = marks(out, "pb_kw", &format!("{pu} PB"), 1, k);
         m.extend(marks(out, "pe", &format!("{pu} PE"), 1, k));
         draw::callouts(&mut art, &map, &m);
-        if fuel {
+        if ranged {
             let r = slots.next().unwrap();
             let s = vec![Series { label: "Range".into(), points: xy("range_nm"), kind: "visible", label_at: None }];
             let map = chart(&mut art, Rect { w: r.w - 8.0, ..r }, "Range", "Speed (kn)", "Range (nm)", &s, None, None);
-            draw::callouts(&mut art, &map, &marks(out, "range_nm", "nm", 0, 1.0));
+            let mut m = marks(out, "range_nm", "nm", 0, 1.0);
+            m.extend(best_range_mark(out));
+            draw::callouts(&mut art, &map, &m);
         }
     }
     if tab {
         let r = slots.next().unwrap();
         let c = |h: &str, k: &str, dp: usize| (h.to_string(), col(&pts, k, dp));
-        let mut cols = vec![c("V (kn)", "speed", 2), c("w", "w", 3), c("t", "t", 3), c("J", "J", 3), c("η0", "eta0", 3),
-                            c("ηD", "etad", 3), c("rpm", "rpm", 1), c(&format!("PD ({pu})"), "pd_kw", 1),
-                            c(&format!("PB ({pu})"), "pb_kw", 1)];
+        // With a battery, the hull factors and PD give way to the battery columns: a drawing has at
+        // most 64 texts (draw::finish).
+        let mut cols = if battery {
+            vec![c("V (kn)", "speed", 2), c("η0", "eta0", 3), c("ηD", "etad", 3), c("rpm", "rpm", 1),
+                 c(&format!("PB ({pu})"), "pb_kw", 1)]
+        } else {
+            vec![c("V (kn)", "speed", 2), c("w", "w", 3), c("t", "t", 3), c("J", "J", 3), c("η0", "eta0", 3),
+                 c("ηD", "etad", 3), c("rpm", "rpm", 1), c(&format!("PD ({pu})"), "pd_kw", 1),
+                 c(&format!("PB ({pu})"), "pb_kw", 1)]
+        };
         if fuel {
             cols.push(c("Fuel (kg/h)", "fuel_kg_h", 1));
             cols.push(c("Range (nm)", "range_nm", 0));
+        }
+        if battery {
+            cols.push(c(&format!("P batt ({pu})"), "p_draw_kw", 1));
+            cols.push(c("I (A)", "current_a", 1));
+            cols.push(c("Range (nm)", "range_nm", 1));
+            cols.push(c(&format!("{eu}/nm"), "energy_per_nm", 2));
         }
         table(&mut art, r, "Propulsion", &cols);
     }
@@ -475,7 +507,21 @@ pub fn propulsion(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
     if fuel {
         title.push_str(&format!(" Fuel {}.", du.with_sig(f(&out["fuel"]["mass"]), Q::Mass, 2)));
     }
+    if battery {
+        let b = &out["battery"];
+        title.push_str(&format!(" Battery {} {:.1} {eu} ({:.1} {eu} usable), {} V.", b["chemistry"].as_str().unwrap_or("").to_uppercase(),
+                                f(&b["energy"]) * k, f(&b["usable_energy"]) * k, f(&b["voltage"])));
+    }
     draw::publish(PROPULSION, &title, art).map(Some)
+}
+
+/// The best-range point of a battery run, for the range chart.
+fn best_range_mark(out: &Value) -> Vec<(String, f64, f64)> {
+    let b = &out["best_range"];
+    if !b.is_object() {
+        return Vec::new();
+    }
+    vec![(format!("best range {:.1} nm at {:.2} kn", f(&b["range_nm"]), f(&b["speed_kn"])), f(&b["speed_kn"]), f(&b["range_nm"]))]
 }
 
 /// `cfd-import`: RT of the CFD runs (and Holtrop at the same speeds) against speed, and the table.

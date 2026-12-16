@@ -888,6 +888,10 @@ fn propulsion_entry(p: &Value) -> Result<Value, PluginError> {
     if let Some(m) = p["fuel_t"].as_f64().filter(|v| *v > 0.0) {
         fuel_mass = m;
     }
+    let battery = propulsion::battery_inputs(p)?;
+    if battery.is_some() {
+        fuel_mass = 0.0;
+    }
     let fuel = (fuel_mass > 0.0).then(|| propulsion::Fuel {
         mass: fuel_mass, sfc: p["sfc"].as_f64().unwrap_or(210.0), reserve: p["reserve_pct"].as_f64().unwrap_or(10.0),
         aux_kw: p["aux_kw"].as_f64().unwrap_or(0.0), margin: p["margin_pct"].as_f64().unwrap_or(15.0),
@@ -896,16 +900,34 @@ fn propulsion_entry(p: &Value) -> Result<Value, PluginError> {
         Value::Null => None,
         v => Some(v.as_f64().ok_or_else(|| invalid("max_power_kw", "give a number of kW"))?),
     };
-    let res = propulsion::propulsion(&r.used, &r.rows, &prop, opt("design_speed_kn"), fuel.as_ref(), max_power)?;
-    let mut out = json!({"method": "Holtrop and Mennen (1982) w, t, etaR; Wageningen B-series (Oosterveld and van Oossanen 1975); Keller",
+    let mut res = propulsion::propulsion(&r.used, &r.rows, &prop, opt("design_speed_kn"), fuel.as_ref(), max_power)?;
+    let energy = match &battery {
+        Some((b, d)) => Some(propulsion::add_battery(&mut res, b, d, prop.eta_g)?),
+        None => None,
+    };
+    let mut out = json!({"power_source": if battery.is_some() { "battery" } else { "fuel" }, "method": "Holtrop and Mennen (1982) w, t, etaR; Wageningen B-series (Oosterveld and van Oossanen 1975); Keller",
         "resistance_method": p["method"].as_str().unwrap_or("holtrop"),
         "draft": r.out["draft"], "condition": r.out["condition"], "used": r.out["used"], "hull_speed_kn": r.out["hull_speed_kn"],
         "marked": resistance::marked_points(res["points"].as_array().map(|a| a.as_slice()).unwrap_or(&[]), &resistance::speed_marks(p),
                                             &["pe", "pd_kw", "pb_kw", "rpm", "fuel_kg_h", "range_nm"], &mut Vec::new()),
         "fuel": fuel.as_ref().map(|f| f.to_json()), "propeller": prop.to_json(), "result": res,
         "resistance": r.rows, "measured": r.out["measured"], "frame": r.out["frame"]});
+    if let Some(e) = &energy {
+        let mut ej = e.to_json();
+        ej["marked"] = json!(resistance::marked_points(ej["points"].as_array().map(|a| a.as_slice()).unwrap_or(&[]),
+            &resistance::speed_marks(p), &["p_draw_kw", "current_a", "range_nm", "energy_per_nm"], &mut Vec::new()));
+        out["battery"] = ej["battery"].clone();
+        out["drive"] = ej["drive"].clone();
+        out["best_range"] = ej["best_range"].clone();
+        out["energy"] = ej;
+    }
     if p["note"].as_bool().unwrap_or(true) {
-        show_note(note::PROPULSION, &propulsion::text(note::PROPULSION, &out["result"], &out["condition"], &out["fuel"], units::load()?), &r.whole)?;
+        let mut text = propulsion::text(note::PROPULSION, &out["result"], &out["condition"], &out["fuel"], units::load()?);
+        if !out["energy"].is_null() {
+            text.push('\n');
+            text.push_str(&propulsion::battery_text(&out["energy"], units::load()?));
+        }
+        show_note(note::PROPULSION, &text, &r.whole)?;
     }
     out["drawing"] = json!(plots::propulsion(p, &out, &r.hull.bodies.join(", "))?);
     Ok(out)

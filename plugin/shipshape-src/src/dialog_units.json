@@ -75,7 +75,12 @@
       ],
       "power_unit": [
         "max_power_kw",
-        "aux_kw"
+        "aux_kw",
+        "motor_rated_kw",
+        "hotel_kw"
+      ],
+      "energy_unit": [
+        "battery_kwh"
       ]
     },
     "lists": []

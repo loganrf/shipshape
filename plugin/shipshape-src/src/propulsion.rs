@@ -368,3 +368,124 @@ pub fn text(title: &str, res: &Value, cond: &Value, fuel: &Value, u: crate::unit
     }
     out.trim_end().to_string()
 }
+
+// -- battery (EL1) ------------------------------------------------------------------------------
+
+use marinekit_core::energy::{Battery, BatteryInput, Drive, EnergyResult, InputError, MotorEta, battery_range};
+
+/// The η_G below which a note says that the motor loss can be counted two times.
+pub const ETA_G_BATTERY: f64 = 0.9;
+
+/// The dialog field of a `marinekit_core::energy` input.
+fn field_of(e: &InputError) -> &'static str {
+    match e.field {
+        "energy" => "battery_kwh",
+        "voltage" => "pack_v",
+        "dod" => "dod_pct",
+        "soh" => "soh_pct",
+        "reserve" => "battery_reserve_pct",
+        "motor_rated" => "motor_rated_kw",
+        "hotel" => "hotel_kw",
+        "margin" => "margin_pct",
+        f => f,
+    }
+}
+
+fn input_error(e: InputError) -> PluginError {
+    crate::invalid(field_of(&e), e.reason)
+}
+
+/// The battery and the drive of a `propulsion` run with `power_source` "battery", or None.
+pub fn battery_inputs(p: &Value) -> Result<Option<(Battery, Drive)>, PluginError> {
+    if p["power_source"].as_str() != Some("battery") {
+        return Ok(None);
+    }
+    let n = |k: &str| p[k].as_f64();
+    let energy = n("battery_kwh").filter(|v| *v > 0.0).ok_or_else(|| crate::invalid("battery_kwh", "give the battery energy"))?;
+    let battery = Battery::new(&BatteryInput {
+        energy, voltage: n("pack_v"), chemistry: p["chemistry"].as_str().map(str::to_string), dod: n("dod_pct"),
+        soh: n("soh_pct"), temp_factor: n("temp_factor"), eta_bus: n("eta_bus"), c_rate: n("c_rate"),
+        peukert: n("peukert"), rated_hours: n("rated_hours"), reserve: n("battery_reserve_pct"),
+    }).map_err(input_error)?;
+    let motor_eta = match &p["motor_eta"] {
+        Value::Null => MotorEta::Constant(0.92),
+        Value::Number(x) => MotorEta::parse(&x.to_string()).map_err(input_error)?,
+        v => MotorEta::parse(v.as_str().unwrap_or("")).map_err(input_error)?,
+    };
+    let drive = Drive {
+        motor_rated: n("motor_rated_kw").filter(|v| *v > 0.0), motor_eta, ctrl_eta: n("ctrl_eta").unwrap_or(0.97),
+        hotel: n("hotel_kw").unwrap_or(0.0), margin: n("margin_pct").unwrap_or(15.0), electrical: false,
+    };
+    drive.check().map_err(input_error)?;
+    Ok(Some((battery, drive)))
+}
+
+/// The battery result at each point of the `propulsion` result `res` (as Python `add_battery`): it
+/// fills `endurance_h` and `range_nm` of the points and adds the battery notes.
+pub fn add_battery(res: &mut Value, battery: &Battery, drive: &Drive, eta_g: f64) -> Result<EnergyResult, PluginError> {
+    let rows: Vec<(f64, Option<f64>)> = res["points"].as_array().into_iter().flatten()
+        .map(|q| (num(&q["speed"]), q["pb_kw"].as_f64())).collect();
+    let energy = battery_range(&rows, battery, drive).map_err(input_error)?;
+    for q in res["points"].as_array_mut().into_iter().flatten() {
+        let v = num(&q["speed"]);
+        if let Some(e) = energy.points.iter().find(|e| e.speed == v) {
+            q["endurance_h"] = json!(e.endurance_h);
+            q["range_nm"] = json!(e.range_nm);
+            let notes = q["notes"].as_array_mut().expect("notes");
+            for t in &e.notes {
+                if !notes.iter().any(|x| x == t) {
+                    notes.push(json!(t));
+                }
+            }
+        }
+    }
+    let notes = res["notes"].as_array_mut().expect("notes");
+    let mut add = |t: String| {
+        if !notes.iter().any(|x| *x == t) {
+            notes.push(json!(t));
+        }
+    };
+    if eta_g < ETA_G_BATTERY {
+        add(format!("ηG {eta_g} and the motor efficiency are both below 1: the motor loss can be counted two times \
+                     (with a battery, put the motor in the motor efficiency and keep ηG for a gearbox)"));
+    }
+    if let Some(mid) = energy.points.get(energy.points.len() / 2) {
+        if drive.hotel / battery.eta_bus > 0.5 * mid.p_draw_kw {
+            add(format!("the hotel load is more than half of the battery power at {} kn", mid.speed));
+        }
+    }
+    for t in &energy.notes {
+        add(t.clone());
+    }
+    Ok(energy)
+}
+
+/// The battery part of the propulsion note.
+pub fn battery_text(energy: &Value, u: crate::units::Units) -> String {
+    let n = |v: &Value| num(v);
+    let b = &energy["battery"];
+    let d = &energy["drive"];
+    let pts = energy["points"].as_array().cloned().unwrap_or_default();
+    let small = pts.iter().map(|q| n(&q["p_draw_kw"])).fold(0.0, f64::max) < 1.0;
+    let (k, _, pu) = u.force_power(small);
+    let eu = if pu == "W" { "Wh" } else { "kWh" };
+    let chem = match b["chemistry"].as_str().unwrap_or("") { "lfp" => "LFP", "nmc" => "NMC", "lead" => "lead-acid", c => c };
+    let eta = match &d["motor_eta"] {
+        Value::Array(a) => a.iter().map(|x| format!("{}:{}", n(&x[0]), n(&x[1]))).collect::<Vec<_>>().join(", "),
+        v => format!("{}", n(v)),
+    };
+    let mut out = format!("Battery {chem}: {:.1} {eu} nominal, {:.1} {eu} usable (DoD {} %, SoH {} %, cold factor {}, reserve {} %), {} V\n",
+        n(&b["energy"]) * k, n(&b["usable_energy"]) * k, n(&b["dod"]), n(&b["soh"]), n(&b["temp_factor"]), n(&b["reserve"]), n(&b["voltage"]));
+    out.push_str(&format!("Drive: motor efficiency {eta}, controller {}, BMS and cables {}, hotel {:.1} {pu}, sea margin {} %\n",
+        n(&d["ctrl_eta"]), n(&b["eta_bus"]), n(&d["hotel"]) * k, n(&d["margin"])));
+    out.push_str(&format!("V (kn)  P batt ({pu})  I (A)    C-rate  Endurance (h)  Range (nm)  {eu}/nm\n"));
+    for q in &pts {
+        out.push_str(&format!("{:6.2}  {:12.1}  {:7.1}  {:6.2}  {:13.2}  {:10.1}  {:.2}\n", n(&q["speed"]), n(&q["p_draw_kw"]) * k,
+            n(&q["current_a"]), n(&q["c_rate"]), n(&q["endurance_h"]), n(&q["range_nm"]), n(&q["energy_per_nm"]) * k));
+    }
+    if let Some(best) = energy["best_range"].as_object() {
+        out.push_str(&format!("Best range {:.1} nm at {:.2} kn{}\n", n(&best["range_nm"]), n(&best["speed_kn"]),
+            if best["from_fit"].as_bool() == Some(true) { "" } else { " (a row of the table)" }));
+    }
+    out.trim_end().to_string()
+}
