@@ -130,6 +130,42 @@ and, with a battery, `battery`, `energy` and `best_range` as for EL1.
 Check: a 2 m Wigley hull with two Blue Robotics T200 at 16 V (`tests/data/t200-16v.csv`) needs
 13 W per thruster at 2 kn and 219 W at 4 kn, and cannot make 5 kn.
 
+## Planing hulls (EL3)
+
+`--method savitsky` takes the Savitsky (1964) rows of `shipshape planing` in place of a
+displacement-hull method. The displacement and LCG come from the condition, or from the hull at
+`--draft` (LCG = LCB). The chine beam and deadrise are measured at the LCG (or give `--beam` and
+`--deadrise`). `--vcg`, `--simple`, `--f` and `--epsilon` are as for `shipshape planing`.
+
+Savitsky gives no w, t or ηR, so the propeller uses w = t = 0 and ηR = 1 (as for an outboard or a
+stern drive). Give `--wake w,t` for other values; `--wake` also replaces Holtrop's w and t for the
+other methods. A speed with no Savitsky result has no power, with a note. The thruster path
+works with Savitsky rows too. The shaft immersion check uses the static draft at AP.
+
+## Battery sizing (EL3)
+
+`--target-range` (nm) at `--target-speed` (kn) gives the battery energy, mass and volume, and
+then runs as with `--battery-kwh` set to that energy:
+
+```
+shipshape propulsion hull.sc --hull Hull --forward +Y --loading loading.json \
+    --condition "Full load departure" --speeds 6:10:1 --D 0.9 --hub 0.55 --screws 2 \
+    --target-range 300 --target-speed 8 --pack-v 800 --motor-rated 150 --hotel 10 \
+    --battery-lcg 12 --battery-vcg 1.0 --out sized.json
+```
+
+- The model is marinekit `size_battery` (closed form from the endurance; the C-rate can set the size).
+- `--specific-energy` (Wh/kg) and `--energy-density` (Wh/L) default to the chemistry presets.
+  The volume is a check only: Shipshape does not check that the battery fits in a space.
+- With `--condition`, the battery goes into the condition as the item "Battery (sized)" (group
+  lightship, weight group battery) at `--battery-lcg`, `--battery-tcg`, `--battery-vcg`, in a copy
+  of the loading data (the file does not change). The run repeats until the mass changes by less
+  than 1 %, at most 5 repeats. With `--draft` there is one pass and a note.
+- The reply has `sizing`: the result, each repeat (energy, mass, PB, mean draft) and the notes.
+
+Check V-13: the 100 ft hull, 300 nm at 8 kn, LFP at 800 V, hotel 10 kW: 2950 kWh, 24.6 t, the
+mass settles in 4 runs, and the final run gives 300 nm at 8 kn.
+
 ## Reply
 
 The reply has one row for each speed: w, t, ηR, J, KT, KQ, η0, ηH, ηD, rpm, thrust and torque

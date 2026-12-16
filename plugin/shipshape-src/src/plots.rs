@@ -516,7 +516,8 @@ pub fn propulsion(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
     let mut title = if thr {
         let th = &out["thruster"];
         format!("Propulsion: {hull}. Thrusters from a data sheet: {} x, zero thrust at {} kn.", th["count"], th["v_max"])
-    } else { format!("Propulsion: {hull}. Holtrop-Mennen (1982), B-series, {screws}: D {}, Z {}, P/D {:.3}, AE/A0 {:.3}.",
+    } else { format!("Propulsion: {hull}. {}, B-series, {screws}: D {}, Z {}, P/D {:.3}, AE/A0 {:.3}.",
+                     if out["resistance_method"] == "savitsky" { "Savitsky (1964), w = t = 0" } else { "Holtrop-Mennen (1982)" },
                             du.with_sig(f(&res["D"]), Q::Len, 0), f(&res["Z"]), f(&res["pd"]), f(&res["ear"])) };
     if let Some(c) = out["condition"]["condition"].as_str() {
         title.push_str(&format!(" Condition {c}."));

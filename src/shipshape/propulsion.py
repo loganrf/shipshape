@@ -260,11 +260,16 @@ def _requirement(p: Particulars, row: Row, f: Factors, prop: Propeller) -> tuple
 
 
 def propulsion(p: Particulars, rows: Sequence[Row], prop: Propeller, *, design_speed: float | None = None,
-               fuel: Fuel | None = None, max_power_kw: float | None = None) -> Result:
+               fuel: Fuel | None = None, max_power_kw: float | None = None,
+               wake: tuple[float, float] | None = None) -> Result:
     """The operating point at each row of a resistance table. ``design_speed`` (kn): where the
     propeller is chosen (P/D from rpm or the highest η0, AE/A0 by Keller); default: the fastest row.
     ``max_power_kw``: the installed brake power of all the engines or motors; a speed that needs
-    more gets a note."""
+    more gets a note. ``wake`` (w, t): fixed factors with ηR = 1 in place of Holtrop's (the planing
+    path, EL3; an outboard or a stern drive)."""
+    if wake is not None and not (0 <= wake[0] < 1 and 0 <= wake[1] < 1):
+        raise ValueError("wake fraction w and thrust deduction t: 0 to below 1")
+    factors = (lambda *_: Factors(wake[0], wake[1], 1.0)) if wake is not None else holtrop_factors
     if max_power_kw is not None and not max_power_kw > 0:
         raise ValueError("the installed power must be above 0")
     rows = [r for r in rows if r.v > 0]
@@ -277,7 +282,7 @@ def propulsion(p: Particulars, rows: Sequence[Row], prop: Propeller, *, design_s
         raise ValueError(f"the shaft centre ({prop.hub_height:.3f} m) is above the waterline at AP ({p.TA:.3f} m)")
     if prop.hub_height + D / 2 > p.TA:
         notes.append("the propeller tip comes above the waterline at AP")
-    if p.sapp <= 0:
+    if p.sapp <= 0 and wake is None:
         notes.append("SAPP is 0: RT has no drag of shafts, struts, rudders or thruster bodies; "
                      "give the appendages, they can be a large part of RT on a small craft")
     dspeed = design_speed if design_speed is not None else max(r.speed for r in rows)
@@ -291,7 +296,7 @@ def propulsion(p: Particulars, rows: Sequence[Row], prop: Propeller, *, design_s
     optimum = False
     pd = prop.pd if prop.pd is not None else 1.0
     for _ in range(30):
-        f = holtrop_factors(p, drow, prop, pd, ear)
+        f = factors(p, drow, prop, pd, ear)
         thrust, va = _requirement(p, drow, f, prop)
         old = (pd, ear)
         if prop.ear is None:
@@ -323,7 +328,7 @@ def propulsion(p: Particulars, rows: Sequence[Row], prop: Propeller, *, design_s
 
     points = []
     for r in rows:
-        f = holtrop_factors(p, r, prop, pd, ear)
+        f = factors(p, r, prop, pd, ear)
         thrust, va = _requirement(p, r, f, prop)
         c = thrust / (rho * va * va * D * D)
         J = solve_j(c, pd, ear, prop)
@@ -474,3 +479,33 @@ def thruster_notes(thruster, points) -> list[str]:
     if slow:
         notes.append(f"the thrusters cannot give the thrust at {', '.join(f'{v:g}' for v in slow)} kn")
     return notes
+
+
+# -- planing hulls (EL3) ---------------------------------------------------------------------------
+
+
+@dataclass
+class PlaningRow:
+    """A Savitsky row in the form that ``propulsion`` and the thruster path use (kn, m/s, kN, kW)."""
+
+    speed: float
+    v: float
+    rt: float
+    pe: float
+    notes: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+def planing_rows(rows) -> tuple[list[PlaningRow], list[str]]:
+    """The Savitsky rows (``shipshape.planing.Row``) with a result, and a note for the speeds with
+    none (below planing speed, or no trim that balances the moments)."""
+    out, none = [], []
+    for r in rows:
+        if r.rt is None or r.pe is None:
+            none.append(r.speed)
+            continue
+        out.append(PlaningRow(r.speed, r.speed * KNOT, r.rt, r.pe, list(r.notes)))
+    notes = [f"Savitsky gives no result at {', '.join(f'{v:g}' for v in none)} kn: no power there"] if none else []
+    return out, notes

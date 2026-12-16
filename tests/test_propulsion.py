@@ -243,3 +243,107 @@ def test_v12_small_usv_cli(tmp_path):
         main([*base, "--D", "0.1", "--out", str(out)])
     with pytest.raises(SystemExit, match="not fuel"):
         main([*base, "--fuel-mass", "0.01", "--out", str(out)])
+
+
+# -- planing hulls (EL3a) -------------------------------------------------------------------------------
+
+
+def test_savitsky_rows_give_pb():
+    """EL3a: Savitsky rows go through the B-series propeller with w = t = 0 and ηR = 1, so ηD = η0
+    and PD = PE / η0; a speed with no Savitsky result has no power and a note."""
+    from shipshape.planing import Planing, savitsky
+    from shipshape.propulsion import planing_rows
+    from shipshape.resistance import Particulars
+
+    FT, LB = 0.3048, 0.45359237e-3
+    boat = Planing(displacement=10000 * LB, beam=7.8 * FT, deadrise=12.5, lcg=14.4 * FT, dcf=0.0)
+    rows, notes = planing_rows(savitsky(boat, [20.0, 30.0, 40.0]))
+    assert [r.speed for r in rows] == [20.0, 30.0, 40.0] and notes == []
+    far = Planing(**{**boat.as_dict(), "lcg": 40.0})          # no trim balances the moments
+    none, notes = planing_rows(savitsky(far, [40.0]))
+    assert none == [] and "no result at 40 kn" in notes[0]
+    hull = Particulars(L=9.0, B=2.4, TF=0.5, TA=0.5, volume=4.4, lcb=-5.0, cm=0.8, cwp=0.8, S=20.0, ie=15.0)
+    res = propulsion(hull, rows, Propeller(D=0.45, Z=3, count=1, hub=0.1), wake=(0.0, 0.0))
+    for q, r in zip(res.points, rows):
+        assert (q.w, q.t, q.etar) == (0.0, 0.0, 1.0)
+        assert q.etad == pytest.approx(q.eta0, rel=1e-12)
+        assert q.pd_kw == pytest.approx(r.pe / q.eta0, rel=1e-12)
+        assert q.thrust == pytest.approx(r.rt, rel=1e-12)
+    assert not any("SAPP" in n for n in res.notes)
+    with pytest.raises(ValueError, match="0 to below 1"):
+        propulsion(hull, rows, Propeller(D=0.38, count=1, hub=0.1), wake=(1.0, 0.0))
+
+
+@pytest.mark.cad
+def test_savitsky_propulsion_cli(tmp_path):
+    """EL3a on the 100 ft hull: --method savitsky gives PB at each speed and keeps the planing inputs."""
+    import json
+    from pathlib import Path
+
+    from shipshape.cli import main
+
+    design = Path(__file__).parent / "data" / "hull-100ft.sc"
+    out = tmp_path / "s.json"
+    assert main(["propulsion", str(design), "--hull", "Hull", "--forward", "+Y", "--draft", "1.2", "--method",
+                 "savitsky", "--speeds", "12,16,20", "--D", "0.9", "--hub", "0.55", "--screws", "2",
+                 "--battery-kwh", "2000", "--pack-v", "800", "--out", str(out)]) == 0
+    d = json.loads(out.read_text())
+    assert d["resistance_method"] == "savitsky" and d["planing"]["displacement"] > 50
+    pts = d["result"]["points"]
+    assert [q["speed"] for q in pts] == [12, 16, 20]
+    assert all(q["w"] == 0 and q["t"] == 0 and q["etar"] == 1 for q in pts)
+    assert [q["pb_kw"] for q in pts] == sorted(q["pb_kw"] for q in pts)
+    assert d["energy"]["points"][0]["range_nm"] > d["energy"]["points"][-1]["range_nm"]
+
+
+# -- battery sizing (EL3b) ----------------------------------------------------------------------------
+
+SIZING_ARGS = ["--hull", "Hull", "--forward", "+Y", "--speeds", "6:10:1", "--D", "0.9", "--hub", "0.55",
+               "--screws", "2", "--design-speed", "9", "--target-range", "300", "--target-speed", "8",
+               "--pack-v", "800", "--motor-rated", "150", "--hotel", "10"]
+
+
+@pytest.mark.cad
+def test_v13_sizing_with_condition(tmp_path):
+    """V-13 on the 100 ft hull: the sized battery goes into the condition, the run repeats until the mass
+    settles (1 %), and the final run with that battery gives the target range."""
+    import json
+    from pathlib import Path
+
+    from shipshape.cli import main
+
+    root = Path(__file__).parents[1]
+    loading = root / "examples" / "hull-100ft" / "loading.json"
+    before = loading.read_text()
+    out = tmp_path / "z.json"
+    assert main(["propulsion", str(root / "tests" / "data" / "hull-100ft.sc"), *SIZING_ARGS, "--loading",
+                 str(loading), "--condition", "Full load departure", "--battery-lcg", "12", "--battery-vcg", "1.0",
+                 "--out", str(out)]) == 0
+    assert loading.read_text() == before                 # the loading file does not change
+    d = json.loads(out.read_text())
+    reps = d["sizing"]["repeats"]
+    assert 2 <= len(reps) <= 6
+    assert abs(reps[-1]["mass_t"] - reps[-2]["mass_t"]) <= 0.01 * reps[-2]["mass_t"]
+    assert reps[-1]["draft"] > reps[0]["draft"]          # the battery mass sinks the hull
+    e8 = next(q for q in d["energy"]["points"] if q["speed"] == 8)
+    assert e8["range_nm"] == pytest.approx(300.0, rel=0.01)
+    assert d["battery"]["energy"] == pytest.approx(d["sizing"]["sizing"]["energy_kwh"], rel=1e-12)
+    assert d["sizing"]["sizing"]["mass_kg"] == pytest.approx(d["battery"]["energy"] / 0.120, rel=1e-9)
+
+
+@pytest.mark.cad
+def test_sizing_at_a_draft_and_errors(tmp_path):
+    import json
+    from pathlib import Path
+
+    from shipshape.cli import main
+
+    design = str(Path(__file__).parent / "data" / "hull-100ft.sc")
+    out = tmp_path / "d.json"
+    assert main(["propulsion", design, *SIZING_ARGS, "--draft", "1.2", "--out", str(out)]) == 0
+    d = json.loads(out.read_text())
+    assert len(d["sizing"]["repeats"]) == 1 and any("--draft" in n for n in d["sizing"]["notes"])
+    e8 = next(q for q in d["energy"]["points"] if q["speed"] == 8)
+    assert e8["range_nm"] == pytest.approx(300.0, rel=1e-9)
+    with pytest.raises(SystemExit, match="target-speed"):
+        main(["propulsion", design, *SIZING_ARGS[:-12], "--draft", "1.2", "--target-range", "100", "--out", str(out)])

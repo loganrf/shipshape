@@ -430,7 +430,7 @@ def _resistance(args, fuel_tanks=None):
             if not args.appendages and args.sapp is None:
                 kw["appendages"] = asm.with_role("appendage")
         if args.condition:
-            loading = Loading.from_json(json.loads(Path(args.loading).read_text()))
+            loading = Loading.from_json(_loading_data(args))
             fl = afloat(cad, hull, loading, args.condition)
             m = at_condition(cad, hull, fl, **kw)
             if fuel_tanks is not False:
@@ -439,6 +439,8 @@ def _resistance(args, fuel_tanks=None):
                 fuel = sum(ln["mass"] for ln in lines if ln["name"] in names)
         else:
             m = measure(cad, hull, args.draft, **kw)
+        planing = _planing_inputs(cad, hull, args, m) if getattr(args, "method", None) == "savitsky" else None
+        m.planing = planing
         took = time.perf_counter() - t
     p = with_formulas(m.particulars, ie=args.ie_formula, s=args.s_formula)
     from .resistance import speed_marks, with_marks
@@ -451,10 +453,112 @@ def _resistance(args, fuel_tanks=None):
         speeds, _, extra = up_to_hull_speed(speeds, p.L)
         m.notes.extend(extra)
     try:
-        rows = resistance(p, speeds, args.method)
+        if planing is not None:
+            from .planing import savitsky
+            from .propulsion import planing_rows
+
+            rows, extra = planing_rows(savitsky(planing, speeds))
+            m.notes.extend(extra)
+            if not rows:
+                raise ValueError("Savitsky gives no result at any speed: give faster speeds")
+        else:
+            rows = resistance(p, speeds, args.method)
     except ValueError as e:
         raise SystemExit(str(e))
     return m, p, rows, fl, fuel, took
+
+
+def _loading_data(args) -> dict:
+    """The loading data of ``--loading``, or the copy that battery sizing changed (EL3)."""
+    data = getattr(args, "loading_data", None)
+    return data if data is not None else json.loads(Path(args.loading).read_text())
+
+
+SIZED = "Battery (sized)"
+
+
+def _with_battery(data: dict, condition: str, mass_t: float, centre: tuple[float, float, float]) -> dict:
+    """``data`` with the item "Battery (sized)" (lightship, weight group battery) in ``condition``,
+    in place of an earlier one."""
+    data = json.loads(json.dumps(data))
+    data["items"] = [i for i in data.get("items", []) if i.get("name") != SIZED]
+    data["items"].append({"name": SIZED, "group": "lightship", "weight_group": "battery", "mass": mass_t,
+                          "lcg": centre[0], "tcg": centre[1], "vcg": centre[2]})
+    for c in data.get("conditions", []):
+        if c["name"] == condition:
+            c["items"] = [n for n in c.get("items", []) if n != SIZED] + [SIZED]
+    return data
+
+
+def _size_battery(args, battery, drive, power_at) -> tuple[dict, list[str]]:
+    """EL3b: the battery for ``--target-range`` at ``--target-speed``. ``power_at(args)`` gives
+    (P kW at the target speed, electrical: bool) for the hull of ``args``. With ``--condition`` the
+    battery goes into the condition and the run repeats until the mass changes by less than 1 %
+    (at most 5 repeats). It sets ``args.battery_kwh`` (and ``args.loading_data``)."""
+    from dataclasses import replace
+
+    from marinekit.energy import Drive, size_battery
+
+    if args.target_speed is None or not args.target_speed > 0:
+        raise SystemExit("give --target-speed (kn) with --target-range")
+    centre = (args.battery_lcg, args.battery_tcg, args.battery_vcg)
+    if args.condition and None in (centre[0], centre[2]):
+        raise SystemExit("give --battery-lcg and --battery-vcg (m) to put the sized battery in the condition")
+    notes, repeats, mass, sizing = [], [], None, None
+    base = _loading_data(args) if args.condition else None
+    for i in range(6):
+        pkw, electrical = power_at(args)
+        d = Drive(motor_rated=None, hotel=drive.hotel, margin=0.0, electrical=True) if electrical else drive
+        try:
+            sizing = size_battery(args.target_speed, pkw, args.target_range, battery, d,
+                                  args.specific_energy, args.energy_density)
+        except ValueError as e:
+            raise SystemExit(str(e))
+        new = sizing.mass_kg / 1000
+        repeats.append({"repeat": i, "energy_kwh": sizing.energy_kwh, "mass_t": new, "pb_kw": pkw,
+                        "draft": getattr(args, "_mean_draft", None)})
+        if not args.condition:
+            notes.append("with --draft the displacement does not change: give --condition (and the battery "
+                         "position) to add the battery mass and repeat")
+            break
+        if mass is not None and abs(new - mass) <= 0.01 * mass:
+            break
+        if i == 5:
+            notes.append("the battery mass did not settle within 1 % in 5 repeats")
+            break
+        mass = new
+        args.loading_data = _with_battery(base, args.condition, new, (centre[0], centre[1] or 0.0, centre[2]))
+    args.battery_kwh = sizing.energy_kwh
+    battery = replace(battery, energy=sizing.energy_kwh)
+    return {"sizing": sizing.as_dict(), "repeats": repeats, "battery_item": SIZED if args.condition else None,
+            "notes": notes + sizing.notes}, notes + sizing.notes
+
+
+def _planing_inputs(cad, hull, args, m):
+    """The Savitsky inputs (EL3, ``propulsion --method savitsky``): the displacement and LCG of the
+    condition, or of the hull at the draft (LCG = LCB); the beam and deadrise measured at the LCG
+    (or given); VCG of the condition (general case) or none (simple case)."""
+    from .loading import Loading
+    from .planing import Planing, measure as measure_planing
+
+    p = m.particulars
+    vcg = args.vcg
+    if args.condition:
+        c = Loading.from_json(_loading_data(args)).evaluate(cad, hull, args.condition)
+        disp, lcg = c.displacement, c.lcg
+        vcg = c.kg if vcg is None else vcg
+    else:
+        disp = p.volume * p.rho / 1000
+        lcg = (m.x_ap + m.x_fp) / 2 + p.lcb / 100 * p.L
+    pm = measure_planing(cad, hull, lcg)
+    m.notes.extend(n for n in pm.notes if n not in m.notes)
+    beam = args.beam if args.beam is not None else pm.beam
+    beta = args.deadrise if args.deadrise is not None else pm.deadrise
+    try:
+        return Planing(displacement=disp, beam=beam, deadrise=beta, lcg=lcg - pm.x_transom,
+                       vcg=None if args.simple else vcg, f=args.f, epsilon=args.epsilon, rho=p.rho)
+    except ValueError as e:
+        raise SystemExit(str(e))
 
 
 def is_fuel_tank(name: str) -> bool:
@@ -616,6 +720,17 @@ def cmd_propulsion(args) -> int:
     from .resistance import hull_speed, marked_points, speed_marks
 
     battery = drive = None
+    args.sizing = None
+    if args.target_range is not None:
+        if args.fuel_mass or args.fuel_tanks:
+            raise SystemExit("battery sizing (--target-range) needs no fuel")
+        if args.battery_kwh is None:
+            args.battery_kwh = 1.0          # a template: sizing sets the energy
+        try:
+            battery, drive = battery_inputs(args)
+        except ValueError as e:
+            raise SystemExit(str(e))
+        args.sizing, _ = _size_battery(args, battery, drive, _power_at)
     if args.battery_kwh is not None:
         if args.fuel_mass or args.fuel_tanks:
             raise SystemExit("give a battery (--battery-kwh) or fuel (--fuel-mass, --fuel-tanks), not both")
@@ -636,7 +751,9 @@ def cmd_propulsion(args) -> int:
     prop = Propeller(D=args.D, Z=args.Z, count=args.screws, hub=args.hub, ear=args.ear, pd=args.pd, rpm=args.rpm,
                      keller_k=args.keller_k, eta_s=args.eta_s, eta_g=args.eta_g, scale=not args.no_scale)
     try:
-        res = propulsion(p, rows, prop, design_speed=args.design_speed, fuel=fuel, max_power_kw=args.max_power)
+        wake = _pair(args.wake, "--wake") if args.wake else ((0.0, 0.0) if args.method == "savitsky" else None)
+        res = propulsion(p, rows, prop, design_speed=args.design_speed, fuel=fuel, max_power_kw=args.max_power,
+                         wake=wake)
     except ValueError as e:
         raise SystemExit(str(e))
     energy = None
@@ -649,24 +766,61 @@ def cmd_propulsion(args) -> int:
         _write_table(args.out, cols, [[getattr(q, c) if hasattr(q, c) else getattr(epts.get(q.speed), c, None)
                                        for c in cols] for q in res.points])
     else:
-        _dump(args.out, {"power_source": "battery" if battery else "fuel",
+        _dump(args.out, {"power_source": "battery" if battery else "fuel", "sizing": args.sizing,
                          **({"battery": energy.battery.as_dict(), "drive": energy.drive.as_dict(),
                              "best_range": energy.best_range,
                              "energy": energy.as_dict() | {"marked": marked_points(
                                  energy.points, marks, ["p_draw_kw", "current_a", "range_nm", "energy_per_nm"])}}
                             if energy else {}),
-                         "method": "Holtrop and Mennen (1982) w, t, etaR; Wageningen B-series (Oosterveld and "
-                                   "van Oossanen 1975); Keller", "resistance_method": args.method, "draft": args.draft,
+                         "method": ("given w, t, etaR 1" if wake else "Holtrop and Mennen (1982) w, t, etaR")
+                                   + "; Wageningen B-series (Oosterveld and van Oossanen 1975); Keller",
+                         "resistance_method": args.method, "draft": args.draft,
+                         "planing": m.planing.as_dict() if m.planing else None,
                          "condition": fl.as_dict() if fl else None, "used": p.as_dict(),
                          "hull_speed_kn": round(hull_speed(p.L), 2),
                          "marked": marked_points(res.points, marks,
                                                  ["pe", "pd_kw", "pb_kw", "rpm", "fuel_kg_h", "range_nm"]),
                          "fuel": fuel.__dict__ if fuel else None, "propeller": prop.__dict__,
                          "result": res.as_dict(), "resistance": [r.as_dict() for r in rows]})
-    notes = list(dict.fromkeys(m.notes + res.notes + [n for q in res.points for n in q.notes]))
+    notes = list(dict.fromkeys((args.sizing["notes"] if args.sizing else []) + m.notes + res.notes
+                               + [n for q in res.points for n in q.notes]))
     print(f"measured in {took:.1f} s; P/D {res.pd:.3f}, AE/A0 {res.ear:.3f}"
           + (f"; {len(notes)} notes: " + "; ".join(notes) if notes else ""), file=sys.stderr)
     return 0
+
+
+def _power_at(args) -> tuple[float, bool]:
+    """kW at ``args.target_speed`` for battery sizing: PB of the propellers, or the electrical power
+    of the thrusters (then True)."""
+    import argparse
+
+    from .propulsion import Propeller, propulsion, thruster_inputs
+
+    # The full speed list with the target speed: the propeller is chosen as in the main run.
+    q = argparse.Namespace(**{**vars(args), "cruise_speed": args.target_speed, "top_speed": None, "hull_speed": False})
+    m, p, rows, fl, *_ = _resistance(q, fuel_tanks=False)
+    args._mean_draft = fl.mean if fl else args.draft
+    if not rows:
+        raise SystemExit(f"no resistance at the target speed {args.target_speed} kn")
+    if args.thruster:
+        from marinekit.thruster import thruster_points
+
+        w, t = _pair(args.thruster_wake, "--thruster-wake")
+        pts = thruster_points(rows, thruster_inputs(args), w=w, t=t, margin=args.margin)
+        pt = next(x for x in pts if abs(x.speed - args.target_speed) < 1e-9)
+        if pt.pb_kw is None:
+            raise SystemExit(f"the thrusters cannot give the thrust at the target speed {args.target_speed} kn")
+        return pt.pb_kw, True
+    if args.D is None:
+        raise SystemExit("give --D (propeller diameter) or --thruster (data sheet)")
+    prop = Propeller(D=args.D, Z=args.Z, count=args.screws, hub=args.hub, ear=args.ear, pd=args.pd, rpm=args.rpm,
+                     keller_k=args.keller_k, eta_s=args.eta_s, eta_g=args.eta_g, scale=not args.no_scale)
+    wake = _pair(args.wake, "--wake") if args.wake else ((0.0, 0.0) if args.method == "savitsky" else None)
+    try:
+        res = propulsion(p, rows, prop, design_speed=args.design_speed, wake=wake)
+    except ValueError as e:
+        raise SystemExit(str(e))
+    return next(x for x in res.points if abs(x.speed - args.target_speed) < 1e-9).pb_kw, False
 
 
 def _thruster_propulsion(args, battery, drive) -> int:
@@ -709,6 +863,7 @@ def _thruster_propulsion(args, battery, drive) -> int:
                                        for c in cols] for q in points])
     else:
         _dump(args.out, {"power_source": "battery" if battery else None, "drive": "thruster",
+                         "sizing": getattr(args, "sizing", None),
                          "thruster": thruster.as_dict(), "wake": {"w": w, "t": t}, "margin_pct": args.margin,
                          **({"battery": energy.battery.as_dict(), "battery_drive": energy.drive.as_dict(),
                              "best_range": energy.best_range,
@@ -722,7 +877,7 @@ def _thruster_propulsion(args, battery, drive) -> int:
                          "marked": marked_points(points, marks, ["pe", "thrust", "power_w", "pb_kw", "rpm"]),
                          "points": [q.as_dict() for q in points], "notes": notes,
                          "resistance": [r.as_dict() for r in rows]})
-    all_notes = list(dict.fromkeys(m.notes + notes + (energy.notes if energy else [])
+    all_notes = list(dict.fromkeys((args.sizing["notes"] if getattr(args, "sizing", None) else []) + m.notes + notes + (energy.notes if energy else [])
                                    + [n for q in points for n in q.notes]))
     print(f"measured in {took:.1f} s; {thruster.count} thruster(s), {len(thruster.power)} table points"
           + (f"; {len(all_notes)} notes: " + "; ".join(all_notes) if all_notes else ""), file=sys.stderr)
@@ -734,6 +889,14 @@ class _ThrusterResult:
 
     def __init__(self, points, notes):
         self.points, self.notes = points, notes
+
+
+def _pair(text: str, name: str) -> tuple[float, float]:
+    try:
+        a, b = (float(x) for x in text.split(","))
+    except ValueError:
+        raise SystemExit(f"give {name} as w,t, for example 0.05,0.05")
+    return a, b
 
 
 def _roles(args) -> dict[str, str]:
@@ -1057,8 +1220,9 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--top-speed", type=float, help="kn: a marked speed (added to the speeds; in the JSON and on the plugin charts)")
     q.add_argument("--hull-speed", action="store_true",
                    help="stop at the hull speed 1.34 √LWL (LWL in ft, about Fn 0.40): faster speeds are left out")
-    q.add_argument("--method", choices=["holtrop", "dsyhs", "oortmerssen"], default="holtrop",
-                   help="holtrop (ships), dsyhs (sailing yacht canoe body), oortmerssen (small ships)")
+    q.add_argument("--method", choices=["holtrop", "dsyhs", "oortmerssen", "savitsky"], default="holtrop",
+                   help="holtrop (ships), dsyhs (sailing yacht canoe body), oortmerssen (small ships), "
+                        "savitsky (planing hulls, EL3: the planing options below)")
     q.add_argument("--stern", choices=["pram", "v", "normal", "u"], default="normal", help="stern shape (Cstern)")
     q.add_argument("--appendages", nargs="+", help="appendage body name(s): their wetted area is SAPP")
     q.add_argument("--sapp", type=float, help="m², appendage wetted area (in place of --appendages)")
@@ -1101,6 +1265,22 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--motor-eta", default="0.92", help="motor efficiency: 0.92, or load %%:eta pairs '10:0.8,50:0.92'")
     b.add_argument("--ctrl-eta", type=float, default=0.97, help="motor controller efficiency")
     b.add_argument("--hotel", type=float, default=0.0, help="kW, other loads on the battery")
+    g = q.add_argument_group("planing (EL3): with --method savitsky")
+    g.add_argument("--vcg", type=float, help="m above the keel (general case; default with --condition: KG)")
+    g.add_argument("--simple", action="store_true", help="the simple case: all forces through G, thrust horizontal")
+    g.add_argument("--f", type=float, default=0.0, help="m, thrust line below G (general case)")
+    g.add_argument("--epsilon", type=float, default=0.0, help="degrees, thrust line to the keel (general case)")
+    g.add_argument("--beam", type=float, help="m, chine beam (default: measured at the LCG)")
+    g.add_argument("--deadrise", type=float, help="degrees (default: measured at the LCG)")
+    g.add_argument("--wake", help="w,t for the propeller in place of Holtrop's (default with savitsky: 0,0, ηR 1)")
+    z = q.add_argument_group("battery sizing (EL3): the battery for a target range (sets --battery-kwh)")
+    z.add_argument("--target-range", type=float, help="nm, the range to make at --target-speed: turns on sizing")
+    z.add_argument("--target-speed", type=float, help="kn, the speed of the target range")
+    z.add_argument("--specific-energy", type=float, help="Wh/kg at pack level (default: lfp 120, nmc 160, lead 35)")
+    z.add_argument("--energy-density", type=float, help="Wh/L at pack level (default: lfp 200, nmc 300, lead 80)")
+    z.add_argument("--battery-lcg", type=float, help="m, ship frame: the battery centre (with --condition)")
+    z.add_argument("--battery-tcg", type=float, default=0.0, help="m, ship frame (default 0)")
+    z.add_argument("--battery-vcg", type=float, help="m above the baseline (with --condition)")
     h = q.add_argument_group("thrusters (EL2): electrical power from a maker's data sheet in place of a propeller")
     h.add_argument("--thruster", help="CSV with power_w or power_kw, thrust_n, thrust_kgf or thrust_kn, and "
                    "optional rpm (bollard data): turns on the thruster path")
