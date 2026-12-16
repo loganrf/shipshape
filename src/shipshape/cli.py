@@ -623,6 +623,10 @@ def cmd_propulsion(args) -> int:
             battery, drive = battery_inputs(args)
         except ValueError as e:
             raise SystemExit(str(e))
+    if args.thruster:
+        return _thruster_propulsion(args, battery, drive)
+    if args.D is None:
+        raise SystemExit("give --D (propeller diameter) or --thruster (data sheet)")
     m, p, rows, fl, fuel_mass, took = _resistance(args, fuel_tanks=False if battery else args.fuel_tanks)
     if args.fuel_mass is not None:
         fuel_mass = args.fuel_mass
@@ -663,6 +667,73 @@ def cmd_propulsion(args) -> int:
     print(f"measured in {took:.1f} s; P/D {res.pd:.3f}, AE/A0 {res.ear:.3f}"
           + (f"; {len(notes)} notes: " + "; ".join(notes) if notes else ""), file=sys.stderr)
     return 0
+
+
+def _thruster_propulsion(args, battery, drive) -> int:
+    """``shipshape propulsion --thruster``: thrusters from a data sheet (EL2), with a battery or alone."""
+    from marinekit.energy import COLUMNS as ECOLS, Drive
+    from marinekit.thruster import COLUMNS as TCOLS, thruster_points
+
+    from .propulsion import add_battery, thruster_inputs, thruster_notes
+    from .resistance import hull_speed, marked_points, speed_marks
+
+    if args.fuel_mass or args.fuel_tanks:
+        raise SystemExit("thrusters are electrical: give a battery (--battery-kwh), not fuel")
+    if args.D is not None:
+        raise SystemExit("give --D (propeller) or --thruster (data sheet), not both")
+    try:
+        w, t = (float(x) for x in args.thruster_wake.split(","))
+    except ValueError:
+        raise SystemExit("give --thruster-wake as w,t, for example 0.05,0.05")
+    try:
+        thruster = thruster_inputs(args)
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"thruster table: {e}")
+    m, p, rows, fl, _, took = _resistance(args, fuel_tanks=False)
+    try:
+        points = thruster_points(rows, thruster, w=w, t=t, margin=args.margin)
+    except ValueError as e:
+        raise SystemExit(str(e))
+    notes = thruster_notes(thruster, points)
+    energy = None
+    if battery:
+        # The data sheet power is electrical and the margin is already on the thrust.
+        drive = Drive(motor_rated=None, hotel=drive.hotel, margin=0.0, electrical=True)
+        res = _ThrusterResult(points, notes)
+        energy = add_battery(res, battery, drive)
+    marks = speed_marks(args.cruise_speed, args.top_speed)
+    epts = {q.speed: q for q in energy.points} if energy else {}
+    if args.out and args.out.endswith(".csv"):
+        cols = TCOLS + ([c for c in ECOLS if c not in TCOLS] if energy else [])
+        _write_table(args.out, cols, [[getattr(q, c) if hasattr(q, c) else getattr(epts.get(q.speed), c, None)
+                                       for c in cols] for q in points])
+    else:
+        _dump(args.out, {"power_source": "battery" if battery else None, "drive": "thruster",
+                         "thruster": thruster.as_dict(), "wake": {"w": w, "t": t}, "margin_pct": args.margin,
+                         **({"battery": energy.battery.as_dict(), "battery_drive": energy.drive.as_dict(),
+                             "best_range": energy.best_range,
+                             "energy": energy.as_dict() | {"marked": marked_points(
+                                 energy.points, marks, ["p_draw_kw", "current_a", "range_nm", "energy_per_nm"])}}
+                            if energy else {}),
+                         "method": "thruster bollard data, thrust falls linearly to the pitch speed",
+                         "resistance_method": args.method, "draft": args.draft,
+                         "condition": fl.as_dict() if fl else None, "used": p.as_dict(),
+                         "hull_speed_kn": round(hull_speed(p.L), 2),
+                         "marked": marked_points(points, marks, ["pe", "thrust", "power_w", "pb_kw", "rpm"]),
+                         "points": [q.as_dict() for q in points], "notes": notes,
+                         "resistance": [r.as_dict() for r in rows]})
+    all_notes = list(dict.fromkeys(m.notes + notes + (energy.notes if energy else [])
+                                   + [n for q in points for n in q.notes]))
+    print(f"measured in {took:.1f} s; {thruster.count} thruster(s), {len(thruster.power)} table points"
+          + (f"; {len(all_notes)} notes: " + "; ".join(all_notes) if all_notes else ""), file=sys.stderr)
+    return 0
+
+
+class _ThrusterResult:
+    """The parts of a propulsion ``Result`` that ``add_battery`` uses."""
+
+    def __init__(self, points, notes):
+        self.points, self.notes = points, notes
 
 
 def _roles(args) -> dict[str, str]:
@@ -994,7 +1065,7 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--k2", type=float, default=1.5, help="1+k2 of the appendages")
     q.add_argument("--ie-formula", action="store_true", help="use Holtrop's formula for iE")
     q.add_argument("--s-formula", action="store_true", help="use Holtrop's formula for S")
-    q.add_argument("--D", type=float, required=True, help="m, propeller diameter")
+    q.add_argument("--D", type=float, help="m, propeller diameter (not with --thruster)")
     q.add_argument("--Z", type=int, default=4, help="number of blades")
     q.add_argument("--screws", type=int, choices=[1, 2], default=1, help="1: single screw, 2: twin screw")
     q.add_argument("--hub", type=float, help="m, shaft centre above the baseline (default D/2 + 0.2)")
@@ -1030,6 +1101,16 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--motor-eta", default="0.92", help="motor efficiency: 0.92, or load %%:eta pairs '10:0.8,50:0.92'")
     b.add_argument("--ctrl-eta", type=float, default=0.97, help="motor controller efficiency")
     b.add_argument("--hotel", type=float, default=0.0, help="kW, other loads on the battery")
+    h = q.add_argument_group("thrusters (EL2): electrical power from a maker's data sheet in place of a propeller")
+    h.add_argument("--thruster", help="CSV with power_w or power_kw, thrust_n, thrust_kgf or thrust_kn, and "
+                   "optional rpm (bollard data): turns on the thruster path")
+    h.add_argument("--thruster-count", type=int, default=1, help="number of equal thrusters that push forward")
+    h.add_argument("--thruster-vmax", type=float, default=7.0, help="kn, advance speed of zero thrust at full "
+                   "power (pitch speed)")
+    h.add_argument("--thruster-volts", type=float, help="V, the supply voltage of the data (for the record)")
+    h.add_argument("--thruster-wake", default="0,0", help="w,t: wake fraction and thrust deduction (default 0,0)")
+    h.add_argument("--thruster-speed-table", help="CSV with speed_kn, power and thrust at speed: used in place "
+                   "of the bollard model")
     q.set_defaults(fn=cmd_propulsion)
 
     q = sub.add_parser("planing", help="planing hull resistance and effective power, Savitsky 1964")

@@ -175,3 +175,71 @@ def test_battery_and_fuel_options_conflict():
 
     with pytest.raises(SystemExit, match="not both"):
         main(["propulsion", "x.sc", "--hull", "Hull", "--D", "1", "--battery-kwh", "10", "--fuel-mass", "1", "--draft", "1"])
+
+
+# -- thrusters from a data sheet (EL2) ----------------------------------------------------------------
+
+T200 = __import__("pathlib").Path(__file__).parent / "data" / "t200-16v.csv"
+
+
+def test_thruster_points_with_a_battery():
+    """EL2: thruster power from the T200 data goes to the battery as electrical power, with no second margin."""
+    from marinekit.energy import Battery, Drive
+    from marinekit.thruster import Thruster, thruster_points
+
+    from shipshape.propulsion import add_battery, thruster_notes
+    from shipshape.cli import _ThrusterResult
+
+    from shipshape.resistance import Particulars
+
+    usv = Particulars(L=2.0, B=0.3, TF=0.12, TA=0.12, volume=0.032, lcb=-1.0, cm=0.8, cwp=0.7, S=0.7, ie=10.0)
+    rows = holtrop_mennen(usv, [1.0, 2.0, 3.0, 4.0])
+    th = Thruster.from_csv(T200.read_text(), v_max=7.0, count=2, voltage=16)
+    pts = thruster_points(rows, th, margin=15)
+    assert [q.speed for q in pts] == [1.0, 2.0, 3.0, 4.0]
+    for q, r in zip(pts, rows):
+        assert q.thrust == pytest.approx(r.rt * 1.15 / 2, rel=1e-12)
+        assert th.thrust_at(r.speed * 1852 / 3600, q.power_w) == pytest.approx(q.thrust * 1e3, rel=1e-6)
+        assert q.pb_kw == pytest.approx(2 * q.power_w / 1e3, rel=1e-12)
+    battery = Battery(1.0, voltage=16, dod=80, reserve=0, peukert=1.0, eta_bus=1.0, c_rate=5)
+    e = add_battery(_ThrusterResult(pts, thruster_notes(th, pts)), battery,
+                    Drive(motor_rated=None, hotel=0.01, margin=0.0, electrical=True))
+    for q in pts:
+        assert q.endurance_h == pytest.approx(0.8 / (q.pb_kw + 0.01), rel=1e-12)
+    assert e.points[0].p_draw_kw < e.points[-1].p_draw_kw
+
+
+@pytest.mark.cad
+def test_v12_small_usv_cli(tmp_path):
+    """V-12 in Shipshape: a 2 m Wigley USV with two T200 thrusters at 16 V and a 16 V, 1 kWh battery."""
+    import json
+
+    from shipshape.cad import Cad
+    from shipshape.cli import main
+    from shipshape.testbodies import Wigley
+
+    design = tmp_path / "usv.sc"
+    with Cad.headless(allow_paths=[tmp_path]) as cad:
+        cad.insert_step(Wigley(L=2000, B=300, T=120, D=300).write_step(tmp_path / "usv.step"))
+        cad.save(design)
+    out, csv = tmp_path / "usv.json", tmp_path / "usv.csv"
+    base = ["propulsion", str(design), "--forward", "+X", "--draft", "0.12", "--speeds", "1:4:1",
+            "--thruster", str(T200), "--thruster-count", "2", "--thruster-volts", "16"]
+    base[2:2] = ["--hull", "Wigley"]
+    assert main([*base, "--battery-kwh", "1", "--pack-v", "16", "--out", str(out)]) == 0
+    data = json.loads(out.read_text())
+    assert data["drive"] == "thruster" and data["power_source"] == "battery"
+    pts = data["points"]
+    assert [q["speed"] for q in pts] == [1, 2, 3, 4]
+    powers = [q["power_w"] for q in pts]
+    assert all(p is not None for p in powers) and powers == sorted(powers)
+    assert data["thruster"]["count"] == 2
+    assert any("safe side" in n for n in data["notes"])
+    e = {q["speed"]: q for q in data["energy"]["points"]}
+    assert e[2]["p_draw_kw"] == pytest.approx(pts[1]["pb_kw"] / 0.98, rel=1e-9)
+    assert main([*base, "--out", str(csv)]) == 0
+    assert csv.read_text().splitlines()[0].startswith("speed,rt,pe,w,t,thrust,power_w")
+    with pytest.raises(SystemExit, match="not both"):
+        main([*base, "--D", "0.1", "--out", str(out)])
+    with pytest.raises(SystemExit, match="not fuel"):
+        main([*base, "--fuel-mass", "0.01", "--out", str(out)])

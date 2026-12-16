@@ -101,6 +101,35 @@ V-11 (`tests/test_propulsion.py::test_v11_hull100_battery`): the 100 ft hull at 
 goes up when the hotel load goes from 15 kW to 40 kW. Above the best-range speed the range falls
 with speed.
 
+## Thrusters from a data sheet (EL2)
+
+Small craft (USV, ROV, AUV) often use thrusters with a motor, controller and propeller in one unit.
+The maker gives bollard data: electrical power, thrust and often rpm. Give that table in place of a
+propeller:
+
+```
+shipshape propulsion usv.sc --hull Hull --forward +X --draft 0.12 --speeds 1:5:0.5 \
+    --thruster t200-16v.csv --thruster-count 2 --thruster-vmax 7 \
+    --battery-kwh 1 --pack-v 16 --out usv.json
+```
+
+- `--thruster`: CSV with a header. Give `power_w` or `power_kw`, `thrust_n`, `thrust_kgf` or
+  `thrust_kn`, and optional `rpm`. Other columns are not used. Rows with no forward thrust are not used.
+- `--thruster-count`: equal thrusters that push forward. `--thruster-vmax` (kn): advance speed of
+  zero thrust at full power. `--thruster-wake w,t`: wake fraction and thrust deduction (default 0,0).
+- `--thruster-speed-table`: a CSV with `speed_kn`, power and thrust at speed. Then it is used in
+  place of the bollard model.
+- Do not give `--D` or fuel. The power is electrical, so the battery takes it with no motor or
+  controller loss, and the sea margin (`--margin`) goes on the thrust, not on the power.
+
+The model is in marinekit (`docs/thruster.md` there): T = T0(P)(1 − VA/Vmax(P)). It uses the
+bollard power at the same rpm, so the power at speed is on the safe side. The reply has `drive`
+`thruster`, `thruster`, `points` (thrust and power_w of one thruster, pb_kw of all, rpm, load_pct)
+and, with a battery, `battery`, `energy` and `best_range` as for EL1.
+
+Check: a 2 m Wigley hull with two Blue Robotics T200 at 16 V (`tests/data/t200-16v.csv`) needs
+13 W per thruster at 2 kn and 219 W at 4 kn, and cannot make 5 kn.
+
 ## Reply
 
 The reply has one row for each speed: w, t, ηR, J, KT, KQ, η0, ηH, ηD, rpm, thrust and torque

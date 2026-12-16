@@ -866,6 +866,9 @@ fn is_fuel_tank(name: &str) -> bool {
 /// `propulsion`: the resistance (as `resistance`), then the propellers, the delivered and brake
 /// power, and the fuel use and range (RP-05 to RP-08), as `shipshape propulsion`.
 fn propulsion_entry(p: &Value) -> Result<Value, PluginError> {
+    if p["drive"].as_str() == Some("thruster") {
+        return thruster_entry(p);
+    }
     let d = p["diameter_mm"].as_f64().filter(|v| *v > 0.0).ok_or_else(|| invalid("diameter_mm", "give the propeller diameter"))? * 1e-3;
     let opt = |k: &str| p[k].as_f64().filter(|v| *v > 0.0);
     let prop = propulsion::Propeller {
@@ -923,6 +926,62 @@ fn propulsion_entry(p: &Value) -> Result<Value, PluginError> {
     }
     if p["note"].as_bool().unwrap_or(true) {
         let mut text = propulsion::text(note::PROPULSION, &out["result"], &out["condition"], &out["fuel"], units::load()?);
+        if !out["energy"].is_null() {
+            text.push('\n');
+            text.push_str(&propulsion::battery_text(&out["energy"], units::load()?));
+        }
+        show_note(note::PROPULSION, &text, &r.whole)?;
+    }
+    out["drawing"] = json!(plots::propulsion(p, &out, &r.hull.bodies.join(", "))?);
+    Ok(out)
+}
+
+/// `propulsion` with `drive` "thruster": thrusters from a data sheet (EL2), as `shipshape propulsion --thruster`.
+fn thruster_entry(p: &Value) -> Result<Value, PluginError> {
+    if p["power_source"].as_str() != Some("battery") && p["fuel_t"].as_f64().is_some_and(|v| v > 0.0) {
+        return Err(invalid("power_source", "thrusters are electrical: choose the power source Battery, not fuel"));
+    }
+    let th = propulsion::thruster_inputs(p, |name| {
+        craft::plugin::files::read_file(export::GRANT, name)
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .map_err(|_| invalid("thruster_file", format!("no file {name} in the export folder")))
+    })?;
+    let (w, t) = (p["thruster_w"].as_f64().unwrap_or(0.0), p["thruster_t"].as_f64().unwrap_or(0.0));
+    let margin = p["margin_pct"].as_f64().unwrap_or(15.0);
+    let r = resistance_run(p)?;
+    control::progress(0.8, "thrusters");
+    let (points, notes) = propulsion::thruster_run(&r.rows, &th, w, t, margin)?;
+    let mut res = json!({"points": points, "notes": notes});
+    let battery = propulsion::battery_inputs(p)?;
+    let energy = match &battery {
+        Some((b, d)) => {
+            // The data sheet power is electrical and the margin is already on the thrust.
+            let d = marinekit_core::energy::Drive { motor_rated: None, hotel: d.hotel, margin: 0.0, electrical: true, ..Default::default() };
+            Some(propulsion::add_battery(&mut res, b, &d, 1.0)?)
+        }
+        None => None,
+    };
+    let marks = resistance::speed_marks(p);
+    let mut out = json!({"power_source": if battery.is_some() { json!("battery") } else { Value::Null }, "drive": "thruster",
+        "thruster": th.to_json(), "wake": {"w": w, "t": t}, "margin_pct": margin,
+        "method": "thruster bollard data, thrust falls linearly to the pitch speed",
+        "resistance_method": p["method"].as_str().unwrap_or("holtrop"),
+        "draft": r.out["draft"], "condition": r.out["condition"], "used": r.out["used"], "hull_speed_kn": r.out["hull_speed_kn"],
+        "marked": resistance::marked_points(res["points"].as_array().map(|a| a.as_slice()).unwrap_or(&[]), &marks,
+                                            &["pe", "thrust", "power_w", "pb_kw", "rpm"], &mut Vec::new()),
+        "points": res["points"], "notes": res["notes"],
+        "resistance": r.rows, "measured": r.out["measured"], "frame": r.out["frame"]});
+    if let Some(e) = &energy {
+        let mut ej = e.to_json();
+        ej["marked"] = json!(resistance::marked_points(ej["points"].as_array().map(|a| a.as_slice()).unwrap_or(&[]),
+            &marks, &["p_draw_kw", "current_a", "range_nm", "energy_per_nm"], &mut Vec::new()));
+        out["battery"] = ej["battery"].clone();
+        out["battery_drive"] = ej["drive"].clone();
+        out["best_range"] = ej["best_range"].clone();
+        out["energy"] = ej;
+    }
+    if p["note"].as_bool().unwrap_or(true) {
+        let mut text = propulsion::thruster_text(&out, units::load()?);
         if !out["energy"].is_null() {
             text.push('\n');
             text.push_str(&propulsion::battery_text(&out["energy"], units::load()?));
