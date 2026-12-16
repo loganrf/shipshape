@@ -22,6 +22,8 @@ and [Subshape](https://github.com/loganrf/subshape) (submerged craft) share. See
 | Plugin modules `stab`; the cores of `hydro` (`Hull`, `Sums`, `upright`, `row`), `criteria` (`Spline`, `check_set`), `damage` and `loading` (0.8.0, step 2) | `marinekit_host::stab`, `::hydro`, `::criteria`, `::damage`, `::loading`; the Shipshape modules keep the hydrostatic table notes, the IS Code 2.2 set and the weather checks, the 46 CFR 42.20-12 criteria, the `iso12217` key and the note texts | 2 |
 | `shipshape.loading`, `shipshape.assembly` (0.8.0, step 2) | `marinekit.loading`, `marinekit.assembly` (the same module objects) | 2 |
 | The cores of `shipshape.hydrostatics` (the hull and the cut helpers), `shipshape.stability` (equilibrium, GZ, deck edge), `shipshape.damage` (compartments, flooded hull, floodable length) and `shipshape.criteria` (spline, checks, engine) (0.8.0, step 2) | `marinekit.hydrostatics`, `.stability`, `.damage`, `.criteria`; the Shipshape modules import the moved names, so old imports work. They keep the upright table and Bonjean, the KN table and the condition stability, the 46 CFR set and the damage stability of a condition, the IS Code sets and the weather kinds | 2 (criteria: 1) |
+| The booklet PDF writer and `wrap`, `compare`, the stability and loading drawings (`plots::stab`, `plots::loading`, `plots::on`), the tank tables drawing (`sheets::tank_tables`, `sheets::tank_text`) (0.8.0, step 3) | `marinekit_host::booklet`, `::compare`, `::plots`, `::sheets`; the Shipshape modules keep the drawing names and the booklet's contents | 2 |
+| The records, weight groups and report of `shipshape.compare` (0.8.0, step 3) | `marinekit.compare`; `save_baseline` and `compare` (they run the conditions with a criteria set) stay | 2 |
 | `.github/workflows/release.yml` jobs (0.8.0) | marinekit `.github/workflows/plugin-release.yml` (a reusable workflow); `release.yml` keeps the triggers | tools |
 
 The plugin keeps its `crate::frame`, `crate::host` (and so on) paths: `lib.rs` re-exports the
@@ -43,6 +45,4 @@ commit a path pin.
 The Cargo feature `host-0-65` of the plugin turns on the same feature of `marinekit-host` (the
 inclined cut of `stab`).
 
-## Planned for Shipshape 0.8.0, step 3
-
-The booklet PDF, compare and the shared drawing parts move to marinekit.
+`tests/test_marinekit.py` checks that the old Shipshape names are the marinekit objects.

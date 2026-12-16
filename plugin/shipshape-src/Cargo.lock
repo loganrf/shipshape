@@ -97,7 +97,7 @@ dependencies = [
 [[package]]
 name = "marinekit-core"
 version = "0.1.0"
-source = "git+https://github.com/loganrf/marinekit?rev=570fa10#570fa10077f64a53304c262d61d9cc054c41beba"
+source = "git+https://github.com/loganrf/marinekit?rev=023d840#023d840b65dbfc6e3b919cee45511040bb7c309d"
 dependencies = [
  "serde_json",
 ]
@@ -105,7 +105,7 @@ dependencies = [
 [[package]]
 name = "marinekit-host"
 version = "0.1.0"
-source = "git+https://github.com/loganrf/marinekit?rev=570fa10#570fa10077f64a53304c262d61d9cc054c41beba"
+source = "git+https://github.com/loganrf/marinekit?rev=023d840#023d840b65dbfc6e3b919cee45511040bb7c309d"
 dependencies = [
  "marinekit-core",
  "miniz_oxide",
