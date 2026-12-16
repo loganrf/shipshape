@@ -20,6 +20,10 @@ release has one plugin package for each version. See
 [docs/analyses.md](docs/analyses.md) gives the inputs, outputs, method and limits of each
 analysis. [docs/README.md](docs/README.md) lists all the documents.
 
+v0.7.0 (in work): the plugin host layer, the units and the frame are in the shared
+[marinekit](https://github.com/loganrf/marinekit) repository, which Shipshape and Subshape use.
+See [docs/marinekit.md](docs/marinekit.md).
+
 v0.6.0: the repository has the listing for the [SolidCraft Workshop](https://workshop.solidcraft.io)
 (`solidcraft-workshop.json`), and each release has `shipshape-<version>.zip`, the package for the
 newest supported SolidCraft, which SolidCraft's update check also uses. See [docs/workshop.md](docs/workshop.md).

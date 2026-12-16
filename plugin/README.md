@@ -10,7 +10,7 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | --- | --- |
 | `shipshape/` | The package folder: `plugin.json`, the icons and the test cases. `build.sh` writes `shipshape.wasm` here. |
 | `shipshape-src/` | The Rust crate that builds the component |
-| `shipshape-src/wit/deps/` | The WIT files from SolidCraft's source at tag `v0.62.0`, unchanged (as in `spike/`). They are the same at `v0.64.0`. |
+| (WIT files) | Since v0.7.0 the WIT files and their bindings are in the `marinekit-host` crate of [marinekit](https://github.com/loganrf/marinekit) (`crates/marinekit-host/wit/`), from SolidCraft's source at tag `v0.62.0`, unchanged. See [docs/marinekit.md](../docs/marinekit.md). |
 | `hosts.json`, `hosts.py` | The supported SolidCraft versions ([docs/solidcraft-versions.md](../docs/solidcraft-versions.md)) |
 | `dialogs.py` | Writes the dialog layout (sections, conditions, unit choices) into `plugin.json` ([docs/dialogs.md](../docs/dialogs.md)) |
 | `build.sh`, `package.sh` | Build the component; make `dist/shipshape.zip` for Install, or one zip for each SolidCraft version (`package.sh --all`) |
