@@ -43,6 +43,66 @@ at them under `marked`. The plugin marks PB and PE on the power chart and the ra
   gives the mass directly. `--sfc` (g/kWh, default 210), `--reserve` (% kept, default 10),
   `--aux-kw` (other loads on the same fuel), `--margin` (% sea margin on PB, default 15).
 
+## Battery (EL1)
+
+With `--battery-kwh` (plugin: **Power source for the range** = Battery), the range and the
+endurance come from a battery, not from fuel. The calculation is `marinekit.energy` (Python) and
+`marinekit_core::energy` (plugin), in the shared repository
+[marinekit](https://github.com/loganrf/marinekit/blob/main/docs/energy.md). PE, PD and PB do not
+change.
+
+```
+shipshape propulsion design.sc --hull Hull --draft 0.3 --speeds 1:8:0.5 --D 0.25 --rpm 1200 \
+    --battery-kwh 10 --chemistry lfp --pack-v 48 --motor-rated 4 \
+    --motor-eta "10:0.80, 25:0.88, 50:0.92, 100:0.92" --hotel 0.1 --out p.json
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--battery-kwh` | | Nominal energy of all packs (kWh). Turns on the battery path |
+| `--chemistry` | `lfp` | `lfp`, `nmc` or `lead`. Sets the defaults of `--dod`, `--c-rate`, `--peukert`, `--rated-hours` |
+| `--pack-v` | 48 | Pack voltage (V), for the current |
+| `--dod`, `--soh`, `--temp-factor`, `--battery-reserve` | chemistry, 100, 1.0, 10 | Usable depth of discharge (%), state of health (%), cold factor, energy kept back (%) |
+| `--c-rate`, `--peukert`, `--rated-hours`, `--eta-bus` | chemistry, 0.98 | Discharge limit (1/h), Peukert exponent, rated hours, BMS and cable efficiency |
+| `--motor-rated` | | Rated power of all motors (kW). Necessary for efficiency pairs |
+| `--motor-eta` | 0.92 | Motor efficiency: a constant or `load %:eta` pairs |
+| `--ctrl-eta` | 0.97 | Motor controller efficiency |
+| `--hotel` | 0 | Other loads on the battery (kW) |
+| `--margin` | 15 | Sea margin on PB (the same option as for fuel) |
+
+Do not give fuel and a battery together. With a battery, keep `--eta-g` for a gearbox only (1.0
+with no gearbox): the motor and the controller are in `--motor-eta` and `--ctrl-eta`. A note
+tells you if ηG is below 0.9 with a battery.
+
+At each speed:
+
+```
+P_batt = PB (1 + margin) / (eta_motor(load) eta_ctrl) / eta_bus + P_hotel / eta_bus
+t      = f H min(I_r / I, (I_r / I)^k),   f = DoD SoH k_T (1 - reserve)
+range  = t V,   energy per nm = P_batt / V
+```
+
+The JSON gets `power_source` ("battery"), `battery` and `drive` (the inputs as used, with the
+chemistry defaults that were used in `battery.defaults`), `best_range` (the speed of the smallest
+energy per nm, with a parabola fit) and `energy` (one row for each speed: motor load, motor
+efficiency, P_batt, current, C-rate, endurance, range, energy per nm, notes; and `marked`). The
+points of `result` get `endurance_h` and `range_nm`; `fuel_kg_h` stays empty.
+
+The plugin adds P batt to the power chart and the best-range speed to the range chart. With a
+battery, the table shows V, η0, ηD, rpm, PB, P batt, I, range and energy per nm (a drawing has at
+most 64 texts, so w, t, J and PD are only in the note and the reply). The note has a battery block.
+
+Notes: the battery's continuous discharge limit, the motor rated power, the motor efficiency held
+outside the pairs, the best-range speed at the end of the speed range, lead-acid above DoD 50 %,
+a hotel load above half of the battery power, and ηG below 0.9.
+
+V-11 (`tests/test_propulsion.py::test_v11_hull100_battery`): the 100 ft hull at 1.2 m with a
+2000 kWh, 800 V battery and 150 kW of motors. The best-range speed is below the hull speed and
+goes up when the hotel load goes from 15 kW to 40 kW. Above the best-range speed the range falls
+with speed.
+
+## Reply
+
 The reply has one row for each speed: w, t, ηR, J, KT, KQ, η0, ηH, ηD, rpm, thrust and torque
 of one propeller, PD, PS and PB of all propellers, the Keller AE/A0 at that speed, and, with
 fuel, the fuel use (kg/h), the endurance (h) and the range (nm).

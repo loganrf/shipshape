@@ -8,6 +8,8 @@ publish = false
 [workspace]
 
 [dependencies]
+# marinekit layer 1 (energy, EL1). The pin moves to the tag v0.1.0 when it exists (S0a).
+marinekit-core = { git = "https://github.com/loganrf/marinekit", rev = "bb05ac29ade88f99c921a4297d1c471de8a772af" }
 miniz_oxide = "0.8"
 serde_json = "1"
 wit-bindgen = "0.63"

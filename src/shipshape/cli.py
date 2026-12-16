@@ -610,14 +610,24 @@ def cmd_cfd_import(args) -> int:
 
 
 def cmd_propulsion(args) -> int:
-    from .propulsion import COLUMNS as PCOLS, Fuel, Propeller, propulsion
+    from marinekit.energy import COLUMNS as ECOLS
+
+    from .propulsion import COLUMNS as PCOLS, Fuel, Propeller, add_battery, battery_inputs, propulsion
     from .resistance import hull_speed, marked_points, speed_marks
 
-    m, p, rows, fl, fuel_mass, took = _resistance(args, fuel_tanks=args.fuel_tanks)
+    battery = drive = None
+    if args.battery_kwh is not None:
+        if args.fuel_mass or args.fuel_tanks:
+            raise SystemExit("give a battery (--battery-kwh) or fuel (--fuel-mass, --fuel-tanks), not both")
+        try:
+            battery, drive = battery_inputs(args)
+        except ValueError as e:
+            raise SystemExit(str(e))
+    m, p, rows, fl, fuel_mass, took = _resistance(args, fuel_tanks=False if battery else args.fuel_tanks)
     if args.fuel_mass is not None:
         fuel_mass = args.fuel_mass
     fuel = None
-    if fuel_mass:
+    if fuel_mass and not battery:
         fuel = Fuel(mass=fuel_mass, sfc=args.sfc, reserve=args.reserve, aux_kw=args.aux_kw, margin=args.margin)
     prop = Propeller(D=args.D, Z=args.Z, count=args.screws, hub=args.hub, ear=args.ear, pd=args.pd, rpm=args.rpm,
                      keller_k=args.keller_k, eta_s=args.eta_s, eta_g=args.eta_g, scale=not args.no_scale)
@@ -625,14 +635,27 @@ def cmd_propulsion(args) -> int:
         res = propulsion(p, rows, prop, design_speed=args.design_speed, fuel=fuel, max_power_kw=args.max_power)
     except ValueError as e:
         raise SystemExit(str(e))
+    energy = None
+    if battery:
+        energy = add_battery(res, battery, drive, args.eta_g)
+    marks = speed_marks(args.cruise_speed, args.top_speed)
     if args.out and args.out.endswith(".csv"):
-        _write_table(args.out, PCOLS, [[getattr(q, c) for c in PCOLS] for q in res.points])
+        cols = PCOLS + ([c for c in ECOLS if c not in PCOLS] if energy else [])
+        epts = {q.speed: q for q in energy.points} if energy else {}
+        _write_table(args.out, cols, [[getattr(q, c) if hasattr(q, c) else getattr(epts.get(q.speed), c, None)
+                                       for c in cols] for q in res.points])
     else:
-        _dump(args.out, {"method": "Holtrop and Mennen (1982) w, t, etaR; Wageningen B-series (Oosterveld and "
+        _dump(args.out, {"power_source": "battery" if battery else "fuel",
+                         **({"battery": energy.battery.as_dict(), "drive": energy.drive.as_dict(),
+                             "best_range": energy.best_range,
+                             "energy": energy.as_dict() | {"marked": marked_points(
+                                 energy.points, marks, ["p_draw_kw", "current_a", "range_nm", "energy_per_nm"])}}
+                            if energy else {}),
+                         "method": "Holtrop and Mennen (1982) w, t, etaR; Wageningen B-series (Oosterveld and "
                                    "van Oossanen 1975); Keller", "resistance_method": args.method, "draft": args.draft,
                          "condition": fl.as_dict() if fl else None, "used": p.as_dict(),
                          "hull_speed_kn": round(hull_speed(p.L), 2),
-                         "marked": marked_points(res.points, speed_marks(args.cruise_speed, args.top_speed),
+                         "marked": marked_points(res.points, marks,
                                                  ["pe", "pd_kw", "pb_kw", "rpm", "fuel_kg_h", "range_nm"]),
                          "fuel": fuel.__dict__ if fuel else None, "propeller": prop.__dict__,
                          "result": res.as_dict(), "resistance": [r.as_dict() for r in rows]})
@@ -991,6 +1014,22 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--reserve", type=float, default=10.0, help="%% of the fuel kept as reserve")
     q.add_argument("--aux-kw", type=float, default=0.0, help="kW, other loads on the same fuel")
     q.add_argument("--margin", type=float, default=15.0, help="%% sea margin on the brake power for the range")
+    b = q.add_argument_group("battery (EL1): range and endurance from a battery in place of fuel")
+    b.add_argument("--battery-kwh", type=float, help="kWh, nominal energy of all packs: turns on the battery path")
+    b.add_argument("--chemistry", choices=["lfp", "nmc", "lead"], default="lfp", help="sets the defaults below")
+    b.add_argument("--pack-v", type=float, default=48.0, help="V, nominal pack voltage (for the current)")
+    b.add_argument("--dod", type=float, help="%%, usable depth of discharge (default: lfp 90, nmc 80, lead 50)")
+    b.add_argument("--soh", type=float, default=100.0, help="%%, state of health (80: end of life)")
+    b.add_argument("--temp-factor", type=float, default=1.0, help="capacity factor for cold (0.5 to 1)")
+    b.add_argument("--battery-reserve", type=float, default=10.0, help="%% of the battery energy kept back")
+    b.add_argument("--c-rate", type=float, help="1/h, continuous discharge limit (default: lfp 1, nmc 1, lead 0.2)")
+    b.add_argument("--peukert", type=float, help="Peukert exponent (default: lfp 1.03, nmc 1.03, lead 1.2)")
+    b.add_argument("--rated-hours", type=float, help="h, discharge time of the rated capacity (default: lead 20, else 1)")
+    b.add_argument("--eta-bus", type=float, default=0.98, help="BMS, cables and fuses")
+    b.add_argument("--motor-rated", type=float, help="kW, rated power of all motors")
+    b.add_argument("--motor-eta", default="0.92", help="motor efficiency: 0.92, or load %%:eta pairs '10:0.8,50:0.92'")
+    b.add_argument("--ctrl-eta", type=float, default=0.97, help="motor controller efficiency")
+    b.add_argument("--hotel", type=float, default=0.0, help="kW, other loads on the battery")
     q.set_defaults(fn=cmd_propulsion)
 
     q = sub.add_parser("planing", help="planing hull resistance and effective power, Savitsky 1964")

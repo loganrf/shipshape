@@ -401,3 +401,45 @@ EXAMPLE_1982_PROPELLER = Propeller(D=8.0, Z=4, count=1, hub=4.2)
 #: What the paper prints for the example at 25 kn.
 EXAMPLE_1982_PROPULSION = {"w": 0.2584, "t": 0.1747, "etar": 0.9931, "eta0": 0.6461, "thrust": 2172.75,
                            "n_hz": 1.6594, "ps_kw": 32621.0}
+
+
+# -- battery (EL1) -----------------------------------------------------------------------------
+
+#: The η_G below which a note says that the motor loss can be counted two times.
+ETA_G_BATTERY = 0.9
+
+
+def battery_inputs(args):
+    """``marinekit.energy`` Battery and Drive from the ``shipshape propulsion`` options."""
+    from marinekit.energy import Battery, Drive
+
+    battery = Battery(energy=args.battery_kwh, voltage=args.pack_v, chemistry=args.chemistry, dod=args.dod,
+                      soh=args.soh, temp_factor=args.temp_factor, eta_bus=args.eta_bus, c_rate=args.c_rate,
+                      peukert=args.peukert, rated_hours=args.rated_hours, reserve=args.battery_reserve)
+    drive = Drive(motor_rated=args.motor_rated, motor_eta=args.motor_eta, ctrl_eta=args.ctrl_eta, hotel=args.hotel,
+                  margin=args.margin)
+    return battery, drive
+
+
+def add_battery(res: Result, battery, drive, eta_g: float = 1.0):
+    """The battery result (``marinekit.energy.battery_range``) at each point of ``res``. It fills
+    ``endurance_h`` and ``range_nm`` of the points, adds the battery notes to the points and to
+    ``res.notes``, and gives the ``EnergyResult``."""
+    from marinekit.energy import battery_range, hotel_share_note
+
+    energy = battery_range(res.points, battery, drive)
+    by_speed = {e.speed: e for e in energy.points}
+    for q in res.points:
+        e = by_speed[q.speed]
+        q.endurance_h, q.range_nm = e.endurance_h, e.range_nm
+        q.notes.extend(n for n in e.notes if n not in q.notes)
+    if eta_g < ETA_G_BATTERY:
+        res.notes.append(f"ηG {eta_g:g} and the motor efficiency are both below 1: the motor loss can be counted "
+                         "two times (with a battery, put the motor in --motor-eta and keep ηG for a gearbox)")
+    if energy.points:
+        mid = energy.points[len(energy.points) // 2]
+        note = hotel_share_note(mid, drive, battery)
+        if note:
+            res.notes.append(note)
+    res.notes.extend(n for n in energy.notes if n not in res.notes)
+    return energy

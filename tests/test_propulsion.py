@@ -113,3 +113,65 @@ def test_hull100_command(tmp_path):
     assert q["speed"] == 9 and q["rpm"] == pytest.approx(300.0, rel=1e-6)
     assert q["rt"] == pytest.approx(7.44, abs=0.01)
     assert q["pb_kw"] == pytest.approx(PB_100FT_9KN, rel=0.005)
+
+
+def test_battery_on_propulsion_points():
+    """EL1: the battery path fills endurance and range from marinekit.energy, and leaves PB alone."""
+    from marinekit.energy import Battery, Drive
+
+    from shipshape.propulsion import add_battery
+
+    rows = holtrop_mennen(EXAMPLE_1982, [14.0, 16.0, 18.0, 20.0])
+    prop = Propeller(D=6.0, count=2, hub=3.2, rpm=110.0)
+    r = propulsion(EXAMPLE_1982, rows, prop)
+    pb = [q.pb_kw for q in r.points]
+    battery = Battery(200_000.0, voltage=1000, dod=80, reserve=0, peukert=1.0, eta_bus=1.0, c_rate=20)
+    drive = Drive(motor_eta=0.95, ctrl_eta=0.97, hotel=500.0, margin=15)
+    e = add_battery(r, battery, drive, eta_g=0.8)
+    for q, want_pb in zip(r.points, pb):
+        assert q.pb_kw == want_pb and q.fuel_kg_h is None
+        p_draw = q.pb_kw * 1.15 / (0.95 * 0.97) + 500.0
+        assert q.endurance_h == pytest.approx(160_000.0 / p_draw, rel=1e-12)
+        assert q.range_nm == pytest.approx(q.endurance_h * q.speed, rel=1e-12)
+    assert e.best_range["speed_kn"] <= 20.0
+    assert any("counted two times" in n for n in r.notes)
+
+
+@pytest.mark.cad
+def test_v11_hull100_battery(tmp_path):
+    """V-11: the 100 ft hull with a battery in place of fuel. Range falls with speed above the best-range
+    speed, the best-range speed is below the hull speed, and it moves up when the hotel load goes up."""
+    import json
+    from pathlib import Path
+
+    from shipshape.cli import main
+
+    root = Path(__file__).parents[1]
+
+    def run(hotel, name):
+        out = tmp_path / name
+        assert main(["propulsion", str(root / "tests" / "data" / "hull-100ft.sc"), "--hull", "Hull", "--forward", "+Y",
+                     "--draft", "1.2", "--speeds", "3:11:1", "--D", "0.9", "--hub", "0.55", "--screws", "2",
+                     "--rpm", "300", "--design-speed", "9", "--battery-kwh", "2000", "--pack-v", "800",
+                     "--motor-rated", "150", "--motor-eta", "10:0.85,25:0.92,50:0.95,100:0.95", "--hotel", str(hotel),
+                     "--out", str(out)]) == 0
+        return json.loads(out.read_text())
+
+    lo, hi = run(15.0, "lo.json"), run(40.0, "hi.json")
+    assert lo["power_source"] == "battery" and lo["fuel"] is None
+    b = lo["best_range"]
+    assert b["from_fit"] and b["speed_kn"] < lo["hull_speed_kn"]
+    assert hi["best_range"]["speed_kn"] > b["speed_kn"]
+    pts = lo["result"]["points"]
+    after = [q["range_nm"] for q in pts if q["speed"] > b["speed_kn"]]
+    assert after == sorted(after, reverse=True)
+    e9 = next(q for q in lo["energy"]["points"] if q["speed"] == 9)
+    assert e9["current_a"] == pytest.approx(1000 * e9["p_draw_kw"] / 800, rel=1e-12)
+    assert e9["eta_motor"] > 0.85
+
+
+def test_battery_and_fuel_options_conflict():
+    from shipshape.cli import main
+
+    with pytest.raises(SystemExit, match="not both"):
+        main(["propulsion", "x.sc", "--hull", "Hull", "--D", "1", "--battery-kwh", "10", "--fuel-mass", "1", "--draft", "1"])

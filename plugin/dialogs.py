@@ -10,9 +10,9 @@ The rules (docs/dialogs.md):
 - Each dialog has sections with a heading (`x-solidcraft-section`), and the sections fold
   (`x-solidcraft-sections: collapsible`). The order is: the hull and the water, the inputs of
   the analysis, "Results" (note, drawings, files), "Hull axes and origin", "Units".
-- A number in m, t, m² or kW follows a unit choice of the same dialog (`x-solidcraft-unit-from`):
-  `length_unit` (m, cm, ft), `mass_unit` (t, kg, LT), `area_unit` (m², cm², ft²) or `power_unit`
-  (kW, W). The dialog hook gives these choices the units of the entry Drawing units. The plugin
+- A number in m, t, m², kW or kWh follows a unit choice of the same dialog (`x-solidcraft-unit-from`):
+  `length_unit` (m, cm, ft), `mass_unit` (t, kg, LT), `area_unit` (m², cm², ft²), `power_unit`
+  (kW, W) or `energy_unit` (kWh, Wh; it follows the power unit of Drawing units). The dialog hook gives these choices the units of the entry Drawing units. The plugin
   changes the numbers back to m, t, m² and kW before it uses them (src/dialog.rs). A text list of distances in m follows
   `length_unit` too.
 - A number in mm is a SolidCraft length: the dialog shows it in the design's units.
@@ -42,6 +42,8 @@ UNIT_FIELDS = {
     "mass_unit": {"base": "t", "title": "Masses", "consts": [("t", "t"), ("kg", "kg"), ("LT", "LT (long ton)")]},
     "area_unit": {"base": "m²", "title": "Areas", "consts": [("m²", "m²"), ("cm²", "cm²"), ("ft²", "ft²")]},
     "power_unit": {"base": "kW", "title": "Powers", "consts": [("kW", "kW"), ("W", "W")]},
+    # Battery energy (EL1). Drawing units has no energy setting: it follows Forces and powers (kW: kWh, W: Wh).
+    "energy_unit": {"base": "kWh", "title": "Energies", "consts": [("kWh", "kWh"), ("Wh", "Wh")]},
 }
 UNIT_OF = {spec["base"]: name for name, spec in UNIT_FIELDS.items()}
 # Text fields with distances in m, separated by spaces.
@@ -96,8 +98,11 @@ LAYOUT = {
         ("Appendages", ["appendages", "sapp_m2", "k2"]),
         ("Holtrop formulas in place of measured values", ["ie_formula", "s_formula"]),
         ("Propeller", ["screws", "diameter_mm", "blades", "hub_mm", "ear", "pitch_ratio", "rpm", "keller_k", "scale"]),
-        ("Engines and drive train", ["max_power_kw", "eta_s", "eta_g"]),
-        ("Fuel and range", ["fuel_t", "fuel_tanks", "sfc", "reserve_pct", "aux_kw", "margin_pct"]),
+        ("Engines and drive train", ["max_power_kw", "eta_s", "eta_g", "power_source", "margin_pct"]),
+        ("Fuel and range", ["fuel_t", "fuel_tanks", "sfc", "reserve_pct", "aux_kw"]),
+        ("Battery and range", ["battery_kwh", "chemistry", "pack_v", "dod_pct", "soh_pct", "temp_factor",
+                               "battery_reserve_pct", "c_rate", "peukert", "rated_hours", "eta_bus", "motor_rated_kw",
+                               "motor_eta", "ctrl_eta", "hotel_kw"]),
     ],
     "planing": [
         ("Hull", ["hull", "density"]),
@@ -227,7 +232,13 @@ LAYOUT = {
 PCT_PAIRS = {"lpp_mm": "lpp_pct", "waterline_spacing_mm": "waterline_spacing_pct",
              "buttock_spacing_mm": "buttock_spacing_pct", "dwl_mm": "dwl_pct", "top_mm": "top_pct"}
 EXTENTS_SET = {"field": "extents", "in": ["model", "given"]}
+# `propulsion` (EL1): the fuel fields or the battery fields, from the power source (a choice).
+FUEL_KEYS = ["fuel_t", "fuel_tanks", "sfc", "reserve_pct", "aux_kw"]
+BATTERY_KEYS = ["battery_kwh", "chemistry", "pack_v", "dod_pct", "soh_pct", "temp_factor", "battery_reserve_pct",
+                "c_rate", "peukert", "rated_hours", "eta_bus", "motor_rated_kw", "motor_eta", "ctrl_eta", "hotel_kw"]
 VISIBLE_WHEN = {
+    "propulsion": {**{k: {"field": "power_source", "eq": "fuel"} for k in FUEL_KEYS},
+                   **{k: {"field": "power_source", "eq": "battery"} for k in BATTERY_KEYS}},
     "drawing-units": {**{k: EXTENTS_SET for k in ["hull", "forward", "up", "length_mm", "height_mm", "show_box"]},
                       **{k: {"field": "extents", "eq": "given"} for k in ["origin_x_mm", "origin_y_mm", "origin_z_mm"]}},
     "hull-setup": {"bilge_radius_m": {"field": "section", "eq": "round-bilge"},

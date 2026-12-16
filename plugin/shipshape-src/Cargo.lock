@@ -95,6 +95,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "marinekit-core"
+version = "0.1.0"
+source = "git+https://github.com/loganrf/marinekit?rev=bb05ac29ade88f99c921a4297d1c471de8a772af#bb05ac29ade88f99c921a4297d1c471de8a772af"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -189,6 +197,7 @@ dependencies = [
 name = "shipshape-src"
 version = "0.6.0"
 dependencies = [
+ "marinekit-core",
  "miniz_oxide",
  "serde_json",
  "wit-bindgen",

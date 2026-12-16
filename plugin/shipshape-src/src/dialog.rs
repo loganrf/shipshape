@@ -1,7 +1,8 @@
 //! The units of the entry dialogs (docs/dialogs.md).
 //!
-//! A number in m, t, m² or kW in a dialog follows a unit choice of the same dialog: `length_unit`
-//! (m, cm, ft), `mass_unit` (t, kg, LT), `area_unit` (m², cm², ft²) or `power_unit` (kW, W). `plugin/dialogs.py` writes these
+//! A number in m, t, m², kW or kWh in a dialog follows a unit choice of the same dialog: `length_unit`
+//! (m, cm, ft), `mass_unit` (t, kg, LT), `area_unit` (m², cm², ft²), `power_unit` (kW, W) or
+//! `energy_unit` (kWh, Wh; it follows the power unit). `plugin/dialogs.py` writes these
 //! fields into plugin.json, and the table `dialog_units.json` of the fields that follow each choice.
 //!
 //! - `update_fields` is the dialog hook: it gives each unit choice the units of the entry
@@ -24,11 +25,11 @@ fn table() -> Value {
 /// The factor from `unit` to the base unit of the choice `field`.
 fn factor(field: &str, unit: &str) -> Option<f64> {
     match (field, unit) {
-        ("length_unit", "m") | ("mass_unit", "t") | ("area_unit", "m²") | ("power_unit", "kW") => Some(1.0),
+        ("length_unit", "m") | ("mass_unit", "t") | ("area_unit", "m²") | ("power_unit", "kW") | ("energy_unit", "kWh") => Some(1.0),
         ("length_unit", "ft") => Some(FT),
         ("length_unit", "cm") => Some(0.01),
         ("area_unit", "cm²") => Some(1e-4),
-        ("power_unit", "W") => Some(1e-3),
+        ("power_unit", "W") | ("energy_unit", "Wh") => Some(1e-3),
         ("mass_unit", "kg") => Some(1e-3),
         ("mass_unit", "LT") => Some(LONG_TON),
         ("area_unit", "ft²") => Some(FT * FT),
@@ -37,9 +38,12 @@ fn factor(field: &str, unit: &str) -> Option<f64> {
 }
 
 /// The unit choices for the units of the drawings.
-fn choices(u: Units) -> [(&'static str, &'static str); 4] {
+/// Energies (battery, EL1) follow the power unit: kW gives kWh, W gives Wh.
+fn choices(u: Units) -> [(&'static str, &'static str); 5] {
     let area = match u.length { "ft" => "ft²", "cm" => "cm²", _ => "m²" };
-    [("length_unit", u.length), ("mass_unit", u.mass), ("area_unit", area), ("power_unit", if u.power == "W" { "W" } else { "kW" })]
+    let w = u.power == "W";
+    [("length_unit", u.length), ("mass_unit", u.mass), ("area_unit", area), ("power_unit", if w { "W" } else { "kW" }),
+     ("energy_unit", if w { "Wh" } else { "kWh" })]
 }
 
 /// The settings of the entry Drawing units: the units, and if the dialogs remember the inputs.
