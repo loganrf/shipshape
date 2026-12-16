@@ -24,6 +24,7 @@ Units: m, kN, kW, t. Speeds are in knots on input.
 from __future__ import annotations
 
 import math
+from pathlib import Path
 from dataclasses import asdict, dataclass, field
 from typing import Sequence
 
@@ -430,7 +431,9 @@ def add_battery(res: Result, battery, drive, eta_g: float = 1.0):
     energy = battery_range(res.points, battery, drive)
     by_speed = {e.speed: e for e in energy.points}
     for q in res.points:
-        e = by_speed[q.speed]
+        e = by_speed.get(q.speed)
+        if e is None:  # no power at this speed (thrusters that cannot give the thrust)
+            continue
         q.endurance_h, q.range_nm = e.endurance_h, e.range_nm
         q.notes.extend(n for n in e.notes if n not in q.notes)
     if eta_g < ETA_G_BATTERY:
@@ -443,3 +446,31 @@ def add_battery(res: Result, battery, drive, eta_g: float = 1.0):
             res.notes.append(note)
     res.notes.extend(n for n in energy.notes if n not in res.notes)
     return energy
+
+
+# -- thrusters from a data sheet (EL2) ---------------------------------------------------------------
+
+
+def thruster_inputs(args):
+    """``marinekit.thruster.Thruster`` from the ``shipshape propulsion`` options, or None."""
+    from marinekit.thruster import Thruster
+
+    if not args.thruster:
+        return None
+    speed_table = Path(args.thruster_speed_table).read_text() if args.thruster_speed_table else None
+    return Thruster.from_csv(Path(args.thruster).read_text(), v_max=args.thruster_vmax, count=args.thruster_count,
+                             voltage=args.thruster_volts, speed_table=speed_table)
+
+
+def thruster_notes(thruster, points) -> list[str]:
+    """The notes of a thruster result: the table notes, the safe-side note (bollard model only) and
+    the speeds where the thrusters cannot give the thrust."""
+    from marinekit.thruster import SAFE_SIDE_NOTE
+
+    notes = list(thruster.notes)
+    if thruster.speed_table is None:
+        notes.append(SAFE_SIDE_NOTE)
+    slow = [q.speed for q in points if q.power_w is None]
+    if slow:
+        notes.append(f"the thrusters cannot give the thrust at {', '.join(f'{v:g}' for v in slow)} kn")
+    return notes

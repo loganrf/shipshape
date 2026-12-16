@@ -167,3 +167,62 @@ def test_battery_errors(hull100):
         entry(hull100, "propulsion", battery_kwh=100.0, motor_eta="10:0.8, 50:0.9", **base)
     with pytest.raises(Exception, match="at least 50"):
         entry(hull100, "propulsion", battery_kwh=100.0, soh_pct=20.0, **base)
+
+
+# -- thrusters from a data sheet (EL2) ----------------------------------------------------------------
+
+T200 = Path(__file__).parent / "data" / "t200-16v.csv"
+
+
+@pytest.fixture(scope="module")
+def usv(tmp_path_factory):
+    """A 2 m Wigley hull: a small USV."""
+    from shipshape.testbodies import Wigley
+
+    d = tmp_path_factory.mktemp("usv")
+    design = d / "usv.sc"
+    with Cad.headless(allow_paths=[d]) as c:
+        c.insert_step(Wigley(L=2000, B=300, T=120, D=300).write_step(d / "usv.step"))
+        c.save(design)
+    with Cad.headless(design=design, allow_paths=[d, PKG]) as c:
+        yield c, design
+
+
+def test_thrusters_match_python(usv, tmp_path):
+    """EL2: the built-in T200 table with two thrusters and a battery gives the numbers of the CLI."""
+    from shipshape.cli import main
+
+    cad, design = usv
+    got = entry(cad, "propulsion", hull=[{"type": "body", "name": "Wigley"}], forward="+X", draft_mm=120.0,
+                speed_first_kn=1, speed_last_kn=5, speed_count=5, drive="thruster", thruster_count=2,
+                power_source="battery", battery_kwh=1.0, pack_v=16.0, draw_chart=True, draw_table=True)
+    out = tmp_path / "usv.json"
+    assert main(["propulsion", str(design), "--hull", "Wigley", "--forward", "+X", "--draft", "0.12",
+                 "--speeds", "1:5:1", "--thruster", str(T200), "--thruster-count", "2", "--battery-kwh", "1",
+                 "--pack-v", "16", "--out", str(out)]) == 0
+    want = json.loads(out.read_text())
+    assert got["drive"] == "thruster" and got["power_source"] == "battery"
+    assert len(got["points"]) == len(want["points"]) == 5
+    for g, w in zip(got["points"], want["points"]):
+        for k in ("speed", "rt", "thrust", "power_w", "pb_kw", "rpm", "load_pct"):
+            if w[k] is None:
+                assert g[k] is None, k
+            else:
+                assert g[k] == pytest.approx(w[k], rel=1e-6), k
+    assert got["points"][-1]["power_w"] is None
+    for g, w in zip(got["energy"]["points"], want["energy"]["points"]):
+        assert g["range_nm"] == pytest.approx(w["range_nm"], rel=1e-6)
+    assert set(got["notes"]) == set(want["notes"])
+    assert got["drawing"]
+
+
+def test_thruster_errors(usv):
+    cad, _ = usv
+    base = dict(hull=[{"type": "body", "name": "Wigley"}], forward="+X", draft_mm=120.0, speed_first_kn=2,
+                speed_last_kn=3, speed_count=2, drive="thruster")
+    with pytest.raises(Exception, match="CSV file name"):
+        entry(cad, "propulsion", thruster_data="file", **base)
+    with pytest.raises(Exception, match="no file|files.read"):  # no export folder granted here
+        entry(cad, "propulsion", thruster_data="file", thruster_file="none.csv", **base)
+    with pytest.raises(Exception, match="not fuel"):
+        entry(cad, "propulsion", fuel_t=0.01, **base)

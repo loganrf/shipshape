@@ -489,3 +489,64 @@ pub fn battery_text(energy: &Value, u: crate::units::Units) -> String {
     }
     out.trim_end().to_string()
 }
+
+// -- thrusters from a data sheet (EL2) ---------------------------------------------------------------
+
+use marinekit_core::thruster::{SAFE_SIDE_NOTE, Thruster, thruster_points};
+
+/// The built-in thruster table: Blue Robotics T200 at 16 V (public performance data, September 2019).
+pub const T200_16V: &str = include_str!("../data/t200-16v.csv");
+
+/// The thruster of a `propulsion` run with `drive` "thruster" (as Python `thruster_inputs`).
+/// `read` gives the text of a CSV file in the export folder.
+pub fn thruster_inputs(p: &Value, read: impl Fn(&str) -> Result<String, PluginError>) -> Result<Thruster, PluginError> {
+    let text = match p["thruster_data"].as_str().unwrap_or("t200_16v") {
+        "t200_16v" => T200_16V.to_string(),
+        _ => {
+            let name = p["thruster_file"].as_str().map(str::trim).filter(|s| !s.is_empty())
+                .ok_or_else(|| crate::invalid("thruster_file", "give the CSV file name in the export folder"))?;
+            if name.contains("..") || name.starts_with('/') {
+                return Err(crate::invalid("thruster_file", "give a file name in the export folder"));
+            }
+            read(name)?
+        }
+    };
+    let count = p["thruster_count"].as_u64().unwrap_or(1) as u32;
+    let v_max = p["thruster_vmax_kn"].as_f64().unwrap_or(7.0);
+    let voltage = p["thruster_volts"].as_f64().filter(|v| *v > 0.0)
+        .or((p["thruster_data"].as_str().unwrap_or("t200_16v") == "t200_16v").then_some(16.0));
+    Thruster::from_csv(&text, v_max, count, voltage, None).map_err(|e| crate::invalid(match e.field {
+        "thruster_table" => "thruster_file", f => f }, e.reason))
+}
+
+/// The thruster points at each resistance row, as JSON, and the notes (as Python `thruster_notes`).
+pub fn thruster_run(rows: &[Value], th: &Thruster, w: f64, t: f64, margin: f64) -> Result<(Vec<Value>, Vec<String>), PluginError> {
+    let rows: Vec<(f64, f64, f64)> = rows.iter().map(|r| (num(&r["speed"]), num(&r["rt"]), num(&r["pe"]))).collect();
+    let pts = thruster_points(&rows, th, w, t, margin).map_err(|e| crate::invalid("thruster_w", e.reason))?;
+    let mut notes = th.notes.clone();
+    if th.speed_table.is_none() {
+        notes.push(SAFE_SIDE_NOTE.to_string());
+    }
+    let slow: Vec<String> = pts.iter().filter(|q| q.power_w.is_none()).map(|q| format!("{}", q.speed)).collect();
+    if !slow.is_empty() {
+        notes.push(format!("the thrusters cannot give the thrust at {} kn", slow.join(", ")));
+    }
+    Ok((pts.iter().map(|q| q.to_json()).collect(), notes))
+}
+
+/// The thruster part of the propulsion note.
+pub fn thruster_text(out: &Value, u: crate::units::Units) -> String {
+    let th = &out["thruster"];
+    let mut s = format!("Thrusters from a data sheet: {} x, {} table points, zero thrust at {} kn (full power).\n",
+                        th["count"], th["points"], th["v_max"]);
+    let (k, _, pu) = u.force_power(out["points"].as_array().into_iter().flatten()
+        .map(|q| q["pb_kw"].as_f64().unwrap_or(0.0)).fold(0.0, f64::max) < 1.0);
+    for q in out["points"].as_array().into_iter().flatten() {
+        match q["pb_kw"].as_f64() {
+            Some(pb) => s.push_str(&format!("{} kn: thrust {:.1} N each, {:.0} W each, {:.0} % load, all {:.3} {pu}\n",
+                                            q["speed"], num(&q["thrust"]) * 1e3, num(&q["power_w"]), num(&q["load_pct"]), pb * k)),
+            None => s.push_str(&format!("{} kn: the thrusters cannot give the thrust\n", q["speed"])),
+        }
+    }
+    s
+}

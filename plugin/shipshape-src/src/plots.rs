@@ -428,8 +428,13 @@ pub fn propulsion(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
     }
     let res = &out["result"];
     let battery = !out["energy"].is_null();
+    // Thrusters from a data sheet (EL2): the points are in `points`, one row per speed.
+    let thr = out["drive"].as_str() == Some("thruster");
     // With a battery (EL1): the battery columns of each speed with the propulsion columns.
-    let mut pts = arr(&res["points"]);
+    let mut pts = arr(if thr { &out["points"] } else { &res["points"] });
+    for q in pts.iter_mut().filter(|q| q["thrust"].is_number()) {
+        q["thrust_n"] = json!(f(&q["thrust"]) * 1e3);
+    }
     if battery {
         let e = arr(&out["energy"]["points"]);
         for q in pts.iter_mut() {
@@ -450,12 +455,17 @@ pub fn propulsion(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
     let n = if charts { 1 + ranged as usize } else { 0 } + tab as usize;
     let mut art = Art::default();
     let mut slots = draw::panels(n).into_iter();
-    let xy = |k: &str| pts.iter().map(|q| [f(&q["speed"]), f(&q[k])]).collect::<Vec<_>>();
+    let xy = |k: &str| pts.iter().filter(|q| q[k].is_number()).map(|q| [f(&q["speed"]), f(&q[k])]).collect::<Vec<_>>();
     if charts {
         let r = slots.next().unwrap();
-        let mut s = vec![Series { label: "PB".into(), points: xy("pb_kw"), kind: "visible", label_at: None },
-                         Series { label: "PD".into(), points: xy("pd_kw"), kind: "thin", label_at: None },
-                         Series { label: "PE".into(), points: xy("pe"), kind: "hidden", label_at: None }];
+        let mut s = if thr {
+            vec![Series { label: "P thrusters".into(), points: xy("pb_kw"), kind: "visible", label_at: None },
+                 Series { label: "PE".into(), points: xy("pe"), kind: "hidden", label_at: None }]
+        } else {
+            vec![Series { label: "PB".into(), points: xy("pb_kw"), kind: "visible", label_at: None },
+                 Series { label: "PD".into(), points: xy("pd_kw"), kind: "thin", label_at: None },
+                 Series { label: "PE".into(), points: xy("pe"), kind: "hidden", label_at: None }]
+        };
         if battery {
             s.insert(0, Series { label: "P batt".into(), points: xy("p_draw_kw"), kind: "visible", label_at: None });
         }
@@ -477,7 +487,11 @@ pub fn propulsion(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
         let c = |h: &str, k: &str, dp: usize| (h.to_string(), col(&pts, k, dp));
         // With a battery, the hull factors and PD give way to the battery columns: a drawing has at
         // most 64 texts (draw::finish).
-        let mut cols = if battery {
+        let mut cols = if thr {
+            // Thrust and power of one thruster, then the power of all.
+            vec![c("V (kn)", "speed", 2), c("T each (N)", "thrust_n", 1), c("P each (W)", "power_w", 0),
+                 c("rpm", "rpm", 0), c("Load (%)", "load_pct", 0), c(&format!("P all ({pu})"), "pb_kw", 1)]
+        } else if battery {
             vec![c("V (kn)", "speed", 2), c("η0", "eta0", 3), c("ηD", "etad", 3), c("rpm", "rpm", 1),
                  c(&format!("PB ({pu})"), "pb_kw", 1)]
         } else {
@@ -499,8 +513,11 @@ pub fn propulsion(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, P
     }
     let screws = if f(&res["count"]) > 1.5 { "twin screw" } else { "single screw" };
     let du = units::load()?;
-    let mut title = format!("Propulsion: {hull}. Holtrop-Mennen (1982), B-series, {screws}: D {}, Z {}, P/D {:.3}, AE/A0 {:.3}.",
-                            du.with_sig(f(&res["D"]), Q::Len, 0), f(&res["Z"]), f(&res["pd"]), f(&res["ear"]));
+    let mut title = if thr {
+        let th = &out["thruster"];
+        format!("Propulsion: {hull}. Thrusters from a data sheet: {} x, zero thrust at {} kn.", th["count"], th["v_max"])
+    } else { format!("Propulsion: {hull}. Holtrop-Mennen (1982), B-series, {screws}: D {}, Z {}, P/D {:.3}, AE/A0 {:.3}.",
+                            du.with_sig(f(&res["D"]), Q::Len, 0), f(&res["Z"]), f(&res["pd"]), f(&res["ear"])) };
     if let Some(c) = out["condition"]["condition"].as_str() {
         title.push_str(&format!(" Condition {c}."));
     }

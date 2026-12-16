@@ -52,6 +52,12 @@ LISTS = {"custom_stations", "waterlines", "buttocks", "bulkheads", "inner_decks"
 # Entries with a dialog hook but no unit choices: Drawing units shows the units that the design has.
 HOOK_ONLY = {"drawing-units"}
 
+# `propulsion` (EL2): the propeller fields or the thruster fields, from the drive (a choice).
+PROPELLER_KEYS = ["screws", "diameter_mm", "blades", "hub_mm", "ear", "pitch_ratio", "rpm", "keller_k", "scale",
+                  "design_speed_kn", "eta_s", "eta_g", "max_power_kw"]
+THRUSTER_KEYS = ["thruster_data", "thruster_file", "thruster_count", "thruster_vmax_kn", "thruster_volts",
+                 "thruster_w", "thruster_t"]
+
 # entry: [(heading, [field, ...]), ...]. RESULTS and AXES are added for the fields they name.
 LAYOUT = {
     "hull-setup": [
@@ -97,7 +103,9 @@ LAYOUT = {
         ("Speeds", ["speed_first_kn", "speed_last_kn", "speed_count", "hull_speed", "cruise_speed_kn", "top_speed_kn", "design_speed_kn"]),
         ("Appendages", ["appendages", "sapp_m2", "k2"]),
         ("Holtrop formulas in place of measured values", ["ie_formula", "s_formula"]),
+        ("Drive", ["drive"]),
         ("Propeller", ["screws", "diameter_mm", "blades", "hub_mm", "ear", "pitch_ratio", "rpm", "keller_k", "scale"]),
+        ("Thrusters from a data sheet", THRUSTER_KEYS),
         ("Engines and drive train", ["max_power_kw", "eta_s", "eta_g", "power_source", "margin_pct"]),
         ("Fuel and range", ["fuel_t", "fuel_tanks", "sfc", "reserve_pct", "aux_kw"]),
         ("Battery and range", ["battery_kwh", "chemistry", "pack_v", "dod_pct", "soh_pct", "temp_factor",
@@ -237,7 +245,9 @@ FUEL_KEYS = ["fuel_t", "fuel_tanks", "sfc", "reserve_pct", "aux_kw"]
 BATTERY_KEYS = ["battery_kwh", "chemistry", "pack_v", "dod_pct", "soh_pct", "temp_factor", "battery_reserve_pct",
                 "c_rate", "peukert", "rated_hours", "eta_bus", "motor_rated_kw", "motor_eta", "ctrl_eta", "hotel_kw"]
 VISIBLE_WHEN = {
-    "propulsion": {**{k: {"field": "power_source", "eq": "fuel"} for k in FUEL_KEYS},
+    "propulsion": {**{k: {"field": "drive", "eq": "propeller"} for k in PROPELLER_KEYS},
+                   **{k: {"field": "drive", "eq": "thruster"} for k in THRUSTER_KEYS if k != "thruster_file"},
+                   "thruster_file": {"field": "thruster_data", "eq": "file"},**{k: {"field": "power_source", "eq": "fuel"} for k in FUEL_KEYS},
                    **{k: {"field": "power_source", "eq": "battery"} for k in BATTERY_KEYS}},
     "drawing-units": {**{k: EXTENTS_SET for k in ["hull", "forward", "up", "length_mm", "height_mm", "show_box"]},
                       **{k: {"field": "extents", "eq": "given"} for k in ["origin_x_mm", "origin_y_mm", "origin_z_mm"]}},
