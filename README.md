@@ -21,7 +21,7 @@ release has one plugin package for each version. See
 analysis. [docs/README.md](docs/README.md) lists all the documents.
 
 v0.7.0: the plugin host layer, the units and the frame are in the shared
-[marinekit](https://github.com/loganrf/marinekit) repository (v0.4.0), which Shipshape and
+[marinekit](https://github.com/loganrf/marinekit) repository (v0.4.1), which Shipshape and
 Subshape use. See [docs/marinekit.md](docs/marinekit.md). Propulsion can be battery-electric:
 range and endurance from a battery, thrusters from a data sheet (built-in Blue Robotics T200),
 planing hulls (Savitsky) and battery sizing for a range or speed, and battery items in the
