@@ -19,6 +19,9 @@ and [Subshape](https://github.com/loganrf/subshape) (submerged craft) share. See
 | Plugin module `note` (0.8.0) | The note kit (`fit`, `show_at`, `result`) is `marinekit_host::note`; the Shipshape note titles and texts are in the Shipshape `note` module | 2 |
 | `shipshape.cfd` (0.8.0) | `marinekit.cfd` | 1 |
 | `plugin/hosts.py`, `plugin/workshop.py`, `plugin/build.sh`, `plugin/package.sh` (0.8.0) | `marinekit.tools.hosts`, `.workshop`, `.package`; the files in `plugin/` call them, with the same commands | tools |
+| Plugin modules `stab`; the cores of `hydro` (`Hull`, `Sums`, `upright`, `row`), `criteria` (`Spline`, `check_set`), `damage` and `loading` (0.8.0, step 2) | `marinekit_host::stab`, `::hydro`, `::criteria`, `::damage`, `::loading`; the Shipshape modules keep the hydrostatic table notes, the IS Code 2.2 set and the weather checks, the 46 CFR 42.20-12 criteria, the `iso12217` key and the note texts | 2 |
+| `shipshape.loading`, `shipshape.assembly` (0.8.0, step 2) | `marinekit.loading`, `marinekit.assembly` (the same module objects) | 2 |
+| The cores of `shipshape.hydrostatics` (the hull and the cut helpers), `shipshape.stability` (equilibrium, GZ, deck edge), `shipshape.damage` (compartments, flooded hull, floodable length) and `shipshape.criteria` (spline, checks, engine) (0.8.0, step 2) | `marinekit.hydrostatics`, `.stability`, `.damage`, `.criteria`; the Shipshape modules import the moved names, so old imports work. They keep the upright table and Bonjean, the KN table and the condition stability, the 46 CFR set and the damage stability of a condition, the IS Code sets and the weather kinds | 2 (criteria: 1) |
 | `.github/workflows/release.yml` jobs (0.8.0) | marinekit `.github/workflows/plugin-release.yml` (a reusable workflow); `release.yml` keeps the triggers | tools |
 
 The plugin keeps its `crate::frame`, `crate::host` (and so on) paths: `lib.rs` re-exports the
@@ -37,8 +40,9 @@ To work on both at once, point the pins at a local clone for the time of the wor
 `path = "../marinekit/crates/marinekit-host"`, `pip install -e ../marinekit[host]`), but never
 commit a path pin.
 
-## Planned for Shipshape 0.8.0, steps 2 and 3
+The Cargo feature `host-0-65` of the plugin turns on the same feature of `marinekit-host` (the
+inclined cut of `stab`).
 
-The waterplane cut, equilibrium and
-GZ core, criteria, loading, damage core, booklet, compare and the Python `assembly` move to
-marinekit. See the Subshape specification.
+## Planned for Shipshape 0.8.0, step 3
+
+The booklet PDF, compare and the shared drawing parts move to marinekit.

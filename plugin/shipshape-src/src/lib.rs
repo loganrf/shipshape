@@ -42,6 +42,10 @@ pub use marinekit_host::{assembly, draw, fonts, frame, host, invalid, mesh, pdf,
 // Moved to marinekit in Shipshape 0.8.0 (step 1). `extents`, `tables`, `dialog` and `note` stay
 // as Shipshape modules that keep the Shipshape names and texts.
 pub use marinekit_host::{cfd, files};
+// Moved to marinekit in step 2 (the floating core). `hydro`, `criteria`, `damage` and `loading`
+// stay as Shipshape modules for the hydrostatic table notes, the IS Code and 46 CFR sets and the
+// note texts.
+pub use marinekit_host::stab;
 
 pub mod bonjean;
 pub mod booklet;
@@ -63,7 +67,6 @@ pub mod resistance;
 pub mod lightship;
 pub mod planing;
 pub mod sheets;
-pub mod stab;
 pub mod tables;
 pub mod weather;
 
