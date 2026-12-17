@@ -3,15 +3,17 @@
 //! table, the tank tables, the loading conditions, one sheet for each condition (GZ curve and
 //! criteria) and, when asked, the damage cases. Each sheet is the drawing of its own entry, made
 //! on a sheet of one booklet drawing (`draw::book_begin`); the drawing is then written as a PDF
-//! to the plugin's export folder.
+//! to the plugin's export folder. The PDF writer and `wrap` are in marinekit
+//! (`marinekit_host::booklet`, Shipshape 0.8.0).
 
 use serde_json::{Value, json};
 
 use crate::draw::{self, Art, CAP, CAP_SMALL, Rect, table};
-use crate::host::{self, call, num};
+use crate::host::{self, num};
 use crate::hydro::Hull;
 use crate::units::{self, Q};
-use crate::{PluginError, control, export, invalid, loading, pdf, plots};
+use crate::{PluginError, control, export, invalid, loading, plots};
+use marinekit_host::booklet::wrap;
 
 /// The name of the booklet drawing.
 pub const BOOKLET: &str = "Shipshape stability booklet";
@@ -134,26 +136,8 @@ pub fn make(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
     })();
     let (sheets, texts) = draw::book_end();
     let mut out = result?;
-    // The PDF: each sheet as SVG text with its texts taken off (a sheet's text outlines can be
-    // more than the 1 MiB of a command result), then as a page with the texts as PDF text.
-    let mut pages = Vec::new();
-    let mut glyphs = pdf::Glyphs::default();
-    for (i, sh) in sheets.iter().enumerate() {
-        control::progress(0.95 + 0.05 * i as f32 / sheets.len() as f32, "PDF");
-        let mine: Vec<&draw::BookText> = texts.iter().filter(|t| t.sheet == *sh).collect();
-        for t in &mine {
-            call("drawing.symbol.placed.delete", json!({"placement": t.placement}))?;
-        }
-        let r = call("drawing.export", json!({"sheet": sh, "format": "svg"}));
-        for t in &mine {
-            call("drawing.symbol.place", json!({"symbol": t.symbol, "anchor": {"sheet": sh}, "at": [0.0, 0.0]}))?;
-        }
-        let r = r?;
-        let svg = r["svg"].as_str().ok_or_else(|| PluginError::Trap("drawing.export gave no SVG".into()))?;
-        let pieces: Vec<Value> = mine.iter().flat_map(|t| t.pieces.iter().cloned()).collect();
-        pages.push(pdf::page(svg, &mut glyphs, &pieces).map_err(|e| PluginError::Trap(format!("sheet {}: {e}", i + 1)))?);
-    }
-    let bytes = pdf::document(&pages, &glyphs, &format!("Stability booklet: {label}"));
+    // The PDF (`marinekit_host::booklet::book_pdf`).
+    let (bytes, n_pages) = marinekit_host::booklet::book_pdf(&sheets, &texts, &format!("Stability booklet: {label}"))?;
     let path = format!("{stem}.pdf");
     let write = p["write_files"].as_bool().unwrap_or(true);
     if write {
@@ -161,7 +145,7 @@ pub fn make(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
     }
     out["file"] = json!(path);
     out["written"] = json!(write);
-    out["pages"] = json!(pages.len());
+    out["pages"] = json!(n_pages);
     out["bytes"] = json!(bytes.len());
     out["sheets"] = json!(sheets);
     Ok(out)
@@ -274,21 +258,4 @@ fn damage_sheet(damage: &[Value], label: &str) -> Result<(), PluginError> {
     }
     draw::publish("Shipshape damage cases", &title, art)?;
     Ok(())
-}
-
-/// Words in lines of `width` characters at most.
-fn wrap(text: &str, width: usize) -> Vec<String> {
-    let mut out = vec![String::new()];
-    for w in text.split_whitespace() {
-        let last = out.last_mut().unwrap();
-        if !last.is_empty() && last.chars().count() + 1 + w.chars().count() > width {
-            out.push(w.to_string());
-        } else {
-            if !last.is_empty() {
-                last.push(' ');
-            }
-            last.push_str(w);
-        }
-    }
-    out
 }
