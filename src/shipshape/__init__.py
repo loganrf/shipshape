@@ -13,7 +13,7 @@ from .loading import Condition, Item, Loading, Tank
 from .stability import condition_stability, equilibrium, gz_curve, kn_table
 from .waterlines import waterline_range
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 
 __all__ = ["AxisMap", "Cad", "CadError", "Condition", "Hull", "Item", "Loading", "PlaneSet", "Principal", "Row",
            "Tank", "bonjean", "condition_stability", "equilibrium", "gz_curve", "kn_table", "setup", "update", "upright",
