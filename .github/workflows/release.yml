@@ -9,6 +9,8 @@ name: release
 # - A manual run with no tag, and a pull request that changes the build files or the version, only build:
 #   the package is a workflow artifact.
 # <version> is the version in plugin/shipshape/plugin.json. The tag must agree with it.
+# The jobs are in marinekit (.github/workflows/plugin-release.yml, Shipshape 0.8.0). Keep its ref
+# the same as the marinekit pin of pyproject.toml.
 
 on:
   push:
@@ -23,6 +25,7 @@ on:
       - plugin/shipshape/plugin.json
       - plugin/workshop.py
       - solidcraft-workshop.json
+      - pyproject.toml
   workflow_dispatch:
     inputs:
       tag:
@@ -34,113 +37,11 @@ permissions:
   contents: read
 
 jobs:
-  version:
-    name: version, tag and SolidCraft versions
-    runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.version.outputs.tag }}
-      version: ${{ steps.version.outputs.version }}
-      hosts: ${{ steps.version.outputs.hosts }}
-      newest: ${{ steps.version.outputs.newest }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Version and tag
-        id: version
-        env:
-          INPUT_TAG: ${{ github.event.inputs.tag }}
-        run: |
-          version="$(python3 -c "import json; print(json.load(open('plugin/shipshape/plugin.json'))['version'])")"
-          tag=""
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then tag="$GITHUB_REF_NAME"; fi
-          if [ -n "${INPUT_TAG:-}" ]; then tag="$INPUT_TAG"; fi
-          if [ -n "$tag" ] && [ "$tag" != "v$version" ]; then
-            echo "::error::The tag $tag does not agree with the plugin version $version (plugin/shipshape/plugin.json). Use the tag v$version, or change the version first."
-            exit 1
-          fi
-          python3 plugin/hosts.py check
-          python3 plugin/workshop.py check
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "newest=$(python3 plugin/hosts.py newest)" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "hosts=$(python3 plugin/hosts.py matrix)" >> "$GITHUB_OUTPUT"
-
-  package:
-    name: plugin package (SolidCraft ${{ matrix.host.minor }})
-    needs: version
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: true
-      matrix:
-        host: ${{ fromJSON(needs.version.outputs.hosts) }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/solidcraft
-          key: solidcraft-cli-${{ runner.os }}-${{ matrix.host.solidcraft }}
-      - run: rustup target add wasm32-unknown-unknown
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: wasm-tools
-      - run: plugin/package.sh "${{ matrix.host.solidcraft }}"
-      - run: pip install -e '.[test]' "solidcraft==${{ matrix.host.pip }}"
-      - name: Test cases of the plugin
-        run: solidcraft plugin test plugin/shipshape --require-cases
-      - name: Name and check the package
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          HOST: ${{ matrix.host.minor }}
-          NEWEST: ${{ needs.version.outputs.newest == matrix.host.solidcraft }}
-        run: |
-          mkdir release
-          name="shipshape-plugin-$VERSION-solidcraft-$HOST.zip"
-          cp "plugin/dist/shipshape-solidcraft-$HOST.zip" "release/$name"
-          solidcraft plugin check "release/$name"
-          (cd release && sha256sum "$name" > "$name.sha256")
-          if [ "$NEWEST" = "true" ]; then
-            # The Workshop and update-check package: the same zip, named <id>-<version>.zip.
-            cp "release/$name" "release/shipshape-$VERSION.zip"
-            (cd release && sha256sum "shipshape-$VERSION.zip" > "shipshape-$VERSION.zip.sha256")
-            python3 plugin/workshop.py check-release release
-          fi
-          cat release/*.sha256
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shipshape-plugin-${{ needs.version.outputs.version }}-solidcraft-${{ matrix.host.minor }}
-          path: release/
-          if-no-files-found: error
-
-  publish:
-    name: GitHub release
-    needs: [version, package]
-    if: needs.version.outputs.tag != ''
-    runs-on: ubuntu-latest
+  release:
+    uses: loganrf/marinekit/.github/workflows/plugin-release.yml@v0.4.0
+    with:
+      plugin: shipshape
+      title: Shipshape
+      tag: ${{ github.event.inputs.tag }}
     permissions:
       contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: shipshape-plugin-${{ needs.version.outputs.version }}-solidcraft-*
-          merge-multiple: true
-          path: release
-      - name: Make the release, or put the files on the release that is there
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.version.outputs.tag }}
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          ls release
-          python3 plugin/workshop.py check-release release
-          hosts="$(ls release/*-solidcraft-*.zip | sed -E 's/.*-solidcraft-([0-9.]+)\.zip/\1/' | paste -sd, - | sed 's/,/, /g')"
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" release/* --clobber
-          else
-            gh release create "$TAG" release/* --target "$GITHUB_SHA" \
-              --title "Shipshape plugin $VERSION" --generate-notes \
-              --notes "Install: take the package for your SolidCraft version ($hosts): shipshape-plugin-$VERSION-solidcraft-<your major.minor>.zip. For a SolidCraft version between two of these, take the older one. shipshape-$VERSION.zip is the package for the newest of these versions (the SolidCraft Workshop and SolidCraft's update check use it). In SolidCraft, open File › Plugins…, click Install plugin… and select the package. The README has the steps for the command line."
-          fi

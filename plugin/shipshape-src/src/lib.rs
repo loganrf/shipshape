@@ -38,11 +38,13 @@
 
 pub use marinekit_host::{craft, exports};
 // The shared host layer (marinekit layer 2): these modules keep their `crate::` paths.
-pub use marinekit_host::{assembly, draw, fonts, frame, host, invalid, mesh, note, pdf, units};
+pub use marinekit_host::{assembly, draw, fonts, frame, host, invalid, mesh, pdf, units};
+// Moved to marinekit in Shipshape 0.8.0 (step 1). `extents`, `tables`, `dialog` and `note` stay
+// as Shipshape modules that keep the Shipshape names and texts.
+pub use marinekit_host::{cfd, files};
 
 pub mod bonjean;
 pub mod booklet;
-pub mod cfd;
 pub mod compare;
 pub mod criteria;
 pub mod damage;
@@ -53,6 +55,7 @@ pub mod hull;
 pub mod hydro;
 pub mod iso;
 pub mod lines;
+pub mod note;
 pub mod loading;
 pub mod plots;
 pub mod propulsion;
@@ -66,7 +69,7 @@ pub mod weather;
 
 use craft::host::limits;
 use craft::plugin::types::PluginError;
-use craft::plugin::{commands, control};
+use craft::plugin::control;
 use exports::craft::plugin::entry::Guest;
 use serde_json::{Value, json};
 

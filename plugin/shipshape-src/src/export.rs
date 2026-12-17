@@ -7,28 +7,13 @@
 
 use serde_json::{Value, json};
 
-use crate::craft::plugin::files;
 use crate::hydro::{self, Hull, ON_PLANE};
 use crate::mesh::{self, Mesh};
 use crate::frame::V3;
 use crate::{PluginError, host, invalid};
 
-/// The name of the folder grant in the manifest.
-pub const GRANT: &str = "exports";
-
-/// Writes a file in the approved folder. `path` is relative to it.
-pub fn write(path: &str, data: &[u8]) -> Result<(), PluginError> {
-    files::write_file(GRANT, path, data)
-}
-
-/// A file name stem from the form: letters, digits, `-` and `_` only.
-pub fn stem(p: &Value, default: &str) -> Result<String, PluginError> {
-    let s = p["name"].as_str().map(str::trim).filter(|s| !s.is_empty()).unwrap_or(default);
-    if s.len() > 64 || !s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-        return Err(invalid("name", "use at most 64 letters, digits, - and _ for the file name"));
-    }
-    Ok(s.to_string())
-}
+// The folder grant, `write` and `stem` are in marinekit (`marinekit_host::files`, Shipshape 0.8.0).
+pub use crate::files::{GRANT, stem, write};
 
 /// The mesh of the hull (or of its port half), in model mm, and the chord tolerance used.
 /// The half is the part with y ≥ 0 in the ship frame, closed on the centreplane.

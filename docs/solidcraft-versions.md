@@ -24,6 +24,10 @@ Rule 1 starts with 0.4.1. For 0.4.1 there are only 2 versions: 0.62 (week of 7 D
 
 ## Plugin packages
 
+Since Shipshape 0.8.0 the code of `plugin/hosts.py`, `plugin/build.sh`, `plugin/package.sh` and
+`plugin/workshop.py` is in marinekit (`marinekit.tools`, docs/marinekit.md). The commands are the
+same; they need the marinekit package (`pip install -e '.[test]'` installs it).
+
 `plugin/package.sh <version>` builds the package for one version of `hosts.json`:
 `plugin/dist/shipshape-solidcraft-<major.minor>.zip`. `plugin/package.sh --all` builds all of
 them. The packages are different in these two items:

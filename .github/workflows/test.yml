@@ -17,6 +17,11 @@ jobs:
       oldest: ${{ steps.hosts.outputs.oldest }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      # plugin/hosts.py calls marinekit.tools (Shipshape 0.8.0): the marinekit of the pin, alone.
+      - run: pip install --no-deps "$(python3 -c "import tomllib; d = tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']; print(next(x for x in d if x.startswith('marinekit')).replace('[host]', ''))")"
       - id: hosts
         run: |
           python3 plugin/hosts.py check
@@ -99,8 +104,8 @@ jobs:
         with:
           tool: wasm-tools
       - run: cargo test --lib --manifest-path plugin/shipshape-src/Cargo.toml
-      - run: plugin/package.sh "${{ matrix.host.solidcraft }}"
       - run: pip install -e '.[test]' "solidcraft==${{ matrix.host.pip }}"
+      - run: plugin/package.sh "${{ matrix.host.solidcraft }}"
       - name: Test cases and package check
         run: |
           solidcraft plugin test plugin/shipshape --require-cases
