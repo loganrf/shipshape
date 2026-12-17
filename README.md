@@ -11,7 +11,7 @@ shipshape does naval architecture on the exact B-rep of a SolidCraft design. It 
 prototype (phases 1 and 2) of the SolidCraft marine architecture plugin. The specification is the
 "SolidCraft marine architecture plugin: specification and feasibility" document.
 
-**Supported SolidCraft versions:** 0.62 and 0.66 (Shipshape 0.7.0). Shipshape supports at least
+**Supported SolidCraft versions:** 0.62 and 0.66 (Shipshape 0.8.0). Shipshape supports at least
 one SolidCraft version from each of the last 3 weeks, and at most 3 versions at a time. Each
 release has one plugin package for each version. See
 [docs/solidcraft-versions.md](docs/solidcraft-versions.md).
@@ -20,8 +20,14 @@ release has one plugin package for each version. See
 [docs/analyses.md](docs/analyses.md) gives the inputs, outputs, method and limits of each
 analysis. [docs/README.md](docs/README.md) lists all the documents.
 
+v0.8.0: more common code is in marinekit (v0.4.2): the extents, tables, dialog units, CFD case
+writer and the build and release tools (step 1); the floating core, that is the hydrostatics,
+equilibrium, GZ, criteria engine, damage and loading (step 2); and the booklet PDF, the compare
+and the stability, loading and tank drawings (step 3). Old imports and commands still work. A
+failed cut analysis now puts the model back. SolidCraft 0.66 replaces 0.65.
+
 v0.7.0: the plugin host layer, the units and the frame are in the shared
-[marinekit](https://github.com/loganrf/marinekit) repository (v0.4.1), which Shipshape and
+[marinekit](https://github.com/loganrf/marinekit) repository, which Shipshape and
 Subshape use. See [docs/marinekit.md](docs/marinekit.md). Propulsion can be battery-electric:
 range and endurance from a battery, thrusters from a data sheet (built-in Blue Robotics T200),
 planing hulls (Savitsky) and battery sizing for a range or speed, and battery items in the

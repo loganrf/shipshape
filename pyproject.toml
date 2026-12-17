@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "shipshape"
-version = "0.7.0"
+version = "0.8.0"
 description = "Naval architecture for SolidCraft: hull form setup, hydrostatics and intact stability (Python prototype of the SolidCraft marine plugin)"
 readme = "README.md"
 license = "MIT"
@@ -12,7 +12,7 @@ requires-python = ">=3.10"
 dependencies = [
     "solidcraft>=0.62,<0.67",
     "numpy>=1.24",
-    "marinekit[host] @ git+https://github.com/loganrf/marinekit@v0.4.1",
+    "marinekit[host] @ git+https://github.com/loganrf/marinekit@v0.4.2",
 ]
 
 [project.optional-dependencies]

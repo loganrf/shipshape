@@ -1,6 +1,6 @@
 # The SolidCraft Workshop listing
 
-As of 16 Dec 2026 (Shipshape 0.7.0, SolidCraft 0.62 and 0.66).
+As of 17 Dec 2026 (Shipshape 0.8.0, SolidCraft 0.62 and 0.66).
 
 The [SolidCraft Workshop](https://workshop.solidcraft.io) is the community catalog of SolidCraft
 models and plugins. SolidCraft reads its signed index, and its **Open in SolidCraft** button

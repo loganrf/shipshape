@@ -1,6 +1,6 @@
 # marinekit: the code that Shipshape shares
 
-As of 16 Dec 2026 (Shipshape 0.8.0, in work).
+As of 17 Dec 2026 (Shipshape 0.8.0, marinekit v0.4.2).
 
 [marinekit](https://github.com/loganrf/marinekit) holds the code that Shipshape (surface craft)
 and [Subshape](https://github.com/loganrf/subshape) (submerged craft) share. See its
