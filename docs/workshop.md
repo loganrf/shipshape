@@ -73,7 +73,12 @@ repository can list it.
 
 1. Set the version (plugin/README.md, Releases) and run `python3 plugin/workshop.py apply`.
 2. Merge, then push the tag `v<version>`. The release workflow checks the listing
-   (`workshop.py check`) and the release files (`workshop.py check-release`).
+   (`workshop.py check`) and the release files (`workshop.py check-release`), then makes the
+   release with all its files in one step. Do not make the release by hand on GitHub: a release
+   made by hand is published before the workflow attaches the files (about 2 to 3 minutes), and
+   if the Workshop reads it in that time it shows "shipshape-<version>.zip is not an asset of the
+   GitHub release" (this occurred for v0.7.0). If it occurs, click **Refresh from GitHub** after
+   the release workflow is complete.
 3. About every 30 minutes the Workshop reads the latest release and lists the new version. To do
    it at once, click **Refresh from GitHub** on the item page. A change of the pictures, summary or
    description with no new version also needs **Refresh from GitHub**.
