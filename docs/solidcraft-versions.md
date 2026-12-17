@@ -1,6 +1,6 @@
 # SolidCraft versions
 
-As of 16 Dec 2026 (Shipshape 0.7.0). Shipshape supports SolidCraft 0.62 and 0.65.
+As of 16 Dec 2026 (Shipshape 0.7.0). Shipshape supports SolidCraft 0.62 and 0.66.
 
 SolidCraft makes a new release almost every day. Shipshape supports a small set of these
 versions. For each supported version, the release has one plugin package.
@@ -15,7 +15,7 @@ versions. For each supported version, the release has one plugin package.
    and 3 and the file format. `tests/test_hosts.py` does the same checks in pytest.
 4. The Python package (`pyproject.toml`) allows each supported version:
    `solidcraft>=<oldest minor>,<<newest minor + 1>`. `SOLIDCRAFT_VERSIONS` in
-   `src/shipshape/cad.py` lists the same versions. The note near the top of the README names
+   `marinekit.cad` (also `shipshape.cad`) lists the same versions. The note near the top of the README names
    them. `tests/test_hosts.py` checks all three.
 
 Rule 1 starts with 0.4.1. For 0.4.1 there are only 2 versions: 0.62 (week of 7 Dec) and 0.64
@@ -76,7 +76,9 @@ Do these steps each week, after the first SolidCraft release of the week:
    first. If the fix is not the same for all versions, put it behind a Cargo feature (see above).
 2. Add the new version to the end of `plugin/hosts.json`, with its PyPI release date.
 3. If `hosts.json` now has 4 versions, remove the first (oldest) one.
-4. Change the pin in `pyproject.toml`, `SOLIDCRAFT_VERSIONS` in `src/shipshape/cad.py`, and the
+4. In marinekit, change `SOLIDCRAFT_VERSIONS` in `src/marinekit/cad.py`, the `host` extra pin in
+   its `pyproject.toml` and the matrix of its `.github/workflows/test.yml`. Then pin Shipshape to
+   that marinekit. Change the `solidcraft` pin in `pyproject.toml` and the
    "Supported SolidCraft versions" note near the top of the README. Run
    `python3 plugin/workshop.py apply`: `min_app_version` in `solidcraft-workshop.json` is the
    newest version ([workshop.md](workshop.md)).
@@ -124,3 +126,22 @@ package for 0.65 is built with the Cargo feature `host-0-65`: its `stab-gz`, `kn
 `damage-stability` cut the whole hull (`PRE_SPLIT` in `plugin/shipshape-src/src/stab.rs`).
 The 0.62 package is not changed. When 0.62 leaves `hosts.json`, try the whole-hull cut on all
 versions and remove the feature.
+
+## Test results for 0.66
+
+16 Dec 2026, headless `solidcraft-cli` on Linux x86_64. SolidCraft 0.66.0 came out on
+16 Dec 2026 (PyPI), in the same week as 0.65.0. Rule 2 keeps one version for each week, so 0.66
+replaces 0.65. A SolidCraft 0.65 user installs the 0.62 package.
+
+| SolidCraft | Plugin test cases | pytest |
+| --- | --- | --- |
+| 0.62.0 | 43 of 43 pass | CI |
+| 0.66.0 | 43 of 43 pass | CI |
+
+0.66 still refuses the inclined waterplane cut of the half hull (the same `BSplineCurve::trim`
+error as 0.65 on `tests/test_plugin.py::test_100ft_hull_gz`, without the feature). Thus the 0.66
+package is also built with `host-0-65`. With the feature, the test passes.
+
+`marinekit.cad.SOLIDCRAFT_VERSIONS` is in marinekit since Shipshape 0.8.0, so a change of the
+supported versions also changes marinekit (the list, its `host` extra pin and its CI matrix).
+`tests/test_hosts.py` fails if marinekit and `hosts.json` do not agree.

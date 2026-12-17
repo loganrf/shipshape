@@ -1,6 +1,6 @@
 # The SolidCraft Workshop listing
 
-As of 16 Dec 2026 (Shipshape 0.7.0, SolidCraft 0.62 and 0.65).
+As of 16 Dec 2026 (Shipshape 0.7.0, SolidCraft 0.62 and 0.66).
 
 The [SolidCraft Workshop](https://workshop.solidcraft.io) is the community catalog of SolidCraft
 models and plugins. SolidCraft reads its signed index, and its **Open in SolidCraft** button
@@ -32,7 +32,7 @@ review by the SolidCraft team. See <https://workshop.solidcraft.io/about>.
 | `id`, `name`, `kind`, `summary` (4 to 160 characters), `category`, at most 10 `tags` | `shipshape`, `Shipshape`, `plugin`, category `other` (no category fits naval architecture better). |
 | `version` is `major.minor.patch` and the tag `v<version>` exists | `version` = `plugin.json` version (`workshop.py apply`). The release workflow makes the tag. |
 | `licence` is on the list and agrees with the licence file | `MIT`, as `LICENSE`. |
-| `min_app_version` | The newest SolidCraft in `plugin/hosts.json` (0.65.0), because the listed package is the package for that version. |
+| `min_app_version` | The newest SolidCraft in `plugin/hosts.json` (0.66.0), because the listed package is the package for that version. |
 | `permissions`: `files:read`, `files:write`, `commands:<group>`; no network | From `plugin.json`: the `exports` folder (read and write) and the command families that the plugin calls. No network. |
 | Exactly one `package` file, a `.zip`, a release asset with the sha256 that GitHub lists | The release asset `shipshape-<version>.zip` (see below). GitHub lists a digest for each asset. |
 | At least one `image` (a plugin has no other cover); PNG, JPEG, GIF or WebP, not SVG, 10 MB or less, in the repository at the tag | The cover and 8 sheet captures, all PNG, under 0.3 MB each. |
