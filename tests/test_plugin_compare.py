@@ -93,7 +93,7 @@ def test_v11_in_the_plugin(cad, barge):
     entry(cad, "baseline", name="Concept", hull=[{"type": "body", "name": "Moulded hull"}], forward="+X",
           heel_max_deg=60, heel_step_deg=10)
     before = sorted(cad.measure())
-    res = entry(cad, "baseline-compare", forward="+X")
+    res = entry(cad, "baseline", action="compare", forward="+X")
     c = res["compare"]
     assert c["flags"] == 0 and c["hull_changed"] is False
     assert abs(c["lightship"]["change"]) < 1e-9
@@ -111,7 +111,7 @@ def test_compare_agrees_with_python(cad, barge):
     put_loading(cad, data)
     entry(cad, "baseline", name="Light", hull=[{"type": "body", "name": "Moulded hull"}], forward="+X",
           heel_max_deg=60, heel_step_deg=10)
-    got = entry(cad, "baseline-compare", baseline="Light", forward="+X", draft_mm=10.0)["compare"]
+    got = entry(cad, "baseline", action="compare", baseline="Light", forward="+X", draft_mm=10.0)["compare"]
     base = save_baseline(cad, Hull(bodies=["Moulded hull"]), data, "Light", heels=HEELS)
     want = compare(cad, base, barge, barge.hull(), {"draft_m": 0.01}).as_dict()
     assert got["flags"] == want["flags"] > 0
@@ -136,11 +136,11 @@ def test_import_list_remove(cad, barge):
     base = save_baseline(cad, Hull(bodies=["Moulded hull"]), data, "From Python", heels=HEELS).as_dict()
     res = entry(cad, "baseline", name="Python run", action="import", data=json.dumps(base))
     assert res["baseline"]["name"] == "Python run" and "Python run" in res["baselines"]
-    res = entry(cad, "baseline-compare", baseline="Python run", forward="+X")
+    res = entry(cad, "baseline", action="compare", baseline="Python run", forward="+X")
     assert res["compare"]["flags"] == 0
     entry(cad, "baseline", name="Python run 2", action="import", data=json.dumps(base))
     with pytest.raises(Exception, match="give the baseline name"):
-        entry(cad, "baseline-compare", forward="+X")          # more than one baseline
+        entry(cad, "baseline", action="compare", forward="+X")          # more than one baseline
     for name in ("Python run", "Python run 2"):
         assert entry(cad, "baseline", name=name, action="remove")["done"] == "removed"
     assert entry(cad, "baseline", action="list")["baselines"] == before
@@ -156,7 +156,7 @@ def test_envelope_from_plates_and_crew_only(cad, barge):
     entry(cad, "baseline", name="Concept", hull=[{"type": "body", "name": "Moulded hull"}], forward="+X",
           heel_max_deg=60, heel_step_deg=10)
     before = sorted(cad.measure())
-    c = entry(cad, "baseline-compare", baseline="Concept", envelope_from="Hull structure", forward="+X")["compare"]
+    c = entry(cad, "baseline", action="compare", baseline="Concept", envelope_from="Hull structure", forward="+X")["compare"]
     assert c["hull_changed"] is False and c["flags"] == 0
     assert sorted(cad.measure()) == before
 
@@ -174,7 +174,7 @@ def test_export_and_report_files(home, package, tmp_path):
         res = plug.run("baseline", name="Concept", action="export")
         assert res["file"] == "baseline-Concept.json"
         Baseline.from_dict(json.loads((out / "baseline-Concept.json").read_text()))
-        res = plug.run("baseline-compare", baseline="Concept", forward="+X", write_report=True)
+        res = plug.run("baseline", action="compare", baseline="Concept", forward="+X", write_report=True)
         assert res["files"] == ["compare-Concept.md", "compare-Concept.json"]
         text = (out / "compare-Concept.md").read_text()
         assert text.startswith('# Compare with baseline "Concept"') and "| Hull structure | modelled |" in text

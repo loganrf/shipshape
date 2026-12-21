@@ -1,7 +1,8 @@
 {
-  "entry": "weight-item",
+  "entry": "loading-item",
   "design": "barge-loading.sc",
   "params": {
+    "kind": "weight",
     "name": "Crew",
     "group": "deadweight",
     "mass_t": 1.2,

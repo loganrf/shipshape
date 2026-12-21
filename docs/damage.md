@@ -9,10 +9,10 @@ D2) and in the plugin (D3).
 
 | Entry | Does |
 | --- | --- |
-| `compartment` | Adds, changes or removes a compartment in the loading data, and puts it in damage cases |
+| `loading-item` (kind **Compartment**; before v0.9.0 the entry `compartment`) | Adds, changes or removes a compartment in the loading data, and puts it in damage cases |
 | `damage-stability` | Analysis **Damage case**: as `shipshape damage` for one case. Analysis **Floodable length curve**: as `shipshape floodable` for one permeability |
 
-SolidCraft allows 32 entries in a plugin, so the damage cases are a field of `compartment` and
+SolidCraft allows 32 entries in a plugin, so the damage cases are a field of the compartment (`loading-item`) and
 the floodable length is an analysis of `damage-stability`. The fields are in
 [plugin/README.md](../plugin/README.md#damage-fields-v050). The plugin margin line uses the
 deck edge at 11 stations (Python: 21).

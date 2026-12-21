@@ -56,8 +56,6 @@
     "name": {"type": "string", "title": "Name", "description": "A new name adds one; the name of one that is there changes it."},
     "remove": {"type": "boolean", "title": "Remove it", "default": false, "description": "Take the entry with this name out of the loading data."},
     "group": {"type": "string", "title": "Group", "default": "lightship", "oneOf": [{"const": "lightship", "title": "Lightship"}, {"const": "deadweight", "title": "Deadweight"}]},
-    "one_body": {"type": "array", "title": "Body (optional)", "description": "A body whose material gives the mass and centre. A mass typed below takes the place of the material's.", "minItems": 0, "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
-    "tank_body": {"type": "array", "title": "Tank body (or give a box)", "description": "A closed body that is the tank's inside.", "minItems": 0, "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
     "mass_t": {"type": "number", "title": "Mass", "minimum": 0, "unit": "t"},
     "lcg_item": {"type": "number", "title": "LCG from AP", "unit": "m"},
     "tcg_item": {"type": "number", "title": "TCG (+ to port)", "unit": "m"},
@@ -82,7 +80,6 @@
     "roll_period": {"type": "number", "title": "Roll period (0: the 2.3.4 formula)", "default": 0, "minimum": 0, "unit": "s"},
     "windage_area": {"type": "number", "title": "Lateral area above the water", "minimum": 0, "unit": "m²", "description": "The side area of the item, as seen from abeam."},
     "windage_z": {"type": "number", "title": "Centre of the area above the baseline", "unit": "m"},
-    "windage_name": {"type": "string", "title": "Name (for example Wheelhouse, Mast, Sail)", "description": "A new name adds an item; the name of one that is there changes it."},
     "file_stem": {"type": "string", "title": "File name (no extension)", "default": "hull", "maxLength": 64},
     "stl_units": {"type": "string", "title": "STL units", "default": "m", "oneOf": [{"const": "m", "title": "Metres"}, {"const": "mm", "title": "Millimetres"}]},
     "half": {"type": "boolean", "title": "Half hull (port side, closed on the centreplane)", "default": false},
@@ -194,7 +191,7 @@
     "as_keep": {"type": "boolean", "title": "Keep the envelope body in the design", "default": false},
     "as_save": {"type": "boolean", "title": "Put the weight groups in the loading data as lightship items", "default": false},
     "bl_name": {"type": "string", "title": "Baseline name", "maxLength": 64, "description": "Save: a new name adds a baseline; a name that is there replaces it."},
-    "bl_action": {"type": "string", "title": "Action", "default": "save", "oneOf": [{"const": "save", "title": "Save: run the conditions now and keep the result"}, {"const": "import", "title": "Import: the baseline JSON below"}, {"const": "export", "title": "Export: write the baseline JSON to the export folder"}, {"const": "remove", "title": "Remove the baseline"}, {"const": "list", "title": "List the baselines"}]},
+    "bl_action": {"type": "string", "title": "Action", "default": "save", "oneOf": [{"const": "save", "title": "Save: run the conditions now and keep the result"}, {"const": "import", "title": "Import: the baseline JSON below"}, {"const": "export", "title": "Export: write the baseline JSON to the export folder"}, {"const": "remove", "title": "Remove the baseline"}, {"const": "list", "title": "List the baselines"}, {"const": "compare", "title": "Compare: run the conditions on the assembly and show the changes"}]},
     "bl_conditions": {"type": "string", "title": "Loading conditions (names, separated by ;; empty: all)", "default": ""},
     "bl_criteria": {"type": "string", "title": "Criteria", "default": "is2008-2.2", "oneOf": [{"const": "is2008-2.2", "title": "IMO 2008 IS Code, Part A, 2.2"}, {"const": "is2008-general", "title": "IMO 2008 IS Code, Part A, 2.2 and 2.3 (weather)"}]},
     "bl_data": {"type": "string", "title": "Baseline JSON (for Import)", "default": ""},
@@ -238,7 +235,6 @@
     "cf_design": {"type": "number", "title": "Design speed for the mesh study (0: the middle speed)", "unit": "kn", "default": 0, "minimum": 0},
     "cf_hull_optional": {"type": "array", "title": "Hull (Make the case: the hull to mesh; Read the results: optional, for Holtrop at the same speeds)", "description": "The closed hull body (or bodies). Leave it empty to use the bodies with the role envelope or appendage.", "minItems": 0, "maxItems": 8, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
     "draw_cf_chart": {"type": "boolean", "title": "Drawing: resistance chart (CFD and Holtrop)", "default": false},
-    "comp_body": {"type": "array", "title": "Compartment body (or give a box)", "description": "A closed body inside the hull that is the compartment.", "minItems": 0, "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
     "permeability": {"type": "number", "title": "Permeability μ (0 to 1)", "default": 0.95, "minimum": 0.01, "maximum": 1},
     "damage_case_name": {"type": "string", "title": "Damage case (or one compartment name)", "default": ""},
     "floodable_centres": {"type": "string", "title": "Compartment centres (m from AP, separated by commas; blank: 9 equal steps)", "default": ""},
@@ -246,10 +242,8 @@
     "damage_heel_max": {"type": "number", "title": "Last heel (to the side of the list)", "default": 60, "minimum": 0, "maximum": 90, "unit": "°"},
     "lcg_floodable": {"type": "number", "title": "LCG from AP (when no loading condition)", "unit": "m"},
     "weight_group": {"type": "string", "title": "Weight group (for a compare with an assembly)", "default": "", "maxLength": 40},
-    "item_battery": {"type": "boolean", "title": "Battery pack (weight group battery)", "default": false, "description": "The item is a battery pack: its weight group is battery. Propulsion can then take the battery energy from its mass, an arrival condition gets a note, and the booklet lists it."},
     "item_chemistry": {"type": "string", "title": "Battery chemistry", "default": "lfp", "oneOf": [{"const": "lfp", "title": "LFP (lithium iron phosphate)"}, {"const": "nmc", "title": "NMC (lithium nickel manganese cobalt)"}, {"const": "lead", "title": "Lead-acid"}, {"const": "other", "title": "Other"}]},
     "item_energy": {"type": "number", "title": "Battery energy, nominal (blank: not known)", "unit": "kWh", "exclusiveMinimum": 0},
-    "comp_battery": {"type": "boolean", "title": "Battery space", "default": false, "description": "The compartment holds battery packs. The damage report says when it floods and when its top is below the damaged waterline."},
     "booklet_standards": {"type": "string", "title": "Booklet: battery standards (text on the cover)", "default": "", "maxLength": 200, "description": "The standards that the battery installation follows, for example ABS, DNV or ISO/TS 23625. Shipshape prints this text and does not check it."},
     "comp_cases": {"type": "string", "title": "Damage cases with this compartment (names, separated by commas; blank: no change; - : none)", "default": ""},
     "damage_analysis": {"type": "string", "title": "Analysis", "default": "damage", "oneOf": [{"const": "damage", "title": "Damage case: equilibrium, GZ and criteria"}, {"const": "floodable", "title": "Floodable length curve"}]},
@@ -313,7 +307,11 @@
     "bs_ed": {"type": "number", "title": "Energy density, pack (blank: LFP 200, NMC 300, lead 80)", "unit": "Wh/L", "exclusiveMinimum": 0},
     "bs_lcg": {"type": "number", "title": "Battery centre, longitudinal (with a loading condition)", "unit": "m"},
     "bs_tcg": {"type": "number", "title": "Battery centre, transverse", "unit": "m", "default": 0},
-    "bs_vcg": {"type": "number", "title": "Battery centre, above the baseline (with a loading condition)", "unit": "m"}
+    "bs_vcg": {"type": "number", "title": "Battery centre, above the baseline (with a loading condition)", "unit": "m"},
+    "li_kind": {"type": "string", "title": "What to add, change or remove", "default": "weight", "oneOf": [{"const": "weight", "title": "Weight item (a mass and its centre, or a body)"}, {"const": "tank", "title": "Tank (a body, or the hull's inside in a box)"}, {"const": "condition", "title": "Loading condition (items on board and tank fills)"}, {"const": "windage", "title": "Windage item (weather criterion)"}, {"const": "compartment", "title": "Compartment that can flood (damage)"}]},
+    "li_body": {"type": "array", "title": "Body (optional for a weight item; for a tank or compartment, or give a box)", "description": "Weight item: a body whose material gives the mass and centre (a mass typed below takes the place of the material's). Tank or compartment: a closed body that is its inside.", "minItems": 0, "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
+    "li_battery": {"type": "boolean", "title": "Battery (a battery pack, or a battery space)", "default": false, "description": "Weight item: the item is a battery pack, so its weight group is battery. Propulsion can then take the battery energy from its mass, an arrival condition gets a note, and the booklet lists it. Compartment: the compartment holds battery packs; the damage report says when it floods and when its top is below the damaged waterline."},
+    "as_action": {"type": "string", "title": "Action", "default": "weights", "oneOf": [{"const": "weights", "title": "Weights: the weight groups, the hull and the floating position"}, {"const": "role", "title": "Role: set the role of one component"}]}
   },
   "runtime": {
     "module": "shipshape.wasm",
@@ -390,7 +388,8 @@
             "note": {"$ref": "#/$defs/note"}
           },
           "x-solidcraft-sections": "collapsible"
-        }
+        },
+        "dialog_hook": true
       },
       {
         "name": "hydro-table",
@@ -734,91 +733,51 @@
             "origin_z_mm": {"$ref": "#/$defs/origin_z", "x-solidcraft-visible-when": {"field": "origin_from", "eq": "given"}}
           },
           "x-solidcraft-sections": "collapsible"
-        }
+        },
+        "dialog_hook": true
       },
       {
-        "name": "weight-item",
+        "name": "loading-item",
         "effect": "edit",
         "input_schema": {
           "type": "object",
-          "title": "Weight item",
-          "x-solidcraft-icon": "icons/weight-item.svg",
-          "x-solidcraft-field-order": "declared",
+          "title": "Loading item (weight, tank, condition, windage, compartment)",
+          "x-solidcraft-icon": "icons/loading-item.svg",
           "required": ["name"],
           "properties": {
-            "name": {"$ref": "#/$defs/name", "x-solidcraft-section": "Item"},
-            "group": {"$ref": "#/$defs/group"},
-            "weight_group": {"$ref": "#/$defs/weight_group", "x-solidcraft-visible-when": {"field": "battery", "eq": false}},
-            "battery": {"$ref": "#/$defs/item_battery"},
-            "chemistry": {"$ref": "#/$defs/item_chemistry", "x-solidcraft-visible-when": {"field": "battery", "eq": true}},
-            "energy_kwh": {"$ref": "#/$defs/item_energy", "x-solidcraft-unit-from": "energy_unit", "x-solidcraft-visible-when": {"field": "battery", "eq": true}},
+            "kind": {"$ref": "#/$defs/li_kind", "x-solidcraft-section": "Item"},
+            "name": {"$ref": "#/$defs/name"},
             "remove": {"$ref": "#/$defs/remove"},
-            "body": {"$ref": "#/$defs/one_body", "x-solidcraft-section": "Mass and centre (or a body)"},
-            "mass_t": {"$ref": "#/$defs/mass_t", "x-solidcraft-unit-from": "mass_unit"},
-            "lcg_m": {"$ref": "#/$defs/lcg_item", "x-solidcraft-unit-from": "length_unit"},
-            "tcg_m": {"$ref": "#/$defs/tcg_item", "x-solidcraft-unit-from": "length_unit"},
-            "vcg_m": {"$ref": "#/$defs/vcg_item", "x-solidcraft-unit-from": "length_unit"},
+            "body": {"$ref": "#/$defs/li_body", "x-solidcraft-visible-when": {"field": "kind", "in": ["weight", "tank", "compartment"]}},
+            "group": {"$ref": "#/$defs/group", "x-solidcraft-visible-when": {"field": "kind", "eq": "weight"}, "x-solidcraft-section": "Weight item"},
+            "weight_group": {"$ref": "#/$defs/weight_group", "x-solidcraft-visible-when": {"all": [{"field": "kind", "eq": "weight"}, {"field": "battery", "eq": false}]}},
+            "mass_t": {"$ref": "#/$defs/mass_t", "x-solidcraft-unit-from": "mass_unit", "x-solidcraft-visible-when": {"field": "kind", "eq": "weight"}},
+            "lcg_m": {"$ref": "#/$defs/lcg_item", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"field": "kind", "eq": "weight"}},
+            "tcg_m": {"$ref": "#/$defs/tcg_item", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"field": "kind", "eq": "weight"}},
+            "vcg_m": {"$ref": "#/$defs/vcg_item", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"field": "kind", "eq": "weight"}},
+            "density_t_m3": {"$ref": "#/$defs/density_tank", "x-solidcraft-visible-when": {"field": "kind", "eq": "tank"}, "x-solidcraft-section": "Tank"},
+            "permeability": {"$ref": "#/$defs/permeability", "x-solidcraft-visible-when": {"field": "kind", "eq": "compartment"}, "x-solidcraft-section": "Compartment"},
+            "cases": {"$ref": "#/$defs/comp_cases", "x-solidcraft-visible-when": {"field": "kind", "eq": "compartment"}},
+            "box_x_from_m": {"$ref": "#/$defs/box_x_from", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"field": "kind", "in": ["tank", "compartment"]}, "x-solidcraft-section": "Box in the hull (when no body)"},
+            "box_x_to_m": {"$ref": "#/$defs/box_x_to", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"field": "kind", "in": ["tank", "compartment"]}},
+            "box_y_from_m": {"$ref": "#/$defs/box_y_from", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"field": "kind", "in": ["tank", "compartment"]}},
+            "box_y_to_m": {"$ref": "#/$defs/box_y_to", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"field": "kind", "in": ["tank", "compartment"]}},
+            "box_z_from_m": {"$ref": "#/$defs/box_z_from", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"field": "kind", "in": ["tank", "compartment"]}},
+            "box_z_to_m": {"$ref": "#/$defs/box_z_to", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"field": "kind", "in": ["tank", "compartment"]}},
+            "battery": {"$ref": "#/$defs/li_battery", "x-solidcraft-visible-when": {"field": "kind", "in": ["weight", "compartment"]}, "x-solidcraft-section": "Battery"},
+            "chemistry": {"$ref": "#/$defs/item_chemistry", "x-solidcraft-visible-when": {"all": [{"field": "kind", "eq": "weight"}, {"field": "battery", "eq": true}]}},
+            "energy_kwh": {"$ref": "#/$defs/item_energy", "x-solidcraft-unit-from": "energy_unit", "x-solidcraft-visible-when": {"all": [{"field": "kind", "eq": "weight"}, {"field": "battery", "eq": true}]}},
+            "items": {"$ref": "#/$defs/items_text", "x-solidcraft-visible-when": {"field": "kind", "eq": "condition"}, "x-solidcraft-section": "Loading condition"},
+            "fills": {"$ref": "#/$defs/fills_text", "x-solidcraft-visible-when": {"field": "kind", "eq": "condition"}},
+            "area_m2": {"$ref": "#/$defs/windage_area", "x-solidcraft-unit-from": "area_unit", "x-solidcraft-visible-when": {"field": "kind", "eq": "windage"}, "x-solidcraft-section": "Windage item"},
+            "z_m": {"$ref": "#/$defs/windage_z", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-visible-when": {"field": "kind", "eq": "windage"}},
             "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
             "length_unit": {"$ref": "#/$defs/length_unit", "x-solidcraft-section": "Units (from Drawing units)"},
             "mass_unit": {"$ref": "#/$defs/mass_unit"},
+            "area_unit": {"$ref": "#/$defs/area_unit"},
             "energy_unit": {"$ref": "#/$defs/energy_unit"}
           },
-          "x-solidcraft-sections": "collapsible"
-        },
-        "dialog_hook": true
-      },
-      {
-        "name": "tank",
-        "effect": "edit",
-        "input_schema": {
-          "type": "object",
-          "title": "Tank",
-          "x-solidcraft-icon": "icons/tank.svg",
           "x-solidcraft-field-order": "declared",
-          "required": ["name"],
-          "properties": {
-            "name": {"$ref": "#/$defs/name", "x-solidcraft-section": "Tank"},
-            "density_t_m3": {"$ref": "#/$defs/density_tank"},
-            "remove": {"$ref": "#/$defs/remove"},
-            "body": {"$ref": "#/$defs/tank_body", "x-solidcraft-section": "Shape: a body, or a box in the hull"},
-            "box_x_from_m": {"$ref": "#/$defs/box_x_from", "x-solidcraft-unit-from": "length_unit"},
-            "box_x_to_m": {"$ref": "#/$defs/box_x_to", "x-solidcraft-unit-from": "length_unit"},
-            "box_y_from_m": {"$ref": "#/$defs/box_y_from", "x-solidcraft-unit-from": "length_unit"},
-            "box_y_to_m": {"$ref": "#/$defs/box_y_to", "x-solidcraft-unit-from": "length_unit"},
-            "box_z_from_m": {"$ref": "#/$defs/box_z_from", "x-solidcraft-unit-from": "length_unit"},
-            "box_z_to_m": {"$ref": "#/$defs/box_z_to", "x-solidcraft-unit-from": "length_unit"},
-            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
-            "length_unit": {"$ref": "#/$defs/length_unit", "x-solidcraft-section": "Units (from Drawing units)"}
-          },
-          "x-solidcraft-sections": "collapsible"
-        },
-        "dialog_hook": true
-      },
-      {
-        "name": "compartment",
-        "effect": "edit",
-        "input_schema": {
-          "type": "object",
-          "title": "Compartment (damage)",
-          "x-solidcraft-icon": "icons/compartment.svg",
-          "x-solidcraft-field-order": "declared",
-          "required": ["name"],
-          "properties": {
-            "name": {"$ref": "#/$defs/name", "x-solidcraft-section": "Compartment"},
-            "permeability": {"$ref": "#/$defs/permeability"},
-            "cases": {"$ref": "#/$defs/comp_cases"},
-            "battery": {"$ref": "#/$defs/comp_battery"},
-            "remove": {"$ref": "#/$defs/remove"},
-            "body": {"$ref": "#/$defs/comp_body", "x-solidcraft-section": "Shape: a body, or a box in the hull"},
-            "box_x_from_m": {"$ref": "#/$defs/box_x_from", "x-solidcraft-unit-from": "length_unit"},
-            "box_x_to_m": {"$ref": "#/$defs/box_x_to", "x-solidcraft-unit-from": "length_unit"},
-            "box_y_from_m": {"$ref": "#/$defs/box_y_from", "x-solidcraft-unit-from": "length_unit"},
-            "box_y_to_m": {"$ref": "#/$defs/box_y_to", "x-solidcraft-unit-from": "length_unit"},
-            "box_z_from_m": {"$ref": "#/$defs/box_z_from", "x-solidcraft-unit-from": "length_unit"},
-            "box_z_to_m": {"$ref": "#/$defs/box_z_to", "x-solidcraft-unit-from": "length_unit"},
-            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
-            "length_unit": {"$ref": "#/$defs/length_unit", "x-solidcraft-section": "Units (from Drawing units)"}
-          },
           "x-solidcraft-sections": "collapsible"
         },
         "dialog_hook": true
@@ -889,26 +848,8 @@
             "origin_z_mm": {"$ref": "#/$defs/origin_z", "x-solidcraft-visible-when": {"field": "origin_from", "eq": "given"}}
           },
           "x-solidcraft-sections": "collapsible"
-        }
-      },
-      {
-        "name": "condition",
-        "effect": "edit",
-        "input_schema": {
-          "type": "object",
-          "title": "Loading condition",
-          "x-solidcraft-icon": "icons/condition.svg",
-          "x-solidcraft-field-order": "declared",
-          "required": ["name"],
-          "properties": {
-            "name": {"$ref": "#/$defs/name", "x-solidcraft-section": "Condition"},
-            "items": {"$ref": "#/$defs/items_text"},
-            "fills": {"$ref": "#/$defs/fills_text"},
-            "remove": {"$ref": "#/$defs/remove"},
-            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"}
-          },
-          "x-solidcraft-sections": "collapsible"
-        }
+        },
+        "dialog_hook": true
       },
       {
         "name": "loading-data",
@@ -927,28 +868,6 @@
           },
           "x-solidcraft-sections": "collapsible"
         }
-      },
-      {
-        "name": "windage-item",
-        "effect": "edit",
-        "input_schema": {
-          "type": "object",
-          "title": "Windage item",
-          "x-solidcraft-icon": "icons/windage-item.svg",
-          "x-solidcraft-field-order": "declared",
-          "required": ["name"],
-          "properties": {
-            "name": {"$ref": "#/$defs/windage_name", "x-solidcraft-section": "Item"},
-            "area_m2": {"$ref": "#/$defs/windage_area", "x-solidcraft-unit-from": "area_unit"},
-            "z_m": {"$ref": "#/$defs/windage_z", "x-solidcraft-unit-from": "length_unit"},
-            "remove": {"$ref": "#/$defs/remove"},
-            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
-            "length_unit": {"$ref": "#/$defs/length_unit", "x-solidcraft-section": "Units (from Drawing units)"},
-            "area_unit": {"$ref": "#/$defs/area_unit"}
-          },
-          "x-solidcraft-sections": "collapsible"
-        },
-        "dialog_hook": true
       },
       {
         "name": "weather-inputs",
@@ -1075,7 +994,8 @@
           },
           "x-solidcraft-sections": "collapsible"
         },
-        "job": true
+        "job": true,
+        "dialog_hook": true
       },
       {
         "name": "export-cfd",
@@ -1147,7 +1067,8 @@
             "origin_z_mm": {"$ref": "#/$defs/origin_z", "x-solidcraft-visible-when": {"field": "origin_from", "eq": "given"}}
           },
           "x-solidcraft-sections": "collapsible"
-        }
+        },
+        "dialog_hook": true
       },
       {
         "name": "export-tables",
@@ -1200,7 +1121,8 @@
             "origin_z_mm": {"$ref": "#/$defs/origin_z", "x-solidcraft-visible-when": {"field": "origin_from", "eq": "given"}}
           },
           "x-solidcraft-sections": "collapsible"
-        }
+        },
+        "dialog_hook": true
       },
       {
         "name": "lines-drawing",
@@ -1235,7 +1157,8 @@
             "origin_z_mm": {"$ref": "#/$defs/origin_z", "x-solidcraft-visible-when": {"field": "origin_from", "eq": "given"}}
           },
           "x-solidcraft-sections": "collapsible"
-        }
+        },
+        "dialog_hook": true
       },
       {
         "name": "arrangement-drawing",
@@ -1290,49 +1213,38 @@
             "origin_z_mm": {"$ref": "#/$defs/origin_z", "x-solidcraft-visible-when": {"field": "origin_from", "eq": "given"}}
           },
           "x-solidcraft-sections": "collapsible"
-        }
+        },
+        "dialog_hook": true
       },
       {
-        "name": "assembly-role",
-        "effect": "edit",
-        "input_schema": {
-          "type": "object",
-          "title": "Assembly role",
-          "x-solidcraft-icon": "icons/assembly-role.svg",
-          "x-solidcraft-field-order": "declared",
-          "required": ["component"],
-          "properties": {
-            "component": {"$ref": "#/$defs/as_component", "x-solidcraft-section": "Component"},
-            "role": {"$ref": "#/$defs/as_role"},
-            "mass_kg": {"$ref": "#/$defs/as_mass", "x-solidcraft-section": "Mass item"},
-            "cg_mm": {"$ref": "#/$defs/as_cg"}
-          },
-          "x-solidcraft-sections": "collapsible"
-        }
-      },
-      {
-        "name": "assembly-weights",
+        "name": "assembly",
         "effect": "edit",
         "job": true,
         "input_schema": {
           "type": "object",
-          "title": "Weights from assembly",
-          "x-solidcraft-icon": "icons/assembly-weights.svg",
-          "x-solidcraft-field-order": "declared",
+          "title": "Assembly (roles and weights)",
+          "x-solidcraft-icon": "icons/assembly.svg",
           "properties": {
-            "envelope_from": {"$ref": "#/$defs/as_from", "x-solidcraft-section": "Envelope"},
-            "cap_mm": {"$ref": "#/$defs/as_cap"},
-            "keep_envelope": {"$ref": "#/$defs/as_keep"},
-            "density": {"$ref": "#/$defs/density", "x-solidcraft-section": "Lightship"},
-            "afloat": {"$ref": "#/$defs/ls_afloat"},
-            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
-            "draw_table": {"$ref": "#/$defs/draw_table"},
-            "save_items": {"$ref": "#/$defs/as_save"},
-            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
-            "up": {"$ref": "#/$defs/up"}
+            "action": {"$ref": "#/$defs/as_action", "x-solidcraft-section": "Action"},
+            "component": {"$ref": "#/$defs/as_component", "x-solidcraft-visible-when": {"field": "action", "eq": "role"}, "x-solidcraft-section": "Component"},
+            "role": {"$ref": "#/$defs/as_role", "x-solidcraft-visible-when": {"field": "action", "eq": "role"}},
+            "mass_kg": {"$ref": "#/$defs/as_mass", "x-solidcraft-visible-when": {"field": "action", "eq": "role"}},
+            "cg_mm": {"$ref": "#/$defs/as_cg", "x-solidcraft-visible-when": {"field": "action", "eq": "role"}},
+            "envelope_from": {"$ref": "#/$defs/as_from", "x-solidcraft-visible-when": {"field": "action", "eq": "weights"}, "x-solidcraft-section": "Envelope"},
+            "cap_mm": {"$ref": "#/$defs/as_cap", "x-solidcraft-visible-when": {"field": "action", "eq": "weights"}},
+            "keep_envelope": {"$ref": "#/$defs/as_keep", "x-solidcraft-visible-when": {"field": "action", "eq": "weights"}},
+            "density": {"$ref": "#/$defs/density", "x-solidcraft-visible-when": {"field": "action", "eq": "weights"}, "x-solidcraft-section": "Lightship"},
+            "afloat": {"$ref": "#/$defs/ls_afloat", "x-solidcraft-visible-when": {"field": "action", "eq": "weights"}},
+            "note": {"$ref": "#/$defs/note", "x-solidcraft-visible-when": {"field": "action", "eq": "weights"}, "x-solidcraft-section": "Results"},
+            "draw_table": {"$ref": "#/$defs/draw_table", "x-solidcraft-visible-when": {"field": "action", "eq": "weights"}},
+            "save_items": {"$ref": "#/$defs/as_save", "x-solidcraft-visible-when": {"field": "action", "eq": "weights"}},
+            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-visible-when": {"field": "action", "eq": "weights"}, "x-solidcraft-section": "Hull axes and origin"},
+            "up": {"$ref": "#/$defs/up", "x-solidcraft-visible-when": {"field": "action", "eq": "weights"}}
           },
+          "x-solidcraft-field-order": "declared",
           "x-solidcraft-sections": "collapsible"
-        }
+        },
+        "dialog_hook": true
       },
       {
         "name": "baseline",
@@ -1340,21 +1252,29 @@
         "job": true,
         "input_schema": {
           "type": "object",
-          "title": "Baseline (save, import, export)",
+          "title": "Baseline (save, import, export, compare)",
           "x-solidcraft-icon": "icons/baseline.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
-            "name": {"$ref": "#/$defs/bl_name", "x-solidcraft-section": "Baseline"},
-            "action": {"$ref": "#/$defs/bl_action"},
-            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-section": "Save"},
+            "action": {"$ref": "#/$defs/bl_action", "x-solidcraft-section": "Baseline"},
+            "name": {"$ref": "#/$defs/bl_name", "x-solidcraft-visible-when": {"field": "action", "in": ["save", "import", "export", "remove"]}},
+            "baseline": {"$ref": "#/$defs/cmp_baseline", "x-solidcraft-visible-when": {"field": "action", "eq": "compare"}},
             "density": {"$ref": "#/$defs/density"},
+            "hull": {"$ref": "#/$defs/hull", "x-solidcraft-visible-when": {"field": "action", "eq": "save"}, "x-solidcraft-section": "Save"},
             "conditions": {"$ref": "#/$defs/bl_conditions", "x-solidcraft-visible-when": {"field": "action", "eq": "save"}},
             "criteria": {"$ref": "#/$defs/bl_criteria", "x-solidcraft-visible-when": {"field": "action", "eq": "save"}},
             "heel_max_deg": {"$ref": "#/$defs/heel_max", "x-solidcraft-visible-when": {"field": "action", "eq": "save"}},
             "heel_step_deg": {"$ref": "#/$defs/heel_step", "x-solidcraft-visible-when": {"field": "action", "eq": "save"}},
             "data": {"$ref": "#/$defs/bl_data", "x-solidcraft-visible-when": {"field": "action", "eq": "import"}, "x-solidcraft-section": "Import"},
             "file": {"$ref": "#/$defs/bl_file", "x-solidcraft-visible-when": {"field": "action", "eq": "export"}, "x-solidcraft-section": "Export"},
+            "envelope_from": {"$ref": "#/$defs/as_from", "x-solidcraft-visible-when": {"field": "action", "eq": "compare"}, "x-solidcraft-section": "Envelope"},
+            "cap_mm": {"$ref": "#/$defs/as_cap", "x-solidcraft-visible-when": {"field": "action", "eq": "compare"}},
+            "mass_pct": {"$ref": "#/$defs/cmp_mass", "x-solidcraft-visible-when": {"field": "action", "eq": "compare"}, "x-solidcraft-section": "Flags"},
+            "draft_mm": {"$ref": "#/$defs/cmp_draft", "x-solidcraft-visible-when": {"field": "action", "eq": "compare"}},
+            "gmt_pct": {"$ref": "#/$defs/cmp_gmt", "x-solidcraft-visible-when": {"field": "action", "eq": "compare"}},
             "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
+            "draw_table": {"$ref": "#/$defs/draw_table", "x-solidcraft-visible-when": {"field": "action", "eq": "compare"}},
+            "write_report": {"$ref": "#/$defs/cmp_write", "x-solidcraft-visible-when": {"field": "action", "eq": "compare"}},
             "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
             "up": {"$ref": "#/$defs/up"},
             "origin_from": {"$ref": "#/$defs/origin_from"},
@@ -1363,37 +1283,8 @@
             "origin_z_mm": {"$ref": "#/$defs/origin_z", "x-solidcraft-visible-when": {"field": "origin_from", "eq": "given"}}
           },
           "x-solidcraft-sections": "collapsible"
-        }
-      },
-      {
-        "name": "baseline-compare",
-        "effect": "edit",
-        "job": true,
-        "input_schema": {
-          "type": "object",
-          "title": "Compare with baseline",
-          "x-solidcraft-icon": "icons/baseline-compare.svg",
-          "x-solidcraft-field-order": "declared",
-          "properties": {
-            "baseline": {"$ref": "#/$defs/cmp_baseline", "x-solidcraft-section": "Baseline"},
-            "density": {"$ref": "#/$defs/density"},
-            "envelope_from": {"$ref": "#/$defs/as_from", "x-solidcraft-section": "Envelope"},
-            "cap_mm": {"$ref": "#/$defs/as_cap"},
-            "mass_pct": {"$ref": "#/$defs/cmp_mass", "x-solidcraft-section": "Flags"},
-            "draft_mm": {"$ref": "#/$defs/cmp_draft"},
-            "gmt_pct": {"$ref": "#/$defs/cmp_gmt"},
-            "note": {"$ref": "#/$defs/note", "x-solidcraft-section": "Results"},
-            "draw_table": {"$ref": "#/$defs/draw_table"},
-            "write_report": {"$ref": "#/$defs/cmp_write"},
-            "forward": {"$ref": "#/$defs/forward", "x-solidcraft-section": "Hull axes and origin"},
-            "up": {"$ref": "#/$defs/up"},
-            "origin_from": {"$ref": "#/$defs/origin_from"},
-            "origin_x_mm": {"$ref": "#/$defs/origin_x", "x-solidcraft-visible-when": {"field": "origin_from", "eq": "given"}},
-            "origin_y_mm": {"$ref": "#/$defs/origin_y", "x-solidcraft-visible-when": {"field": "origin_from", "eq": "given"}},
-            "origin_z_mm": {"$ref": "#/$defs/origin_z", "x-solidcraft-visible-when": {"field": "origin_from", "eq": "given"}}
-          },
-          "x-solidcraft-sections": "collapsible"
-        }
+        },
+        "dialog_hook": true
       }
     ],
     "limits": {

@@ -52,32 +52,32 @@ def test_numbers_follow_the_unit_choices(cad):
     run("loading-data", data=json.dumps({"items": [], "tanks": [], "conditions": []}), mode="replace")
     try:
         # Units given in the run.
-        run("weight-item", name="A", group="deadweight", mass_t=2.0, lcg_m=10.0, tcg_m=0.0, vcg_m=1.0,
+        run("loading-item", kind="weight", name="A", group="deadweight", mass_t=2.0, lcg_m=10.0, tcg_m=0.0, vcg_m=1.0,
             mass_unit="LT", length_unit="ft")
         a = stored()["items"][0]
         assert a["mass"] == pytest.approx(2.0 * 1.0160469088)
         assert a["lcg"] == pytest.approx(3.048) and a["vcg"] == pytest.approx(0.3048)
         # No unit choices: the numbers are in m and t (SI drawing units).
-        run("weight-item", name="B", group="deadweight", mass_t=2.0, lcg_m=10.0, tcg_m=0.0, vcg_m=1.0)
+        run("loading-item", kind="weight", name="B", group="deadweight", mass_t=2.0, lcg_m=10.0, tcg_m=0.0, vcg_m=1.0)
         assert stored()["items"][1]["mass"] == pytest.approx(2.0) and stored()["items"][1]["lcg"] == pytest.approx(10.0)
         # Drawing units in ft and kg: the hook gives the unit choices that a run leaves out.
         res = run("drawing-units", length="ft", mass="kg", small_length="in")
         # The design units follow the lengths (design_units "lengths", the default).
         assert res["design_units"] == "ft"
         assert cad.call("document.inspect")["units"] == "ft"
-        run("weight-item", name="C", group="deadweight", mass_t=500.0, lcg_m=10.0, tcg_m=0.0, vcg_m=1.0)
+        run("loading-item", kind="weight", name="C", group="deadweight", mass_t=500.0, lcg_m=10.0, tcg_m=0.0, vcg_m=1.0)
         c = stored()["items"][2]
         assert c["mass"] == pytest.approx(0.5) and c["lcg"] == pytest.approx(3.048)
         # A run can still give its numbers in m and t.
-        run("weight-item", name="D", group="deadweight", mass_t=2.0, lcg_m=10.0, tcg_m=0.0, vcg_m=1.0,
+        run("loading-item", kind="weight", name="D", group="deadweight", mass_t=2.0, lcg_m=10.0, tcg_m=0.0, vcg_m=1.0,
             mass_unit="t", length_unit="m")
         assert stored()["items"][3]["mass"] == pytest.approx(2.0) and stored()["items"][3]["lcg"] == pytest.approx(10.0)
         with pytest.raises(Exception):
-            run("weight-item", name="E", mass_t=1.0, lcg_m=1.0, tcg_m=0.0, vcg_m=1.0, length_unit="furlong")
+            run("loading-item", kind="weight", name="E", mass_t=1.0, lcg_m=1.0, tcg_m=0.0, vcg_m=1.0, length_unit="furlong")
         # Small craft: Drawing units in cm; the design units follow.
         res = run("drawing-units", length="cm", mass="kg", small_length="mm", power="W")
         assert res["design_units"] == "cm" and cad.call("document.inspect")["units"] == "cm"
-        run("weight-item", name="F", group="deadweight", mass_t=1.5, lcg_m=45.0, tcg_m=0.0, vcg_m=8.0)
+        run("loading-item", kind="weight", name="F", group="deadweight", mass_t=1.5, lcg_m=45.0, tcg_m=0.0, vcg_m=8.0)
         f = stored()["items"][4]
         assert f["mass"] == pytest.approx(0.0015) and f["lcg"] == pytest.approx(0.45) and f["vcg"] == pytest.approx(0.08)
     finally:
