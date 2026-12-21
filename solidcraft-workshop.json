@@ -5,7 +5,7 @@
   "kind": "plugin",
   "version": "0.8.0",
   "licence": "MIT",
-  "min_app_version": "0.66.0",
+  "min_app_version": "0.68.0",
   "summary": "AI-written (see note). Naval architecture on a hull body: hydrostatics, stability, resistance, propulsion, planing, lines plan and tank drawings.",
   "description": "WORKSHOP.md",
   "category": "other",
