@@ -12,7 +12,7 @@ requires-python = ">=3.10"
 dependencies = [
     "solidcraft>=0.62,<0.69",
     "numpy>=1.24",
-    "marinekit[host] @ git+https://github.com/loganrf/marinekit@0540e268704f0136c832a38c78ae34821428c32c",
+    "marinekit[host] @ git+https://github.com/loganrf/marinekit@34fb73f6d8fe67d6e22013176b46b369aab84b77",
 ]
 
 [project.optional-dependencies]
