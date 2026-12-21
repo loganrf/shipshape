@@ -96,7 +96,7 @@ LAYOUT = {
     "stab-gz": [
         ("Hull", ["hull", "density"]),
         ("Loading", ["condition", "displacement_t", "kg_m", "lcg_m", "tcg_m", "fsm_tm"]),
-        ("Heel and criteria", ["heel_max_deg", "heel_step_deg", "free_trim", "criteria", "flooding"]),
+        ("Heel and criteria", ["heel_max_deg", "heel_step_deg", "free_trim", "criteria", "criteria_file", "flooding"]),
         ("Reference lengths", ["x_ref_mm", "lpp_mm"]),
     ],
     "kn-table": [
@@ -191,7 +191,7 @@ LAYOUT = {
     "loading-report": [
         ("Hull", ["hull", "density"]),
         ("Conditions", ["condition"]),
-        ("Stability booklet", ["booklet", "criteria", "booklet_damage", "name", "standards"]),
+        ("Stability booklet", ["booklet", "criteria", "criteria_file", "booklet_damage", "name", "standards"]),
     ],
     "export-cfd": [
         ("Hull", ["hull", "density"]),
@@ -234,7 +234,7 @@ LAYOUT = {
     # baseline-compare became the action compare of baseline in v0.9.0.
     "baseline": [
         ("Baseline", ["action", "name", "baseline", "density"]),
-        ("Save", ["hull", "conditions", "criteria", "heel_max_deg", "heel_step_deg"]),
+        ("Save", ["hull", "conditions", "criteria", "criteria_file", "heel_max_deg", "heel_step_deg"]),
         ("Import", ["data"]),
         ("Export", ["file"]),
         ("Envelope", ["envelope_from", "cap_mm"]),
@@ -287,7 +287,9 @@ VISIBLE_WHEN = {
                      "weight_group": {"all": [{"field": "kind", "eq": "weight"}, {"field": "battery", "eq": False}]},
                      **{k: {"all": [{"field": "kind", "eq": "weight"}, {"field": "battery", "eq": True}]}
                         for k in ["chemistry", "energy_kwh"]}},
-    "loading-report": {k: {"field": "booklet", "eq": True} for k in ["criteria", "booklet_damage", "name", "standards", "write_files"]},
+    "loading-report": {**{k: {"field": "booklet", "eq": True} for k in ["criteria", "booklet_damage", "name", "standards", "write_files"]},
+                       "criteria_file": {"all": [{"field": "booklet", "eq": True}, {"field": "criteria", "eq": "file"}]}},
+    "stab-gz": {"criteria_file": {"field": "criteria", "eq": "file"}},
     "bonjean": {"paper": {"field": "draw", "eq": True}, "table": {"field": "draw", "eq": True}},
     "cfd": {**{k: {"field": "step", "eq": "case"} for k in ["speeds", "iterations", "processors", "cells_per_length",
                                                            "hull_level", "layers", "full_width", "chord_mm",
@@ -299,6 +301,7 @@ VISIBLE_WHEN = {
                          **{k: {"field": "analysis", "eq": "floodable"} for k in ["permeability", "centres", "margin_mm"]}},
     "baseline": {**{k: {"field": "action", "eq": "save"} for k in ["hull", "conditions", "criteria", "heel_max_deg",
                                                                   "heel_step_deg"]},
+                 "criteria_file": {"all": [{"field": "action", "eq": "save"}, {"field": "criteria", "eq": "file"}]},
                  "name": {"field": "action", "in": ["save", "import", "export", "remove"]},
                  "data": {"field": "action", "eq": "import"}, "file": {"field": "action", "eq": "export"},
                  **{k: {"field": "action", "eq": "compare"} for k in ["baseline", "envelope_from", "cap_mm", "mass_pct",

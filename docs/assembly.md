@@ -242,8 +242,9 @@ limit gets a flag:
 The default limits have no reference. Set your own limits. `shipshape compare` gives exit code 1
 when there is a flag. In the plugin, the draft limit is in mm.
 
-The plugin compares only with the built-in criteria (`is2008-2.2` and `is2008-general`). A
-Python baseline with a criteria file cannot go into the plugin.
+The plugin compares with the built-in criteria (`is2008-2.2` and `is2008-general`) or a user set.
+A baseline keeps a user set itself, so a Python baseline with a criteria file can go into the
+plugin (v0.9.0).
 
 A baseline runs the GZ curve of each condition. On the 100 ft hull, one condition takes about
 2 minutes. Give only the conditions that you need.

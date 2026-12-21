@@ -273,9 +273,10 @@ fn stab_run(p: &Value, given: Option<&Value>) -> Result<Value, PluginError> {
     let x_ref = p["x_ref_mm"].as_f64();
     // A loading condition from the design's loading data, else the numbers of the form.
     let cond_name = p["condition"].as_str().map(str::trim).filter(|s| !s.is_empty());
-    let criteria = p["criteria"].as_str().unwrap_or("is2008-2.2");
-    if !matches!(criteria, "is2008-2.2" | "is2008-general" | "none") {
-        return Err(PluginError::Unsupported(format!("the criteria set `{criteria}`: use is2008-2.2, is2008-general or none")));
+    let user = criteria::user_set(p, export_text)?;
+    let criteria = if user.is_some() { "user" } else { p["criteria"].as_str().unwrap_or("is2008-2.2") };
+    if !matches!(criteria, "is2008-2.2" | "is2008-general" | "none" | "user") {
+        return Err(PluginError::Unsupported(format!("the criteria set `{criteria}`: use is2008-2.2, is2008-general, none or file")));
     }
     let general = criteria == "is2008-general";
     let doc = match given {
@@ -301,7 +302,11 @@ fn stab_run(p: &Value, given: Option<&Value>) -> Result<Value, PluginError> {
     };
     let kg_fluid = kg + fsm / disp;
     let heels = heels(p)?;
-    let needs = if general { criteria::NEEDS_HEEL_WEATHER } else { criteria::NEEDS_HEEL };
+    let needs = match &user {
+        Some(set) => criteria::json_needs_heel(set),
+        None if general => criteria::NEEDS_HEEL_WEATHER,
+        None => criteria::NEEDS_HEEL,
+    };
     if criteria != "none" && *heels.last().unwrap() < needs {
         return Err(invalid("heel_max_deg", format!("the criteria need the GZ curve to {needs}°")));
     }
@@ -446,6 +451,8 @@ fn stab_run(p: &Value, given: Option<&Value>) -> Result<Value, PluginError> {
     let gz_tol = (1e-4 * (ext(1).1 - ext(1).0) * 1e-3).max(1e-6);
     let assessment = if criteria == "none" {
         Value::Null
+    } else if let Some(set) = &user {
+        criteria::assess_user(set, &heels, &gz, gm0, flood_angle, disp, kg_fluid, gz_tol).map_err(|e| invalid("criteria_file", e))?
     } else {
         criteria::assess(&heels, &gz, gm0, flood_angle, disp, kg_fluid, weather_results.as_deref(), gz_tol)
             .map_err(|e| invalid("heel_max_deg", e))?
@@ -503,7 +510,7 @@ fn stab_warnings(hull: &hydro::Hull, whole: &[host::Body], kg: f64, criteria: &s
              here with origin {} {:.1} mm) to measure KG, VCB and the drafts from the keel. Until then, they are from the baseline.",
             z0.abs() * 1e-3, if z0 > 0.0 { "below" } else { "above" }, ["x", "y", "z"][k], keel[k]));
     }
-    if criteria != "none" {
+    if matches!(criteria, "is2008-2.2" | "is2008-general") {
         let l = hull.lpp.unwrap_or(x1 - x0) * 1e-3;
         if l < 24.0 {
             out.push(format!("The IMO IS Code is for ships of 24 m in length and over, and this hull is {l:.2} m long: \
@@ -1192,6 +1199,13 @@ fn drive_checks(p: &Value, r: &ResistanceRun, thrust_n: f64, z_shaft: f64, d: f6
     };
     Ok(propulsion::drive_checks(thrust_n, z_shaft, d, u.ta, u.t(), u.volume * u.hulls as f64 * u.rho / 1000.0, wp,
                                 p["vcg_m"].as_f64().filter(|v| *v > 0.0), !savitsky))
+}
+
+/// The text of a file in the export folder (thruster tables, criteria sets).
+fn export_text(name: &str) -> Result<String, PluginError> {
+    craft::plugin::files::read_file(export::GRANT, name)
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .map_err(|_| invalid("criteria_file", format!("no file {name} in the export folder")))
 }
 
 fn thruster_entry(p: &Value) -> Result<Value, PluginError> {
@@ -1992,7 +2006,7 @@ fn assembly_weights(p: &Value) -> Result<Value, PluginError> {
 }
 
 /// The frame and selection fields that a run of `stab-gz` takes from another entry.
-fn stab_params(p: &Value, hull: &[String], condition: &str, criteria: &str, heels: &[f64]) -> Value {
+fn stab_params(p: &Value, hull: &[String], condition: &str, criteria: &Value, heels: &[f64]) -> Value {
     let mut q = json!({"hull": hull.iter().map(|b| json!({"type": "body", "name": b})).collect::<Vec<_>>(),
                        "condition": condition, "criteria": criteria, "heels": heels, "note": false});
     for k in ["forward", "up", "origin_from", "origin_x_mm", "origin_y_mm", "origin_z_mm", "density", "x_ref_mm"] {
@@ -2013,10 +2027,17 @@ fn baseline(p: &Value) -> Result<Value, PluginError> {
     };
     let base = match action {
         "save" => {
-            let criteria = p["criteria"].as_str().unwrap_or("is2008-2.2");
-            if !matches!(criteria, "is2008-2.2" | "is2008-general") {
-                return Err(invalid("criteria", "use is2008-2.2 or is2008-general"));
-            }
+            // A user set goes into the baseline itself, as in Python.
+            let criteria = match criteria::user_set(p, export_text)? {
+                Some(set) => set,
+                None => {
+                    let c = p["criteria"].as_str().unwrap_or("is2008-2.2");
+                    if !matches!(c, "is2008-2.2" | "is2008-general") {
+                        return Err(invalid("criteria", "use is2008-2.2, is2008-general or file"));
+                    }
+                    json!(c)
+                }
+            };
             let (hull, _) = hull_input(p)?;
             let doc = loading::load()?;
             let names = compare::condition_names(&doc, p["conditions"].as_str().unwrap_or(""))?;
@@ -2024,7 +2045,7 @@ fn baseline(p: &Value) -> Result<Value, PluginError> {
             let mut conds = Vec::new();
             for (i, n) in names.iter().enumerate() {
                 control::progress((i as f64 / names.len() as f64) as f32, &format!("condition {n}"));
-                let out = stab_run(&stab_params(p, &hull.bodies, n, criteria, &hs), Some(&doc))?;
+                let out = stab_run(&stab_params(p, &hull.bodies, n, &criteria, &hs), Some(&doc))?;
                 conds.push(compare::record(n, &out));
             }
             let mut data = doc.clone();
@@ -2122,13 +2143,13 @@ fn baseline_compare(p: &Value) -> Result<Value, PluginError> {
                              midship_x: None, lpp: None, ext };
     let (data, _, missing) = compare::assembly_loading(&base, &groups);
     let hs: Vec<f64> = base["heels"].as_array().into_iter().flatten().filter_map(Value::as_f64).collect();
-    let criteria = base["criteria"].as_str().unwrap_or("is2008-2.2");
+    let criteria = if base["criteria"].is_null() { json!("is2008-2.2") } else { base["criteria"].clone() };
     let names: Vec<String> = base["conditions"].as_array().into_iter().flatten()
         .filter_map(|c| c["name"].as_str().map(str::to_string)).collect();
     let mut now = Vec::new();
     for (i, n) in names.iter().enumerate() {
         control::progress((0.1 + 0.9 * i as f64 / names.len().max(1) as f64) as f32, &format!("condition {n}"));
-        let out = stab_run(&stab_params(p, &hull.bodies, n, criteria, &hs), Some(&data))?;
+        let out = stab_run(&stab_params(p, &hull.bodies, n, &criteria, &hs), Some(&data))?;
         now.push(compare::record(n, &out));
     }
     let sig = compare::hull_signature(&hull)?;
