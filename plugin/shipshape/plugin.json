@@ -311,7 +311,8 @@
     "li_kind": {"type": "string", "title": "What to add, change or remove", "default": "weight", "oneOf": [{"const": "weight", "title": "Weight item (a mass and its centre, or a body)"}, {"const": "tank", "title": "Tank (a body, or the hull's inside in a box)"}, {"const": "condition", "title": "Loading condition (items on board and tank fills)"}, {"const": "windage", "title": "Windage item (weather criterion)"}, {"const": "compartment", "title": "Compartment that can flood (damage)"}]},
     "li_body": {"type": "array", "title": "Body (optional for a weight item; for a tank or compartment, or give a box)", "description": "Weight item: a body whose material gives the mass and centre (a mass typed below takes the place of the material's). Tank or compartment: a closed body that is its inside.", "minItems": 0, "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body"]}},
     "li_battery": {"type": "boolean", "title": "Battery (a battery pack, or a battery space)", "default": false, "description": "Weight item: the item is a battery pack, so its weight group is battery. Propulsion can then take the battery energy from its mass, an arrival condition gets a note, and the booklet lists it. Compartment: the compartment holds battery packs; the damage report says when it floods and when its top is below the damaged waterline."},
-    "as_action": {"type": "string", "title": "Action", "default": "weights", "oneOf": [{"const": "weights", "title": "Weights: the weight groups, the hull and the floating position"}, {"const": "role", "title": "Role: set the role of one component"}]}
+    "as_action": {"type": "string", "title": "Action", "default": "weights", "oneOf": [{"const": "weights", "title": "Weights: the weight groups, the hull and the floating position"}, {"const": "role", "title": "Role: set the role of one component"}]},
+    "pl_rg": {"type": "number", "title": "Radius of gyration in pitch (0: 0.25 of the hull length)", "unit": "m", "minimum": 0, "description": "For the dynamic porpoising check (Faltinsen 2005). With no hull and no value: no check. The check needs the VCG (not the simple case)."}
   },
   "runtime": {
     "module": "shipshape.wasm",
@@ -674,6 +675,7 @@
             "beam_mm": {"$ref": "#/$defs/pl_beam", "x-solidcraft-section": "Planing surface"},
             "deadrise_deg": {"$ref": "#/$defs/pl_beta"},
             "dcf": {"$ref": "#/$defs/pl_dcf"},
+            "r_g_m": {"$ref": "#/$defs/pl_rg", "x-solidcraft-unit-from": "length_unit", "x-solidcraft-section": "Dynamic porpoising check"},
             "speed_first_kn": {"$ref": "#/$defs/pl_first", "x-solidcraft-section": "Speeds"},
             "speed_last_kn": {"$ref": "#/$defs/pl_last"},
             "speed_count": {"$ref": "#/$defs/pl_count"},

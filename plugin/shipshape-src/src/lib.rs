@@ -607,7 +607,10 @@ fn planing_entry(p: &Value) -> Result<Value, PluginError> {
     };
     let inp = planing::Planing { displacement: disp, beam, deadrise: beta, lcg: lcg - x_t, vcg: if simple { None } else { vcg },
                                  f: p["f_m"].as_f64().unwrap_or(0.0), epsilon: p["epsilon_deg"].as_f64().unwrap_or(0.0),
-                                 rho, nu: 1.1883e-6, dcf: p["dcf"].as_f64().unwrap_or(0.0004) };
+                                 rho, nu: 1.1883e-6, dcf: p["dcf"].as_f64().unwrap_or(0.0004),
+                                 // The dynamic porpoising check: the given radius of gyration in
+                                 // pitch, or 0.25 of the hull length.
+                                 r_g: pos("r_g_m").or(measured["length"].as_f64().map(|l| 0.25 * l)) };
     if inp.lcg <= 0.0 || !(0.0..60.0).contains(&inp.deadrise) {
         return Err(invalid("lcg_m", "the LCG must be forward of the transom, and the deadrise from 0 to 60 degrees"));
     }
@@ -735,7 +738,7 @@ fn resistance_run(p: &Value) -> Result<ResistanceRun, PluginError> {
             deadrise: p["deadrise_deg"].as_f64().filter(|v| *v > 0.0).unwrap_or(host::num(&pm["deadrise"])),
             lcg: lcg - host::num(&pm["x_transom"]), vcg: if simple { None } else { p["vcg_m"].as_f64().filter(|v| *v > 0.0).or(kg) },
             f: p["f_m"].as_f64().unwrap_or(0.0), epsilon: p["epsilon_deg"].as_f64().unwrap_or(0.0),
-            rho: q.rho, nu: 1.1883e-6, dcf: 0.0004,
+            rho: q.rho, nu: 1.1883e-6, dcf: 0.0004, r_g: None,
         };
         planing_in = inp.to_json();
         let (rows, extra) = propulsion::planing_rows(&planing::savitsky(&inp, &speeds));

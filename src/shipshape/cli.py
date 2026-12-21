@@ -621,9 +621,12 @@ def cmd_planing(args) -> int:
     if beam is None or beta is None:
         raise SystemExit("give --beam and --deadrise (or the design and --hull, to measure them)")
     x_t = x_t or 0.0
+    # The radius of gyration in pitch for the dynamic porpoising check: given, or 0.25 of the hull length.
+    r_g = args.r_g if args.r_g is not None else (0.25 * measured.length if measured and measured.length else None)
     try:
         p = Planing(displacement=disp, beam=beam, deadrise=beta, lcg=lcg - x_t, vcg=None if args.simple else vcg,
-                    f=args.f, epsilon=args.epsilon, rho=density(args.density) * 1000, dcf=args.dcf)
+                    f=args.f, epsilon=args.epsilon, rho=density(args.density) * 1000, dcf=args.dcf,
+                    r_g=r_g if r_g else None)
     except ValueError as e:
         raise SystemExit(str(e))
     from .resistance import marked_points, speed_marks, with_marks
@@ -1336,6 +1339,8 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--deadrise", type=float, help="degrees (default: measured at the LCG)")
     q.add_argument("--transom", type=float, help="m, ship frame x of the transom (default: the aft end of the hull)")
     q.add_argument("--dcf", type=float, default=0.0004, help="roughness allowance ΔCF")
+    q.add_argument("--r-g", type=float, help="m, radius of gyration in pitch, for the dynamic porpoising check "
+                                             "(default with a design: 0.25 of the hull length; 0: no check)")
     q.add_argument("--speeds", default="10:40:5", help="kn: a,b,c or a:b:step")
     q.add_argument("--cruise-speed", type=float, help="kn: a marked speed (added to the speeds; in the JSON and on the plugin charts)")
     q.add_argument("--top-speed", type=float, help="kn: a marked speed (added to the speeds; in the JSON and on the plugin charts)")

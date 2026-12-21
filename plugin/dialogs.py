@@ -133,6 +133,7 @@ LAYOUT = {
         ("Weight and centre", ["condition", "displacement_t", "lcg_m", "vcg_m"]),
         ("Thrust line", ["simple", "f_m", "epsilon_deg"]),
         ("Planing surface", ["beam_mm", "deadrise_deg", "dcf"]),
+        ("Dynamic porpoising check", ["r_g_m"]),
         ("Speeds", ["speed_first_kn", "speed_last_kn", "speed_count", "cruise_speed_kn", "top_speed_kn"]),
     ],
     # cfd-case and cfd-import became one entry, cfd, in v0.5.0 (PR 43).
