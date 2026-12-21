@@ -139,6 +139,7 @@ class Particulars:
     rho: float = 1025.0       # kg/m³
     nu: float = NU_SEAWATER_15C  # m²/s
     lcf: float = 0.0          # % of L, + forward of 0.5 L (DSYHS)
+    hulls: int = 1            # equal demihulls (a multihull): the values above are of one demihull
 
     @property
     def T(self) -> float:
@@ -510,7 +511,52 @@ def up_to_hull_speed(speeds_kn: Sequence[float], lwl: float) -> tuple[list[float
 def resistance(p: Particulars, speeds_kn: Sequence[float], method: str = "holtrop") -> list[Row]:
     if method not in METHODS:
         raise ValueError(f"method: one of {', '.join(METHODS)}")
-    return METHODS[method](p, speeds_kn)
+    rows = METHODS[method](p, speeds_kn)
+    if p.hulls > 1:
+        # A multihull: the forces and powers of all demihulls (CT does not change).
+        for r in rows:
+            for k in FORCE_KEYS:
+                setattr(r, k, getattr(r, k) * p.hulls)
+    return rows
+
+
+#: The force and power columns of a row.
+FORCE_KEYS = ("rf", "rapp", "rw", "rb", "rtr", "ra", "rt", "pe")
+#: Demihull volumes that differ by more than this fraction are not "equal" (``demihulls``).
+DEMIHULL_TOL = 0.02
+
+
+def demihulls(p: Particulars, parts: Sequence[tuple[float, float, float]]) -> tuple[Particulars, list[str]]:
+    """The particulars of one demihull when the hull below the waterline is in separate parts side
+    by side (a catamaran or a trimaran of equal hulls). ``parts``: (y min, y max, volume) of the
+    pieces below the waterplane, y in m. Parts that overlap in y are one hull. With one hull,
+    ``p`` does not change. With equal hulls (volumes within 2 %): B is the breadth of one hull and
+    the volume, S, Am, Awp, ABT, AT and SAPP are divided by the number of hulls; ``hulls`` is
+    that number, and ``resistance`` multiplies the forces by it. There is no interference term.
+    iE comes from Holtrop's formula: the half-breadths of ``offsets`` are from the centreplane."""
+    groups: list[list[float]] = []
+    for lo, hi, vol in sorted(parts):
+        if groups and lo <= groups[-1][1] + 1e-6:
+            groups[-1][1] = max(groups[-1][1], hi)
+            groups[-1][2] += vol
+        else:
+            groups.append([lo, hi, vol])
+    n = len(groups)
+    if n == 1:
+        return p, []
+    vols = [g[2] for g in groups]
+    if max(vols) > (1 + DEMIHULL_TOL) * min(vols):
+        return p, [f"the hull has {n} separate parts below the waterline with unequal volumes: the resistance "
+                   f"is for one hull of breadth {p.B:.3f} m, which is not correct for a multihull"]
+    b = sum(g[1] - g[0] for g in groups) / n
+    am, awp = p.cm * p.B * p.T, p.cwp * p.L * p.B
+    q = replace(p, B=b, volume=p.volume / n, cm=am / n / (b * p.T), cwp=awp / n / (p.L * b),
+                S=p.S / n if p.S is not None else None, abt=p.abt / n, at=p.at / n, sapp=p.sapp / n, hulls=n, ie=None)
+    centres = [(g[0] + g[1]) / 2 for g in groups]
+    spacing = (centres[-1] - centres[0]) / (n - 1)
+    return q, [f"a multihull of {n} equal hulls ({spacing:.3f} m apart, centre to centre): the resistance is "
+               f"{n} × that of one demihull (B {b:.3f} m), with no interference between the hulls; the true "
+               f"resistance can be higher or lower, check it with CFD or a tow test; iE is from Holtrop's formula"]
 
 
 #: The worked example of the 1982 paper (single screw, 25 kn). Gate V-06.
@@ -641,6 +687,7 @@ def measure(cad: Cad, hull: Hull, draft_m: float, *, cstern: float = 0.0, append
         notes.append("the waterline does not narrow toward the bow near FP: iE is 0; give iE or use the formula")
     x_mid = (x_ap + x_fp) / 2
     rho = hull.density * 1000
+    parts = [(*(v * MM for v in _ship_extent(frame, [b], 1)), b.volume) for b in sub]
     p = Particulars(
         L=row.lwl, B=row.bwl, TF=draft_m, TA=draft_m, volume=row.volume,
         lcb=(row.lcb - x_mid * MM) / row.lwl * 100, lcf=(row.lcf - x_mid * MM) / row.lwl * 100,
@@ -648,6 +695,10 @@ def measure(cad: Cad, hull: Hull, draft_m: float, *, cstern: float = 0.0, append
         abt=abt * MM2, hb=hb * MM, at=at * MM2, sapp=s_app, k2=k2, cstern=cstern, ie=ie,
         rho=rho, nu=viscosity(hull.density),
     )
+    p, extra = demihulls(p, parts)
+    if p.hulls > 1:
+        notes = [n for n in notes if not n.startswith("the waterline does not narrow")]
+    notes += extra
     return Measured(p, x_ap=x_ap * MM, x_fp=x_fp * MM, ie_fit=[k * lwl * MM for k in IE_FIT], notes=notes)
 
 

@@ -40,6 +40,7 @@ Details and history of each phase:
 | [extents.md](extents.md) | The analysis extents (AP, centreplane, baseline from the model by default), the extents box, drafts and lines plan lengths in percent |
 | [dialogs.md](dialogs.md) | The entry dialogs: sections, fields that show when they apply, units from Drawing units, last inputs kept in the design |
 | [entries-0.9.md](entries-0.9.md) | v0.9.0: the merged plugin entries (`loading-item`, `assembly`, `baseline`), what stays the same and what scripts must change |
+| [multihull.md](multihull.md) | v0.9.0: catamarans and trimarans: what works, resistance of equal demihulls, the catamaran test hull |
 
 Pictures: the diagrams and sheet images are in [img/](img/).
 [img/make_diagrams.py](img/make_diagrams.py) makes the diagrams (matplotlib).

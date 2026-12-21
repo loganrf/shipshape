@@ -724,7 +724,7 @@ fn resistance_run(p: &Value) -> Result<ResistanceRun, PluginError> {
         let q = &m.particulars;
         let (disp, lcg, kg) = match cond_g {
             Some((d, l, k)) => (d, l, Some(k)),
-            None => (q.volume * q.rho / 1000.0, (m.x_ap + m.x_fp) / 2.0 + q.lcb / 100.0 * q.l, None),
+            None => (q.volume * q.hulls as f64 * q.rho / 1000.0, (m.x_ap + m.x_fp) / 2.0 + q.lcb / 100.0 * q.l, None),
         };
         let pm = planing::measure(&hull, lcg)?;
         for n in pm["notes"].as_array().into_iter().flatten().filter_map(|n| n.as_str()) {
@@ -1190,7 +1190,7 @@ fn drive_checks(p: &Value, r: &ResistanceRun, thrust_n: f64, z_shaft: f64, d: f6
         let row = hydro::row(&rows[0], r.hull.density, r.hull.lpp);
         Some((host::num(&row["kb"]), host::num(&row["bml"])))
     };
-    Ok(propulsion::drive_checks(thrust_n, z_shaft, d, u.ta, u.t(), u.volume * u.rho / 1000.0, wp,
+    Ok(propulsion::drive_checks(thrust_n, z_shaft, d, u.ta, u.t(), u.volume * u.hulls as f64 * u.rho / 1000.0, wp,
                                 p["vcg_m"].as_f64().filter(|v| *v > 0.0), !savitsky))
 }
 

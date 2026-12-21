@@ -143,6 +143,8 @@ pub struct Particulars {
     pub nu: f64,
     /// % of L, + forward of 0.5 L (DSYHS)
     pub lcf: f64,
+    /// Equal demihulls (a multihull): the values above are of one demihull.
+    pub hulls: u32,
 }
 
 impl Particulars {
@@ -191,7 +193,7 @@ impl Particulars {
             "L": self.l, "B": self.b, "TF": self.tf, "TA": self.ta, "volume": self.volume, "lcb": self.lcb,
             "cm": self.cm, "cwp": self.cwp, "S": self.s, "abt": self.abt, "hb": self.hb, "at": self.at,
             "sapp": self.sapp, "k2": self.k2, "cstern": self.cstern, "ie": self.ie, "rho": self.rho, "nu": self.nu,
-            "lcf": self.lcf, "T": self.t(), "cb": self.cb(), "cp": self.cp(), "lr": self.lr(), "k1": self.k1(),
+            "lcf": self.lcf, "hulls": self.hulls, "T": self.t(), "cb": self.cb(), "cp": self.cp(), "lr": self.lr(), "k1": self.k1(),
             "ie_formula": self.ie_formula(), "s_formula": self.s_formula(),
         })
     }
@@ -477,12 +479,56 @@ pub fn up_to_hull_speed(speeds_kn: &[f64], lwl: f64) -> (Vec<f64>, Option<String
 }
 
 pub fn resistance(p: &Particulars, speeds_kn: &[f64], method: &str) -> Result<Vec<Value>, PluginError> {
-    match method {
+    let rows = match method {
         "holtrop" => holtrop_mennen(p, speeds_kn),
         "dsyhs" => dsyhs(p, speeds_kn),
         "oortmerssen" => oortmerssen(p, speeds_kn),
         _ => Err(crate::invalid("method", "use holtrop, dsyhs or oortmerssen")),
+    }?;
+    // A multihull: the forces and powers of all demihulls (CT does not change).
+    Ok(if p.hulls > 1 { scaled(&rows, &FORCE_KEYS, p.hulls as f64) } else { rows })
+}
+
+/// Demihull volumes that differ by more than this fraction are not "equal" (`demihulls`).
+pub const DEMIHULL_TOL: f64 = 0.02;
+
+/// The particulars of one demihull when the hull below the waterline is in separate parts side by
+/// side, as Python `resistance.demihulls`. `parts`: (y min, y max, volume), y in m.
+pub fn demihulls(p: Particulars, parts: &[(f64, f64, f64)]) -> (Particulars, Vec<String>) {
+    let mut sorted = parts.to_vec();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let mut groups: Vec<(f64, f64, f64)> = Vec::new();
+    for (lo, hi, vol) in sorted {
+        match groups.last_mut() {
+            Some(g) if lo <= g.1 + 1e-6 => {
+                g.1 = g.1.max(hi);
+                g.2 += vol;
+            }
+            _ => groups.push((lo, hi, vol)),
+        }
     }
+    let n = groups.len();
+    if n <= 1 {
+        return (p, Vec::new());
+    }
+    let vmax = groups.iter().map(|g| g.2).fold(f64::NEG_INFINITY, f64::max);
+    let vmin = groups.iter().map(|g| g.2).fold(f64::INFINITY, f64::min);
+    if vmax > (1.0 + DEMIHULL_TOL) * vmin {
+        let note = format!("the hull has {n} separate parts below the waterline with unequal volumes: the resistance \
+                            is for one hull of breadth {:.3} m, which is not correct for a multihull", p.b);
+        return (p, vec![note]);
+    }
+    let nf = n as f64;
+    let b = groups.iter().map(|g| g.1 - g.0).sum::<f64>() / nf;
+    let (am, awp) = (p.cm * p.b * p.t(), p.cwp * p.l * p.b);
+    let centres: Vec<f64> = groups.iter().map(|g| (g.0 + g.1) / 2.0).collect();
+    let spacing = (centres[n - 1] - centres[0]) / (nf - 1.0);
+    let q = Particulars { b, volume: p.volume / nf, cm: am / nf / (b * p.t()), cwp: awp / nf / (p.l * b),
+                          s: p.s.map(|v| v / nf), abt: p.abt / nf, at: p.at / nf, sapp: p.sapp / nf, hulls: n as u32,
+                          ie: None, ..p };
+    (q, vec![format!("a multihull of {n} equal hulls ({spacing:.3} m apart, centre to centre): the resistance is \
+                      {n} × that of one demihull (B {b:.3} m), with no interference between the hulls; the true \
+                      resistance can be higher or lower, check it with CFD or a tow test; iE is from Holtrop's formula")])
 }
 
 // -- measurement on the B-rep (RP-03) --------------------------------------------------------------
@@ -589,6 +635,10 @@ pub fn measure(hull: &Hull, t: f64, cstern: f64, appendages: &[String], k2: f64,
     }
     let x_half = hull.midship_x.unwrap_or((hx0 + hx1) / 2.0);
     let sub = below(hull, &hull.bodies, t, Some(x_half))?;
+    let parts: Vec<(f64, f64, f64)> = sub.iter().map(|b| {
+        let y = fr.extent(b.lo, b.hi, 1);
+        (y.0 * 1e-3, y.1 * 1e-3, b.volume)
+    }).collect();
     // Transom: faces on the aft end plane of the waterline, normal aft.
     let aft = scale(fr.fwd, -1.0);
     let mut at = 0.0;
@@ -664,8 +714,13 @@ pub fn measure(hull: &Hull, t: f64, cstern: f64, appendages: &[String], k2: f64,
         lcb: (num("lcb") - (x_ap + x_fp) / 2.0 * 1e-3) / num("lwl") * 100.0, cm: am * 1e-6 / (num("bwl") * t * 1e-3), cwp: num("cwp"),
         s: Some(num("wsa")), abt: abt * 1e-6, hb: hb * 1e-3, at: at * 1e-6, sapp: s_app, k2, cstern,
         ie: Some(ie), rho: hull.density * 1000.0, nu: viscosity(hull.density),
-        lcf: (num("lcf") - (x_ap + x_fp) / 2.0 * 1e-3) / num("lwl") * 100.0,
+        lcf: (num("lcf") - (x_ap + x_fp) / 2.0 * 1e-3) / num("lwl") * 100.0, hulls: 1,
     };
+    let (p, extra) = demihulls(p, &parts);
+    if p.hulls > 1 {
+        notes.retain(|n: &String| !n.starts_with("the waterline does not narrow"));
+    }
+    notes.extend(extra);
     Ok(Measured { particulars: p, x_ap: x_ap * 1e-3, x_fp: x_fp * 1e-3, notes })
 }
 
@@ -743,7 +798,7 @@ mod tests {
     use super::*;
 
     fn small() -> Particulars {
-        Particulars { l: 0.58, b: 0.20, tf: 0.10, ta: 0.10, volume: 0.0077, lcb: 0.0, cm: 0.85, cwp: 0.80, s: Some(0.20),
+        Particulars { l: 0.58, b: 0.20, tf: 0.10, ta: 0.10, volume: 0.0077, lcb: 0.0, cm: 0.85, cwp: 0.80, s: Some(0.20), hulls: 1,
                       abt: 0.0, hb: 0.0, at: 0.0, sapp: 0.0, k2: 1.5, cstern: 0.0, ie: None, rho: 1025.0,
                       nu: NU_SEAWATER_15C, lcf: 0.0 }
     }
