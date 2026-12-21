@@ -279,10 +279,15 @@ ship. KG includes the free-surface correction.
 | IMO 2008 IS Code, Part A, 2.2 | `is2008-2.2` (default) | `is2008-2.2` (default) | 2.2.1.1 to 2.2.1.3 areas, 2.2.2 GZ at 30° or more, 2.2.3 angle of the largest GZ, 2.2.4 GM0 |
 | Part A, 2.2 and 2.3 | `is2008-general` | `is2008-general` | The 2.2 checks and the [weather criterion](#9-weather-criterion) |
 | None | `none` | - | No checks |
-| A user set | - | `--criteria my-set.json` | Your checks |
+| A user set | `file` and **Criteria file name** (`criteria_file`, a file in the export folder) | `--criteria my-set.json` | Your checks |
 
-A user set is a JSON file: `name`, `note` and a list of `checks`. Each check has `id`, `text`,
-`kind` and a limit (`min` or `max`). The kinds are:
+A user set is a JSON file: `name`, `note` and a list `criteria`. Each criterion has `id`, `text`,
+`kind`, `unit` and a lower limit `min`. The plugin takes the same file as Python (v0.9.0), in
+`stab-gz`, the stability booklet (`loading-report`) and `baseline` (Save). A baseline keeps the
+set itself, so a Python baseline with a criteria file can go into the plugin (Import, then
+Compare). The plugin stops with the reason when the file is not JSON, a criterion has an unknown
+kind or no `min`, `area` has no `to` or `gz_at` has no `at`. The last heel must reach the `to`
+of each area (without `to_flooding`) and each `gz_at` angle. The kinds are:
 
 | Kind | Value | Other keys |
 | --- | --- | --- |
@@ -291,8 +296,8 @@ A user set is a JSON file: `name`, `note` and a list of `checks`. Each check has
 | `angle_of_max_gz` | Heel of the largest GZ (°) | - |
 | `gm0` | Initial GM with the free-surface correction (m) | - |
 | `gz_at` | GZ at a heel (m) | `at` |
-| `weather_heel` | θ0 of Part A, 2.3 (°) | `max` |
-| `weather_area` | Area b of Part A, 2.3 (m·rad); the limit is area a | - |
+| `weather_heel` | θ0 of Part A, 2.3 (°). Python only | `max` |
+| `weather_area` | Area b of Part A, 2.3 (m·rad); the limit is area a. Python only | - |
 
 Each check also has a `flag`:
 
@@ -311,7 +316,7 @@ the drawing has the first sentence of the first three, under the title:
   and the drafts are not from the keel (for example, the model origin is on the axis of a
   cylinder). The warning gives the origin value that puts the baseline at the keel;
 - the hull is shorter than 24 m: the IS Code is for ships of 24 m and over, and its absolute
-  limits do not scale to a small craft.
+  limits do not scale to a small craft (IS Code sets only, not a user set).
 
 Example:
 
@@ -678,7 +683,7 @@ see it.
 | Hull of the abstract design | **Hull bodies** | `--hull` | Plugin: the envelope. Python: necessary |
 | Loading data | the design's loading data | `--loading` | Give lightship items a `weight_group` |
 | Conditions | **Loading conditions** (names, separated by `;`) | `--conditions` | All |
-| Criteria | **Criteria** | `--criteria` | `is2008-2.2`. Python also takes a criteria file |
+| Criteria | **Criteria** (and **Criteria file name** with `file`) | `--criteria` | `is2008-2.2`. A criteria file in both (plugin: v0.9.0) |
 | Heel angles | **Last heel**, **Heel step** | `--heels` | 0° to 80°, step 5° |
 | Import | **Baseline JSON** | - | - |
 | Export file | **File name for Export** | - | `baseline-<name>` |

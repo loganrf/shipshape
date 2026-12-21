@@ -1,13 +1,14 @@
 //! Stability criteria (spec ST-04 to ST-06), as `shipshape.criteria`.
 //!
 //! The plugin has two sets: `is2008-2.2` (IMO 2008 IS Code, Part A, 2.2) and `is2008-general`
-//! (2.2 and the weather criterion of 2.3, from `weather`).
+//! (2.2 and the weather criterion of 2.3, from `weather`). A user set (v0.9.0) is the JSON of a
+//! Python criteria file: from a file in the export folder (`file`), or the set itself (a baseline).
 //! Between the computed heels, GZ is a natural cubic spline.
 
 use serde_json::{Value, json};
 
 // The spline and the criteria engine are in marinekit (`marinekit_host::criteria`, Shipshape 0.8.0).
-pub use marinekit_host::criteria::{Criterion, Spline, at_edge, check_set};
+pub use marinekit_host::criteria::{Criterion, Spline, at_edge, check_json, check_set, json_needs_heel, set_criteria};
 
 
 /// IMO Resolution MSC.267(85), Part A, 2.2 (the same set as `criteria.IS_CODE_2_2`).
@@ -145,4 +146,29 @@ mod tests {
         // 2.2.3 does not stop at φf, so it is still at the edge; the areas stop at φf.
         assert_eq!(check(&a, "2.2.3")["flag"], "edge");
     }
+}
+
+/// The user criteria set of a form, or None for a built-in set: `criteria` is the set itself (an
+/// object, from a baseline), or `file` with `criteria_file` in the export folder. The set is checked.
+pub fn user_set(p: &Value, read: impl Fn(&str) -> Result<String, crate::PluginError>) -> Result<Option<Value>, crate::PluginError> {
+    let set = match &p["criteria"] {
+        Value::Object(_) => p["criteria"].clone(),
+        Value::String(s) if s == "file" => {
+            let name = p["criteria_file"].as_str().map(str::trim).filter(|s| !s.is_empty())
+                .ok_or_else(|| crate::invalid("criteria_file", "give the name of the criteria JSON file in the export folder"))?;
+            serde_json::from_str(&read(name)?).map_err(|e| crate::invalid("criteria_file", format!("{name} is not JSON: {e}")))?
+        }
+        _ => return Ok(None),
+    };
+    set_criteria(&set).map_err(|e| crate::invalid("criteria_file", e))?;
+    Ok(Some(set))
+}
+
+/// A GZ curve against a user set: the keys of `assess`.
+pub fn assess_user(set: &Value, heels: &[f64], gz: &[f64], gm0: f64, flooding_angle: Option<f64>, displacement: f64,
+                   kg_fluid: f64, gz_tol: f64) -> Result<Value, String> {
+    let (checks, all) = check_json(set, heels, gz, gm0, flooding_angle, gz_tol)?;
+    Ok(json!({"set_name": set["name"], "note": set["note"].as_str().unwrap_or(""), "condition": "",
+              "displacement": displacement, "kg_fluid": kg_fluid, "gm0": gm0, "flooding_angle": flooding_angle,
+              "checks": checks, "weather": [], "passed": all}))
 }

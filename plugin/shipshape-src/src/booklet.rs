@@ -53,7 +53,11 @@ pub fn make(p: &Value, hull: &Hull) -> Result<Value, PluginError> {
     if names.is_empty() {
         return Err(invalid("booklet", "the booklet needs loading conditions: add one with Loading condition"));
     }
-    let criteria = p["criteria"].as_str().unwrap_or("is2008-2.2");
+    // A user set is read once and goes to each condition as the set itself.
+    let criteria = match crate::criteria::user_set(p, crate::export_text)? {
+        Some(set) => set,
+        None => json!(p["criteria"].as_str().unwrap_or("is2008-2.2")),
+    };
     let stem = export::stem(p, "stability-booklet")?;
     let label = hull.bodies.join(", ");
     let result = (|| -> Result<Value, PluginError> {

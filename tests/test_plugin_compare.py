@@ -179,3 +179,27 @@ def test_export_and_report_files(home, package, tmp_path):
         text = (out / "compare-Concept.md").read_text()
         assert text.startswith('# Compare with baseline "Concept"') and "| Hull structure | modelled |" in text
         assert json.loads((out / "compare-Concept.json").read_text())["flags"] == 0
+
+
+def test_python_baseline_with_a_user_set(cad, barge, tmp_path):
+    """v0.9.0: a Python baseline with a criteria file keeps the set itself; the plugin imports it
+    and compares with that set, as Python."""
+    rules = {"name": "Barge set (test)", "criteria": [
+        {"id": "A30", "text": "Area 0° to 30°", "kind": "area", "from": 0, "to": 30, "min": 0.05, "unit": "m·rad"},
+        {"id": "GZ20", "kind": "gz_at", "at": 20, "min": 0.2, "unit": "m"},
+        {"id": "GM", "text": "Initial GM0", "kind": "gm0", "min": 0.5, "unit": "m"}]}
+    path = tmp_path / "barge-set.json"
+    path.write_text(json.dumps(rules))
+    data = _data(_same(barge))
+    put_loading(cad, data)
+    base = save_baseline(cad, Hull(bodies=["Moulded hull"]), data, "User set", criteria=str(path), heels=HEELS)
+    assert base.criteria == rules
+    entry(cad, "baseline", name="User set", action="import", data=json.dumps(base.as_dict()))
+    try:
+        got = entry(cad, "baseline", action="compare", baseline="User set", forward="+X")["compare"]
+    finally:
+        entry(cad, "baseline", name="User set", action="remove")
+    want = compare(cad, base, barge, barge.hull(), {}).as_dict()
+    assert [(r["id"], r["flag"]) for r in got["criteria"]] == [(r["id"], r["flag"]) for r in want["criteria"]]
+    assert {r["id"] for r in got["criteria"]} == {"A30", "GZ20", "GM"}
+    assert got["flags"] == want["flags"] == 0

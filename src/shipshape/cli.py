@@ -566,7 +566,7 @@ def _planing_inputs(cad, hull, args, m):
         disp, lcg = c.displacement, c.lcg
         vcg = c.kg if vcg is None else vcg
     else:
-        disp = p.volume * p.rho / 1000
+        disp = p.volume * p.hulls * p.rho / 1000
         lcg = (m.x_ap + m.x_fp) / 2 + p.lcb / 100 * p.L
     pm = measure_planing(cad, hull, lcg)
     m.notes.extend(n for n in pm.notes if n not in m.notes)
@@ -867,7 +867,7 @@ def _drive_checks(args, m, p, thrust_n, z_shaft, D):
     wp = m.waterplane
     if z_shaft >= p.TA:
         raise SystemExit(f"the shaft centre ({z_shaft:.3f} m) is above the waterline at AP ({p.TA:.3f} m)")
-    return drive_checks(thrust_n, z_shaft, D, p.TA, p.T, p.volume * p.rho / 1000, wp.kb if wp else None,
+    return drive_checks(thrust_n, z_shaft, D, p.TA, p.T, p.volume * p.hulls * p.rho / 1000, wp.kb if wp else None,
                         wp.bml if wp else None, args.vcg, trim=args.method != "savitsky")
 
 

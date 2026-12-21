@@ -56,7 +56,7 @@ Some functions are in one front end only:
 
 | Only in the plugin | Only in Python |
 | --- | --- |
-| Hull loft, drawings, CFD export (STL), lines export (DXF), loading data in the design, drawing units | Bonjean curves, range of waterlines (HS-08), user criteria sets from a JSON file, openings to the sea (HS-06), Gate 1 and Gate 2 reports |
+| Hull loft, drawings, CFD export (STL), lines export (DXF), loading data in the design, drawing units | Bonjean curves, range of waterlines (HS-08), openings to the sea (HS-06), Gate 1 and Gate 2 reports |
 
 ## 2. Set the ship frame
 

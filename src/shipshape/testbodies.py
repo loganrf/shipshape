@@ -103,12 +103,15 @@ class Box:
 
 @dataclass(frozen=True)
 class Wigley:
-    """A Wigley hull of length L, beam B, design draft T and depth D (mm, D ≥ T)."""
+    """A Wigley hull of length L, beam B, design draft T and depth D (mm, D ≥ T). ``y0`` (mm) moves
+    the centre plane to port: a demihull of a catamaran. ``name``: the body name in the STEP file."""
 
     L: float
     B: float
     T: float
     D: float
+    y0: float = 0.0
+    name: str = "Wigley"
 
     # -- geometry -----------------------------------------------------------------------
     def half_breadth(self, x_mm: float, z_mm: float) -> float:
@@ -122,41 +125,42 @@ class Wigley:
         """The exact closed body: two hull faces (bi-quadratic Bézier), two wall faces above the
         design waterline and a flat deck."""
         L, B, T, D = self.L, self.B, self.T, self.D
-        s = Brep(name="Wigley")
-        a0, f0 = s.vertex((0, 0, 0)), s.vertex((L, 0, 0))
-        at, ft = s.vertex((0, 0, T)), s.vertex((L, 0, T))
-        ad, fd = s.vertex((0, 0, D)), s.vertex((L, 0, D))
+        s = Brep(name=self.name)
+        y0 = self.y0
+        a0, f0 = s.vertex((0, y0, 0)), s.vertex((L, y0, 0))
+        at, ft = s.vertex((0, y0, T)), s.vertex((L, y0, T))
+        ad, fd = s.vertex((0, y0, D)), s.vertex((L, y0, D))
 
         def line(p, q):
             return s.bspline_curve(1, [p, q])
 
         def parabola(z, side):
-            return s.bspline_curve(2, [(0, 0, z), (L / 2, side * B, z), (L, 0, z)])
+            return s.bspline_curve(2, [(0, y0, z), (L / 2, y0 + side * B, z), (L, y0, z)])
 
-        keel = s.edge(a0, f0, line((0, 0, 0), (L, 0, 0)))
-        aft_lo = s.edge(a0, at, line((0, 0, 0), (0, 0, T)))
-        fwd_lo = s.edge(f0, ft, line((L, 0, 0), (L, 0, T)))
+        keel = s.edge(a0, f0, line((0, y0, 0), (L, y0, 0)))
+        aft_lo = s.edge(a0, at, line((0, y0, 0), (0, y0, T)))
+        fwd_lo = s.edge(f0, ft, line((L, y0, 0), (L, y0, T)))
         wl_p = s.edge(at, ft, parabola(T, +1))
         wl_s = s.edge(at, ft, parabola(T, -1))
-        aft_up = s.edge(at, ad, line((0, 0, T), (0, 0, D)))
-        fwd_up = s.edge(ft, fd, line((L, 0, T), (L, 0, D)))
+        aft_up = s.edge(at, ad, line((0, y0, T), (0, y0, D)))
+        fwd_up = s.edge(ft, fd, line((L, y0, T), (L, y0, D)))
         dk_p = s.edge(ad, fd, parabola(D, +1))
         dk_s = s.edge(ad, fd, parabola(D, -1))
 
         xs, f, g, zs = (0.0, L / 2, L), (0.0, 2.0, 0.0), (0.0, 1.0, 1.0), (0.0, T / 2, T)
 
         def hull_net(side):
-            return [[(xs[i], side * B / 2 * f[i] * g[j], zs[j]) for j in range(3)] for i in range(3)]
+            return [[(xs[i], y0 + side * B / 2 * f[i] * g[j], zs[j]) for j in range(3)] for i in range(3)]
 
         def wall_net(side):
-            return [[(xs[i], side * B / 2 * f[i], z) for z in (T, D)] for i in range(3)]
+            return [[(xs[i], y0 + side * B / 2 * f[i], z) for z in (T, D)] for i in range(3)]
 
         # The surfaces' own normals point inboard on the port side and outboard on starboard.
         s.face([(aft_lo, True), (wl_p, True), (fwd_lo, False), (keel, False)], s.bspline_surface(2, 2, hull_net(+1)), False)
         s.face([(keel, True), (fwd_lo, True), (wl_s, False), (aft_lo, False)], s.bspline_surface(2, 2, hull_net(-1)), True)
         s.face([(aft_up, True), (dk_p, True), (fwd_up, False), (wl_p, False)], s.bspline_surface(2, 1, wall_net(+1)), False)
         s.face([(wl_s, True), (fwd_up, True), (dk_s, False), (aft_up, False)], s.bspline_surface(2, 1, wall_net(-1)), True)
-        s.face([(dk_s, True), (dk_p, False)], s.plane((0, 0, D), (0, 0, 1), (1, 0, 0)), True)
+        s.face([(dk_s, True), (dk_p, False)], s.plane((0, y0, D), (0, 0, 1), (1, 0, 0)), True)
         return s
 
     def write_step(self, path: str | Path) -> Path:
@@ -222,3 +226,34 @@ class Wigley:
                 return (1 + (B / 2 * 4 * (1 - 2 * xi) / L) ** 2) ** 0.5
             sides += integrate.quad(wall, 0, L, epsabs=1e-12, epsrel=1e-12)[0] * (d - T)
         return 2 * sides
+
+
+@dataclass(frozen=True)
+class Catamaran:
+    """Two equal Wigley demihulls with their centre planes at y = ±s/2 (mm), no cross deck (the
+    multihull test hull of v0.9.0). The bodies are "Port hull" and "Starboard hull"."""
+
+    demi: Wigley
+    s: float
+
+    def hulls(self) -> list[Wigley]:
+        d = self.demi
+        return [Wigley(d.L, d.B, d.T, d.D, y0=self.s / 2, name="Port hull"),
+                Wigley(d.L, d.B, d.T, d.D, y0=-self.s / 2, name="Starboard hull")]
+
+    def write_steps(self, folder: str | Path) -> list[Path]:
+        return [h.write_step(Path(folder) / f"{h.name.split()[0].lower()}.step") for h in self.hulls()]
+
+    def exact(self, draft_mm: float) -> dict[str, float]:
+        """Closed-form upright hydrostatics: two demihulls, with the parallel-axis term for IT."""
+        e = self.demi.exact(draft_mm)
+        half = self.s / 2 * MM
+        vol, awp = 2 * e["volume"], 2 * e["awp"]
+        it = 2 * (e["it"] + e["awp"] * half**2)
+        il = 2 * e["il"]
+        bwl = self.s * MM + e["bwl"]      # overall, outside to outside
+        d = draft_mm * MM
+        return {"volume": vol, "lcb": e["lcb"], "kb": e["kb"], "awp": awp, "lcf": e["lcf"], "it": it, "il": il,
+                "bmt": it / vol, "bml": il / vol, "lwl": e["lwl"], "bwl": bwl, "am": 2 * e["am"],
+                "cb": vol / (e["lwl"] * bwl * d), "cm": 2 * e["am"] / (bwl * d), "cp": e["cp"],
+                "cwp": awp / (e["lwl"] * bwl)}
