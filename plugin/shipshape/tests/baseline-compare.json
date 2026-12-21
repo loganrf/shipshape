@@ -1,7 +1,8 @@
 {
-  "entry": "baseline-compare",
+  "entry": "baseline",
   "design": "compare-barge.sc",
   "params": {
+    "action": "compare",
     "baseline": "Concept",
     "forward": "+X",
     "note": false
@@ -9,7 +10,9 @@
   "expect": {
     "reply": {
       "result": {
-        "hull": ["Moulded hull"],
+        "hull": [
+          "Moulded hull"
+        ],
         "compare": {
           "baseline": "Concept",
           "flags": 0,

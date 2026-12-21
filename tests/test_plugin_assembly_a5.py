@@ -43,9 +43,9 @@ def loaded(cad, ship):
 
 
 def test_weight_table(cad, loaded):
-    plain = entry(cad, "assembly-weights", forward="+X")
+    plain = entry(cad, "assembly", action="weights", forward="+X")
     assert plain["drawing"] is None
-    res = entry(cad, "assembly-weights", forward="+X", draw_table=True)
+    res = entry(cad, "assembly", action="weights", forward="+X", draw_table=True)
     dr = res["drawing"]
     assert dr["name"] == "Shipshape assembly"
     assert dr["rows"] == [g.name for g in loaded.groups()] + ["Lightship"]
@@ -53,12 +53,12 @@ def test_weight_table(cad, loaded):
     (sheet,) = cad.call("drawing.inspect", drawing=dr["drawing"])["sheets"]
     assert sheet["id"] == dr["sheet"]
     # A second run replaces the drawing.
-    entry(cad, "assembly-weights", forward="+X", draw_table=True, afloat=False)
+    entry(cad, "assembly", action="weights", forward="+X", draw_table=True, afloat=False)
     assert len(drawings(cad, "Shipshape assembly")) == 1
 
 
 def test_compare_sheet(cad, loaded):
-    res = entry(cad, "baseline-compare", baseline="Concept", forward="+X", draw_table=True)
+    res = entry(cad, "baseline", action="compare", baseline="Concept", forward="+X", draw_table=True)
     c, dr = res["compare"], res["drawing"]
     assert dr["name"] == "Shipshape compare"
     # The groups and the lightship; 8 quantities for each condition; each criterion.
@@ -67,13 +67,13 @@ def test_compare_sheet(cad, loaded):
     assert any(g["status"] == "not modelled" for g in c["groups"]) and c["flags"] >= 1
     (sheet,) = cad.call("drawing.inspect", drawing=dr["drawing"])["sheets"]
     assert sheet["id"] == dr["sheet"]
-    assert entry(cad, "baseline-compare", baseline="Concept", forward="+X")["drawing"] is None
+    assert entry(cad, "baseline", action="compare", baseline="Concept", forward="+X")["drawing"] is None
     assert len(drawings(cad, "Shipshape compare")) == 1
 
 
 def test_arrangement_sub_assemblies(cad, loaded):
     # The weight groups of the assembly also go in the loading data (Assembly: <group>).
-    entry(cad, "assembly-weights", forward="+X", save_items=True, afloat=False)
+    entry(cad, "assembly", action="weights", forward="+X", save_items=True, afloat=False)
     res = entry(cad, "arrangement-drawing", hull=[], forward="+X", draft_mm=1200.0, paper="a3")
     # The mast has the role windage: it has no mass, so it is not a weight group.
     assert res["sub_assemblies"] == [g.name for g in loaded.groups()] == ["Hull structure", "Rudder", "Superstructure"]

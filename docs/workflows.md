@@ -113,7 +113,7 @@ not draw sections and it does not loft.
 
 ### 3c. Hull from an assembly of plates and frames (phase 6)
 
-1. Give each top-level component a role. In the plugin, run **Assembly role** for each
+1. Give each top-level component a role. In the plugin, run **Assembly**, action **Role**, for each
    component. In Python, use the component property `shipshape.role` or
    `--role component=role`. See [assembly.md](assembly.md#roles).
 2. For a bought part with simple geometry, use the role `mass-item`. Give its mass (kg, one
@@ -121,7 +121,7 @@ not draw sections and it does not loft.
 3. If no closed hull body exists, give the components of the shell plates: **Make the envelope
    from these components** in the plugin, `--envelope-from` in Python. For an open deck, give
    the top of the deck at the top of the side plates or below it.
-4. Run **Weights from assembly** (plugin) or `shipshape assembly design.sc --out assembly.json`
+4. Run **Assembly**, action **Weights** (plugin) or `shipshape assembly design.sc --out assembly.json`
    (Python).
 5. Read the list of compartments. If a compartment is missing, find the gap in its plates and
    close it.
@@ -139,8 +139,8 @@ not draw sections and it does not loft.
    mass (a sail or a screen). Do not also type windage items for these bodies.
 10. For the resistance, leave **Hull bodies** empty (Python: no `--hull`). The `appendage`
     bodies give the appendage wetted area.
-11. For drawings, select **Drawing: table** in **Weights from assembly** (the weight table by
-    group) and in **Compare with baseline** (the compare sheet). **Arrangement drawing** shows
+11. For drawings, select **Drawing: table** in **Assembly**, action **Weights** (the weight table by
+    group) and in **Baseline**, action **Compare** (the compare sheet). **Arrangement drawing** shows
     each sub-assembly with a box, its name and its centre of gravity.
 
 ```mermaid
@@ -163,7 +163,7 @@ flowchart LR
    **Baseline (save, import, export)** with a name and the hull body. In Python, run
    `shipshape baseline design.sc --hull Hull --loading loading.json --name Concept --out baseline.json`.
 3. Make the assembly (section 3c, steps 1 to 3).
-4. In the plugin, run **Compare with baseline**. In Python, run
+4. In the plugin, run **Baseline**, action **Compare**. In Python, run
    `shipshape compare design.sc --baseline baseline.json --report compare.md`.
 5. Read the flags. A group that is "not modelled" keeps its baseline value. Set your own flag
    limits: the defaults have no reference.
@@ -192,12 +192,12 @@ between the two: it shows the JSON, and it can add or replace data from JSON.
 1. Estimate the lightship, if you have no weight list yet: run **Lightship and KG estimate**
    (`shipshape lightship`). Set the plate thicknesses, the bulkhead positions and the deck
    heights from your scantlings. The defaults are not data of your vessel.
-2. Add the other weights with **Weight item**: machinery, outfit, crew, stores, cargo. Put each
+2. Add the other weights with **Loading item**, kind **Weight item**: machinery, outfit, crew, stores, cargo. Put each
    in the group `lightship` or `deadweight`. An item that names a body gets its mass and centre
    from the material of the body.
-3. Add each tank with **Tank**: a closed body, or a box that cuts the inside of the hull. Give
+3. Add each tank with **Loading item**, kind **Tank**: a closed body, or a box that cuts the inside of the hull. Give
    the density of the contents.
-4. Make each loading condition with **Loading condition**: the items on board and the tank
+4. Make each loading condition with **Loading item**, kind **Loading condition**: the items on board and the tank
    fills (% or m³).
 5. Give the downflooding points: **Loading data**, field **Downflooding points**.
 6. For the weather criterion, add each deckhouse, mast, sail or deck cargo with **Windage
@@ -229,7 +229,7 @@ and [section 8](analyses.md#8-stability-criteria).
 
 ### 6a. Check damaged stability (v0.5.0)
 
-1. Run **Compartment** for each compartment, with its damage cases (Python: add
+1. Run **Loading item**, kind **Compartment**, for each compartment, with its damage cases (Python: add
    `compartments` and `damage_cases` to the loading file, or write them in a file of their
    own). Add the openings that are not weathertight as downflooding points.
 2. Run **Damaged stability and floodable length**, analysis **Damage case**, once for each
@@ -329,20 +329,20 @@ CI does steps 1 to 3 on each push and each week against the latest SolidCraft.
 | Free-floating position | `stab-gz` (equilibrium part) | `shipshape equilibrium` |
 | GZ curve and criteria | `stab-gz` | `shipshape gz`, `shipshape condition` |
 | KN cross curves | `kn-table` | `shipshape kn` |
-| Compartments and damage cases | `compartment` | `compartments`, `damage_cases` in the loading JSON file |
+| Compartments and damage cases | `loading-item` (Compartment) | `compartments`, `damage_cases` in the loading JSON file |
 | Damaged stability | `damage-stability` (Damage case) | `shipshape damage` |
 | Floodable length | `damage-stability` (Floodable length curve) | `shipshape floodable` |
 | ISO 12217-1 and -2 (small craft, STIX) | `iso-12217` | `shipshape iso12217` |
-| Weight items, tanks, conditions | `weight-item`, `tank`, `condition`, `loading-data` | the loading JSON file |
-| Weather criterion inputs | `windage-item`, `weather-inputs` | `weather` in the loading JSON file |
+| Weight items, tanks, conditions | `loading-item`, `loading-data` | the loading JSON file |
+| Weather criterion inputs | `loading-item` (Windage item), `weather-inputs` | `weather` in the loading JSON file |
 | Loading report | `loading-report` | `shipshape condition` (one at a time) |
 | Stability booklet (PDF) | `loading-report` (Stability booklet) | - |
 | Tank calibration tables | `tank-table` | `shipshape tanks` |
 | Lightship and KG estimate | `lightship-estimate` | `shipshape lightship` |
 | Resistance | `resistance` | `shipshape resistance` |
-| Assembly roles | `assembly-role` | `--role`, or the component property |
-| Assembly weights and envelope | `assembly-weights` | `shipshape assembly` |
-| Baseline and compare | `baseline`, `baseline-compare` | `shipshape baseline`, `shipshape compare` |
+| Assembly roles | `assembly` (Role) | `--role`, or the component property |
+| Assembly weights and envelope | `assembly` (Weights) | `shipshape assembly` |
+| Baseline and compare | `baseline` (Compare) | `shipshape baseline`, `shipshape compare` |
 | Table of offsets | `export-lines`, `lines-drawing` | `shipshape offsets` |
 | Lines plan | `lines-drawing`, `export-lines` | - |
 | Arrangement drawing | `arrangement-drawing` | - |

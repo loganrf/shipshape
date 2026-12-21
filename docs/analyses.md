@@ -326,13 +326,13 @@ check fails. Between the calculated heels, GZ is a natural cubic spline.
 
 ## 9. Weather criterion
 
-**Plugin:** `windage-item`, `weather-inputs`, then `stab-gz` with `is2008-general`.
+**Plugin:** `loading-item` (Windage item), `weather-inputs`, then `stab-gz` with `is2008-general`.
 **Python:** `weather` in the loading file, `shipshape condition --criteria is2008-general`.
 **Spec:** ST-04 (2.3).
 
 | Input | Plugin field | Loading JSON key | Unit | Default |
 | --- | --- | --- | --- | --- |
-| Windage items (deckhouses, masts, sails, deck cargo) | **Windage item**: **Name**, **Lateral area above the water**, **Centre of the area above the baseline** | `weather.windage`: `name`, `area`, `z` | m², m | None |
+| Windage items (deckhouses, masts, sails, deck cargo) | **Loading item**, kind **Windage item**: **Name**, **Lateral area above the water**, **Centre of the area above the baseline** | `weather.windage`: `name`, `area`, `z` | m², m | None |
 | Hull profile from the design | **Add the hull's profile from the design** | `weather.hull_windage` | - | On |
 | Windage from the assembly (AS-10) | **Windage from the assembly** | `weather.windage_from_assembly` | - | Off |
 | Deck edge immersion angle (θ0 limit) | **Find the deck edge from the design** | `weather.deck_edge` | - | On |
@@ -375,7 +375,7 @@ upright LCB, with free trim. GZ for a KG is KN − KG·sin φ.
 
 ## 11. Loading data
 
-**Plugin:** `weight-item`, `tank`, `condition`, `loading-data`, `windage-item`,
+**Plugin:** `loading-item`, `loading-data`,
 `weather-inputs`. **Python:** a loading JSON file (`--loading`), `shipshape.loading`.
 **Spec:** WT-01 to WT-06.
 
@@ -619,13 +619,13 @@ and a drawing (chart and table).
 
 ## 16. Assembly analysis
 
-**Plugin:** `assembly-role`, `assembly-weights`, `baseline`, `baseline-compare`. **Python:**
+**Plugin:** `assembly` (actions Role and Weights), `baseline` (actions Save to List, and Compare). **Python:**
 `shipshape assembly`, `assembly.read`, `assembly.make_envelope`, `shipshape baseline`,
 `shipshape compare`.
 **Spec:** AS-01 to AS-11. See
 [assembly.md](assembly.md).
 
-**Assembly role** sets the role of one component:
+**Assembly**, action **Role**, sets the role of one component:
 
 | Input | Plugin field | Python | Default |
 | --- | --- | --- | --- |
@@ -634,7 +634,7 @@ and a drawing (chart and table).
 | Mass of a `mass-item` | **Mass of a mass item** (kg, one placement) | the property `shipshape.mass_kg` | Necessary for that role |
 | Centre of a `mass-item` | **Centre of a mass item** (mm, x,y,z, component axes) | the property `shipshape.cg_mm` | The centre of its bodies |
 
-**Weights from assembly** reads the assembly:
+**Assembly**, action **Weights**, reads the assembly:
 
 | Input | Plugin field | Python option | Default |
 | --- | --- | --- | --- |
@@ -665,7 +665,7 @@ see it.
 
 ### Baseline and compare
 
-**Plugin:** `baseline`, `baseline-compare`. **Python:** `shipshape baseline`,
+**Plugin:** `baseline` (action **Compare** for the compare). **Python:** `shipshape baseline`,
 `shipshape compare`, `shipshape.compare`. **Spec:** AS-08, AS-09. See
 [assembly.md](assembly.md#baseline-and-compare-as-08-as-09).
 
@@ -683,7 +683,7 @@ see it.
 | Import | **Baseline JSON** | - | - |
 | Export file | **File name for Export** | - | `baseline-<name>` |
 
-**Compare with baseline**:
+**Baseline**, action **Compare**:
 
 | Input | Plugin field | Python option | Default |
 | --- | --- | --- | --- |
@@ -777,8 +777,8 @@ Each analysis entry has drawing boxes. A new run replaces the drawing of the sam
 | Shipshape bonjean | `bonjean` | Bonjean curves on the profile, table of section areas |
 | Shipshape lines | `lines-drawing` | Lines plan, table of offsets |
 | Shipshape arrangement | `arrangement-drawing` | Profile, plan, up to 4 sections, names of tanks and items, sub-assemblies |
-| Shipshape assembly | `assembly-weights` | Weight table by group, floating position, radii of gyration |
-| Shipshape compare | `baseline-compare` | Weight groups, conditions and criteria against the baseline, with flags |
+| Shipshape assembly | `assembly` (Weights) | Weight table by group, floating position, radii of gyration |
+| Shipshape compare | `baseline` (Compare) | Weight groups, conditions and criteria against the baseline, with flags |
 
 `drawing-units` sets the units on the drawings:
 
@@ -828,7 +828,7 @@ change to the hull or the loading data, then export.
 
 ## 22. Damaged stability
 
-**Plugin:** `compartment`, `damage-stability` (analysis **Damage case**). **Python:** `shipshape damage`. **Spec:** DS-01 to DS-05
+**Plugin:** `loading-item` (Compartment), `damage-stability` (analysis **Damage case**). **Python:** `shipshape damage`. **Spec:** DS-01 to DS-05
 (v0.5.0 plan, [stability-plan.md](stability-plan.md)).
 
 | Input | Python | Default |

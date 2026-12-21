@@ -52,6 +52,15 @@ LISTS = {"custom_stations", "waterlines", "buttocks", "bulkheads", "inner_decks"
 # Entries with a dialog hook but no unit choices: Drawing units shows the units that the design has.
 HOOK_ONLY = {"drawing-units"}
 
+
+def remembered_entries() -> set[str]:
+    """The entries that remember their inputs (`remember` in src/dialog.rs). They need the dialog
+    hook, which gives the kept inputs as defaults (before v0.9.0, nine of them had no hook)."""
+    import re
+    text = (HERE / "shipshape-src" / "src" / "dialog.rs").read_text()
+    body = re.search(r"remember: &\[(.*?)\]", text, re.S).group(1)
+    return set(re.findall(r'"([^"]+)"', body))
+
 # `propulsion` (EL2): the propeller fields or the thruster fields, from the drive (a choice).
 PROPELLER_KEYS = ["screws", "diameter_mm", "blades", "hub_mm", "ear", "pitch_ratio", "rpm", "keller_k", "scale",
                   "design_speed_kn", "eta_s", "eta_g", "max_power_kw", "wake_w", "wake_t"]
@@ -135,11 +144,6 @@ LAYOUT = {
         ("Mesh", ["cells_per_length", "hull_level", "layers", "full_width", "chord_mm", "mesh_study", "design_speed_kn"]),
         (RESULTS, ["note", "draw_chart", "draw_table", "write_files"]),
     ],
-    "compartment": [
-        ("Compartment", ["name", "permeability", "cases", "battery", "remove"]),
-        ("Shape: a body, or a box in the hull", ["body", "box_x_from_m", "box_x_to_m", "box_y_from_m", "box_y_to_m",
-                                                 "box_z_from_m", "box_z_to_m"]),
-    ],
     "damage-stability": [
         ("Analysis", ["analysis"]),
         ("Hull", ["hull", "density"]),
@@ -153,18 +157,20 @@ LAYOUT = {
         ("Inputs", ["data", "heel_max_deg", "heel_step_deg"]),
         ("Reference lengths", ["x_ref_mm", "lpp_mm"]),
     ],
-    "weight-item": [
-        ("Item", ["name", "group", "weight_group", "battery", "chemistry", "energy_kwh", "remove"]),
-        ("Mass and centre (or a body)", ["body", "mass_t", "lcg_m", "tcg_m", "vcg_m"]),
+    # weight-item, tank, condition, windage-item and compartment became one entry, loading-item,
+    # in v0.9.0 (docs/entries-0.9.md).
+    "loading-item": [
+        ("Item", ["kind", "name", "remove", "body"]),
+        ("Weight item", ["group", "weight_group", "mass_t", "lcg_m", "tcg_m", "vcg_m"]),
+        ("Tank", ["density_t_m3"]),
+        ("Compartment", ["permeability", "cases"]),
+        ("Box in the hull (when no body)", ["box_x_from_m", "box_x_to_m", "box_y_from_m", "box_y_to_m",
+                                           "box_z_from_m", "box_z_to_m"]),
+        ("Battery", ["battery", "chemistry", "energy_kwh"]),
+        ("Loading condition", ["items", "fills"]),
+        ("Windage item", ["area_m2", "z_m"]),
     ],
-    "tank": [
-        ("Tank", ["name", "density_t_m3", "remove"]),
-        ("Shape: a body, or a box in the hull", ["body", "box_x_from_m", "box_x_to_m", "box_y_from_m", "box_y_to_m",
-                                                 "box_z_from_m", "box_z_to_m"]),
-    ],
-    "condition": [("Condition", ["name", "items", "fills", "remove"])],
     "loading-data": [("Loading data", ["data", "mode", "flooding"])],
-    "windage-item": [("Item", ["name", "area_m2", "z_m", "remove"])],
     "weather-inputs": [
         ("Windage", ["hull_windage", "windage_from_assembly"]),
         ("Deck edge and roll", ["deck_edge", "bilge_keel_area_m2", "sharp_bilge", "roll_period_s"]),
@@ -217,22 +223,19 @@ LAYOUT = {
         ("Hull", ["hull"]),
         ("Tanks", ["tank", "steps"]),
     ],
-    "assembly-role": [
-        ("Component", ["component", "role"]),
-        ("Mass item", ["mass_kg", "cg_mm"]),
-    ],
-    "assembly-weights": [
+    # assembly-role and assembly-weights became one entry, assembly, in v0.9.0.
+    "assembly": [
+        ("Action", ["action"]),
+        ("Component", ["component", "role", "mass_kg", "cg_mm"]),
         ("Envelope", ["envelope_from", "cap_mm", "keep_envelope"]),
         ("Lightship", ["density", "afloat"]),
     ],
+    # baseline-compare became the action compare of baseline in v0.9.0.
     "baseline": [
-        ("Baseline", ["name", "action"]),
-        ("Save", ["hull", "density", "conditions", "criteria", "heel_max_deg", "heel_step_deg"]),
+        ("Baseline", ["action", "name", "baseline", "density"]),
+        ("Save", ["hull", "conditions", "criteria", "heel_max_deg", "heel_step_deg"]),
         ("Import", ["data"]),
         ("Export", ["file"]),
-    ],
-    "baseline-compare": [
-        ("Baseline", ["baseline", "density"]),
         ("Envelope", ["envelope_from", "cap_mm"]),
         ("Flags", ["mass_pct", "draft_mm", "gmt_pct"]),
     ],
@@ -251,6 +254,14 @@ EXTENTS_SET = {"field": "extents", "in": ["model", "given"]}
 FUEL_KEYS = ["fuel_t", "fuel_tanks", "sfc", "reserve_pct", "aux_kw"]
 BATTERY_KEYS = ["battery_kwh", "chemistry", "pack_v", "dod_pct", "soh_pct", "temp_factor", "battery_reserve_pct",
                 "c_rate", "peukert", "rated_hours", "eta_bus", "motor_rated_kw", "motor_eta", "ctrl_eta", "hotel_kw"]
+# `loading-item` (v0.9.0): the fields of each kind.
+BOX_KEYS = ["box_x_from_m", "box_x_to_m", "box_y_from_m", "box_y_to_m", "box_z_from_m", "box_z_to_m"]
+
+
+def item_when(kind: str, keys: list[str]) -> dict:
+    return {k: {"field": "kind", "eq": kind} for k in keys}
+
+
 VISIBLE_WHEN = {
     "propulsion": {**{k: {"field": "drive", "eq": "propeller"} for k in PROPELLER_KEYS},
                    **{k: {"field": "drive", "eq": "thruster"} for k in THRUSTER_KEYS if k != "thruster_file"},
@@ -264,8 +275,17 @@ VISIBLE_WHEN = {
     "hydro-table": {"side": {"field": "draw_side", "eq": True}, "dwl_t": {"field": "draw_side", "eq": True},
                     **{k: {"field": "draft_basis", "eq": "length"} for k in ["first_mm", "last_mm"]},
                     **{k: {"field": "draft_basis", "eq": "percent"} for k in ["first_pct", "last_pct"]}},
-    "weight-item": {"weight_group": {"field": "battery", "eq": False},
-                    **{k: {"field": "battery", "eq": True} for k in ["chemistry", "energy_kwh"]}},
+    "loading-item": {**item_when("weight", ["group", "mass_t", "lcg_m", "tcg_m", "vcg_m"]),
+                     **item_when("tank", ["density_t_m3"]),
+                     **item_when("compartment", ["permeability", "cases"]),
+                     **item_when("condition", ["items", "fills"]),
+                     **item_when("windage", ["area_m2", "z_m"]),
+                     **{k: {"field": "kind", "in": ["tank", "compartment"]} for k in BOX_KEYS},
+                     "body": {"field": "kind", "in": ["weight", "tank", "compartment"]},
+                     "battery": {"field": "kind", "in": ["weight", "compartment"]},
+                     "weight_group": {"all": [{"field": "kind", "eq": "weight"}, {"field": "battery", "eq": False}]},
+                     **{k: {"all": [{"field": "kind", "eq": "weight"}, {"field": "battery", "eq": True}]}
+                        for k in ["chemistry", "energy_kwh"]}},
     "loading-report": {k: {"field": "booklet", "eq": True} for k in ["criteria", "booklet_damage", "name", "standards", "write_files"]},
     "bonjean": {"paper": {"field": "draw", "eq": True}, "table": {"field": "draw", "eq": True}},
     "cfd": {**{k: {"field": "step", "eq": "case"} for k in ["speeds", "iterations", "processors", "cells_per_length",
@@ -276,9 +296,16 @@ VISIBLE_WHEN = {
     "damage-stability": {**{k: {"field": "analysis", "eq": "floodable"} for k in ["displacement_t", "lcg_m", "kg_m"]},
                          **{k: {"field": "analysis", "eq": "damage"} for k in ["case", "heel_max_deg", "heel_step_deg", "flooding"]},
                          **{k: {"field": "analysis", "eq": "floodable"} for k in ["permeability", "centres", "margin_mm"]}},
-    "baseline": {"conditions": {"field": "action", "eq": "save"}, "criteria": {"field": "action", "eq": "save"},
-                 "heel_max_deg": {"field": "action", "eq": "save"}, "heel_step_deg": {"field": "action", "eq": "save"},
-                 "data": {"field": "action", "eq": "import"}, "file": {"field": "action", "eq": "export"}},
+    "baseline": {**{k: {"field": "action", "eq": "save"} for k in ["hull", "conditions", "criteria", "heel_max_deg",
+                                                                  "heel_step_deg"]},
+                 "name": {"field": "action", "in": ["save", "import", "export", "remove"]},
+                 "data": {"field": "action", "eq": "import"}, "file": {"field": "action", "eq": "export"},
+                 **{k: {"field": "action", "eq": "compare"} for k in ["baseline", "envelope_from", "cap_mm", "mass_pct",
+                                                                      "draft_mm", "gmt_pct", "draw_table", "write_report"]}},
+    "assembly": {**{k: {"field": "action", "eq": "role"} for k in ["component", "role", "mass_kg", "cg_mm"]},
+                 **{k: {"field": "action", "eq": "weights"} for k in ["envelope_from", "cap_mm", "keep_envelope", "density",
+                                                                       "afloat", "note", "draw_table", "save_items",
+                                                                       "forward", "up"]}},
 }
 # Fields that are grey when they do not apply (`x-solidcraft-enabled-when`). They are still sent.
 ENABLED_WHEN = {
@@ -476,7 +503,7 @@ def layout(manifest: dict) -> tuple[dict, dict]:
                     props[u] = {"$ref": f"#/$defs/{u}"}
             table[name] = {}
             e["dialog_hook"] = True
-        elif name in HOOK_ONLY:
+        elif name in HOOK_ONLY or name in remembered_entries():
             e["dialog_hook"] = True
         else:
             e.pop("dialog_hook", None)

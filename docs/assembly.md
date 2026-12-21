@@ -4,7 +4,8 @@ As of 14 Dec 2026. Phase 6 steps A1 (Python) and A2 (plugin entries `assembly-ro
 `assembly-weights`) are done. Step A3 (baseline and compare: Python, and the plugin entries
 `baseline` and `baseline-compare`) is done. Step A4 (windage from the assembly, the inertia of
 the lightship, and the appendages in the resistance) is done. Step A5 (the drawings) is done.
-The plan is in the
+In v0.9.0 the plugin entries became `assembly` (actions **Weights** and **Role**) and `baseline`
+(action **Compare**); see [entries-0.9.md](entries-0.9.md). The plan is in the
 scope document "Shipshape: analysis of SolidCraft assemblies (scope)".
 
 A detailed design is an assembly: components (sub-assemblies) that hold bodies, and each
@@ -91,7 +92,7 @@ Found with SolidCraft 0.62.0, headless, 13 Dec 2026:
 
 ## Use
 
-In the plugin: **Assembly role** for each component, then **Weights from assembly**. In the
+In the plugin: **Assembly**, action **Role**, for each component, then **Assembly**, action **Weights**. In the
 other entries, leave **Hull bodies** empty to use the envelope.
 
 In Python:
@@ -130,7 +131,7 @@ The roll period has no added mass of the water. The real period is longer. The w
 criterion does not use this period: it uses the 2.3.4 formula, or the **Roll period** that you
 type.
 
-In the plugin, **Weights from assembly** shows the radii of gyration and the roll period in its
+In the plugin, **Assembly** (action **Weights**) shows the radii of gyration and the roll period in its
 note. In Python, `shipshape assembly` prints them and writes `inertia` in the JSON.
 
 ## Windage from the assembly (AS-10)
@@ -175,8 +176,8 @@ and lengths.
 
 | Drawing | Entry and field | Contents |
 | --- | --- | --- |
-| Shipshape assembly | **Weights from assembly**, **Drawing: table** | The weight table: one row for each weight group and the lightship (number of bodies and items, mass, % of the lightship, LCG, TCG, VCG). Under it: the floating position, the radii of gyration and the roll period, the envelope, and the warnings |
-| Shipshape compare | **Compare with baseline**, **Drawing: table** | The weight groups (baseline, assembly, change, flag), the loading conditions (8 quantities for each condition), the criteria (value and result, baseline and assembly), and the notes |
+| Shipshape assembly | **Assembly** (action **Weights**), **Drawing: table** | The weight table: one row for each weight group and the lightship (number of bodies and items, mass, % of the lightship, LCG, TCG, VCG). Under it: the floating position, the radii of gyration and the roll period, the envelope, and the warnings |
+| Shipshape compare | **Baseline** (action **Compare**), **Drawing: table** | The weight groups (baseline, assembly, change, flag), the loading conditions (8 quantities for each condition), the criteria (value and result, baseline and assembly), and the notes |
 | Shipshape arrangement | **Arrangement drawing**, **Sub-assemblies** (on by default) | A thin box round the bodies of each weight group, with its name and mass, and a circled cross at its centre of gravity, in the profile and the plan |
 
 In the arrangement, a weight group replaces the lightship items of the same group (the
@@ -202,8 +203,8 @@ In the plugin:
 1. Run **Baseline (save, import, export)** with the action **Save**. Give a name and the hull
    bodies of the abstract design. The entry runs each loading condition (or the ones that you
    give) and keeps the result in the design, as the file `baselines/<name>.json`.
-2. Make the assembly and give the roles (**Assembly role**).
-3. Run **Compare with baseline**. The result is in the note "Shipshape: compare with
+2. Make the assembly and give the roles (**Assembly**, action **Role**).
+3. Run **Baseline**, action **Compare**. The result is in the note "Shipshape: compare with
    baseline". Select **Write the report to the export folder** to also get
    `compare-<name>.md` and `compare-<name>.json`.
 

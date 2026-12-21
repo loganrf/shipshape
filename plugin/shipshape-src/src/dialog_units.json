@@ -105,44 +105,28 @@
     },
     "lists": []
   },
-  "weight-item": {
+  "loading-item": {
     "numbers": {
       "length_unit": [
         "lcg_m",
         "tcg_m",
-        "vcg_m"
+        "vcg_m",
+        "box_x_from_m",
+        "box_x_to_m",
+        "box_y_from_m",
+        "box_y_to_m",
+        "box_z_from_m",
+        "box_z_to_m",
+        "z_m"
       ],
       "mass_unit": [
         "mass_t"
       ],
+      "area_unit": [
+        "area_m2"
+      ],
       "energy_unit": [
         "energy_kwh"
-      ]
-    },
-    "lists": []
-  },
-  "tank": {
-    "numbers": {
-      "length_unit": [
-        "box_x_from_m",
-        "box_x_to_m",
-        "box_y_from_m",
-        "box_y_to_m",
-        "box_z_from_m",
-        "box_z_to_m"
-      ]
-    },
-    "lists": []
-  },
-  "compartment": {
-    "numbers": {
-      "length_unit": [
-        "box_x_from_m",
-        "box_x_to_m",
-        "box_y_from_m",
-        "box_y_to_m",
-        "box_z_from_m",
-        "box_z_to_m"
       ]
     },
     "lists": []
@@ -155,17 +139,6 @@
       ],
       "mass_unit": [
         "displacement_t"
-      ]
-    },
-    "lists": []
-  },
-  "windage-item": {
-    "numbers": {
-      "length_unit": [
-        "z_m"
-      ],
-      "area_unit": [
-        "area_m2"
       ]
     },
     "lists": []

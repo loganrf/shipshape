@@ -1,7 +1,8 @@
 {
-  "entry": "assembly-weights",
+  "entry": "assembly",
   "design": "assembly-barge.sc",
   "params": {
+    "action": "weights",
     "forward": "+X",
     "afloat": false,
     "note": false
@@ -9,7 +10,9 @@
   "expect": {
     "reply": {
       "result": {
-        "hull": ["Moulded hull"],
+        "hull": [
+          "Moulded hull"
+        ],
         "saved": false,
         "assembly": {
           "total": {

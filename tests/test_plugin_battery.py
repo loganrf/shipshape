@@ -51,11 +51,11 @@ def stored(cad):
 
 def test_weight_item_and_compartment_fields(cad, design):
     entry(cad, "loading-data", data=json.dumps({"items": [], "tanks": [], "conditions": []}), mode="replace")
-    entry(cad, "weight-item", name="Packs", battery=True, chemistry="nmc", energy_kwh=40.0,
+    entry(cad, "loading-item", kind="weight", name="Packs", battery=True, chemistry="nmc", energy_kwh=40.0,
           mass_t=0.3, lcg_m=4.0, tcg_m=0.0, vcg_m=0.5)
-    entry(cad, "weight-item", name="Engine", weight_group="machinery", chemistry="nmc", energy_kwh=40.0,
+    entry(cad, "loading-item", kind="weight", name="Engine", weight_group="machinery", chemistry="nmc", energy_kwh=40.0,
           mass_t=1.0, lcg_m=3.0, tcg_m=0.0, vcg_m=0.8)
-    entry(cad, "compartment", name="Batt", box_x_from_m=8.0, box_x_to_m=12.0, battery=True)
+    entry(cad, "loading-item", kind="compartment", name="Batt", box_x_from_m=8.0, box_x_to_m=12.0, battery=True)
     doc = stored(cad)
     assert doc["items"] == [
         {"name": "Packs", "group": "lightship", "weight_group": "battery", "chemistry": "nmc", "energy_kwh": 40.0,

@@ -48,25 +48,25 @@ def stored(cad):
 
 def test_form_entries_edit_the_data(cad, design):
     entry(cad, "loading-data", data=json.dumps({"items": [], "tanks": [], "conditions": []}), mode="replace")
-    entry(cad, "weight-item", name="Crew", group="deadweight", mass_t=1.2, lcg_m=12.0, tcg_m=0.0, vcg_m=3.5)
-    entry(cad, "weight-item", name="Block", body=[{"type": "body", "name": "TankA"}])
-    entry(cad, "tank", name="A", body=[{"type": "body", "name": "TankA"}], density_t_m3=0.85)
-    entry(cad, "tank", name="Hold", box_x_from_m=2.0, box_x_to_m=4.0, box_z_from_m=0.0, box_z_to_m=1.0)
-    entry(cad, "condition", name="Trial", items="Crew, Block", fills="A 98; Hold 3 m3")
+    entry(cad, "loading-item", kind="weight", name="Crew", group="deadweight", mass_t=1.2, lcg_m=12.0, tcg_m=0.0, vcg_m=3.5)
+    entry(cad, "loading-item", kind="weight", name="Block", body=[{"type": "body", "name": "TankA"}])
+    entry(cad, "loading-item", kind="tank", name="A", body=[{"type": "body", "name": "TankA"}], density_t_m3=0.85)
+    entry(cad, "loading-item", kind="tank", name="Hold", box_x_from_m=2.0, box_x_to_m=4.0, box_z_from_m=0.0, box_z_to_m=1.0)
+    entry(cad, "loading-item", kind="condition", name="Trial", items="Crew, Block", fills="A 98; Hold 3 m3")
     doc = stored(cad)
     assert [i["name"] for i in doc["items"]] == ["Crew", "Block"]
     assert doc["items"][1] == {"name": "Block", "group": "lightship", "body": "TankA"}
     assert doc["tanks"][1]["box"] == {"x": [2.0, 4.0], "z": [0.0, 1.0]}
     assert doc["conditions"][0] == {"name": "Trial", "items": ["Crew", "Block"], "fills": {"A": 98.0, "Hold": {"volume": 3.0}}}
-    entry(cad, "weight-item", name="Crew", group="deadweight", mass_t=1.5, lcg_m=12.0, tcg_m=0.0, vcg_m=3.5)
+    entry(cad, "loading-item", kind="weight", name="Crew", group="deadweight", mass_t=1.5, lcg_m=12.0, tcg_m=0.0, vcg_m=3.5)
     assert stored(cad)["items"][0]["mass"] == 1.5
     with pytest.raises(Exception, match="no item"):
-        entry(cad, "weight-item", name="Block", remove=True)  # the condition still names it
-    entry(cad, "condition", name="Trial", remove=True)
-    entry(cad, "weight-item", name="Block", remove=True)
+        entry(cad, "loading-item", kind="weight", name="Block", remove=True)  # the condition still names it
+    entry(cad, "loading-item", kind="condition", name="Trial", remove=True)
+    entry(cad, "loading-item", kind="weight", name="Block", remove=True)
     assert [i["name"] for i in stored(cad)["items"]] == ["Crew"]
     with pytest.raises(Exception, match="mass, LCG, TCG and VCG"):
-        entry(cad, "weight-item", name="Half", mass_t=1.0)
+        entry(cad, "loading-item", kind="weight", name="Half", mass_t=1.0)
 
 
 def test_report_agrees_with_python(cad, design):
@@ -139,20 +139,20 @@ def test_weather_criterion(cad, design, tcg):
 def test_weather_inputs_entries(cad, design):
     """Windage items one at a time (windage-item), and the other 2.3 settings (weather-inputs)."""
     entry(cad, "loading-data", data=json.dumps(DATA), mode="replace")
-    entry(cad, "windage-item", name="House", area_m2=10.0, z_m=4.5)
-    entry(cad, "windage-item", name="Mast", area_m2=1.0, z_m=8.0)
-    entry(cad, "windage-item", name="Mast", area_m2=1.5, z_m=8.0)
+    entry(cad, "loading-item", kind="windage", name="House", area_m2=10.0, z_m=4.5)
+    entry(cad, "loading-item", kind="windage", name="Mast", area_m2=1.0, z_m=8.0)
+    entry(cad, "loading-item", kind="windage", name="Mast", area_m2=1.5, z_m=8.0)
     entry(cad, "weather-inputs", bilge_keel_area_m2=2.0, roll_period_s=0)
     w = stored(cad)["weather"]
     assert w == {"windage": [{"name": "House", "area": 10.0, "z": 4.5}, {"name": "Mast", "area": 1.5, "z": 8.0}],
                  "hull_windage": True, "windage_from_assembly": False, "deck_edge": True, "bilge_keel_area": 2.0,
                  "sharp_bilge": False}
-    entry(cad, "windage-item", name="Mast", remove=True)
+    entry(cad, "loading-item", kind="windage", name="Mast", remove=True)
     assert [e["name"] for e in stored(cad)["weather"]["windage"]] == ["House"]
     with pytest.raises(Exception, match="lateral area"):
-        entry(cad, "windage-item", name="Sail")
+        entry(cad, "loading-item", kind="windage", name="Sail")
     with pytest.raises(Exception, match="no windage item"):
-        entry(cad, "windage-item", name="Sail", remove=True)
+        entry(cad, "loading-item", kind="windage", name="Sail", remove=True)
     with pytest.raises(Exception, match="50°"):
         entry(cad, "stab-gz", hull=[{"type": "body", "name": "Barge"}], forward="+X", condition="Departure",
               criteria="is2008-general", heel_max_deg=40)

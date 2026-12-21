@@ -23,14 +23,10 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `hull-loft` (Hull loft (from the section sketches)) | Lofts the hull through the section sketches and mirrors a half hull. The note gives the sectional area curve and the design waterline. A long job. |
 | `hydro-table` (Hydrostatics) | The upright hydrostatic table at drafts in equal steps: the same keys as `shipshape.hydrostatics.Row` (∇, Δ, LCB, TCB, KB, Awp, LCF, TCF, IT, IL, BMt, BMl, KMt, KMl, TPC, MCT, WSA, LWL, BWL, Am, Cb, Cp, Cm, Cwp). A long job. |
 | `stab-gz` (Stability (GZ and criteria)) | For one loading: the free-floating equilibrium with GMt, the GZ curve with free trim, the heel at which each downflooding point goes under, and the IMO 2008 IS Code, Part A, 2.2 checks, and the 2.3 weather criterion if you select it. A long job. |
-| `weight-item` (Weight item) | Adds, changes or removes one weight item: a mass and its centre, or a body whose material gives them. |
-| `tank` (Tank) | Adds, changes or removes one tank: a closed body, or the hull's inside cut by a box. |
-| `compartment` (Compartment (damage)) | Adds, changes or removes one compartment that can flood: a closed body, or the hull's inside cut by a box, with a permeability. **Damage cases with this compartment** puts it in the damage cases that you name (new names make new cases). See [docs/damage.md](../docs/damage.md). |
+| `loading-item` (Loading item (weight, tank, condition, windage, compartment)) | Adds, changes or removes one item of the loading data. **What to add, change or remove**: a weight item (a mass and its centre, or a body whose material gives them), a tank (a closed body, or the hull's inside cut by a box), a loading condition (the items on board and the tank fills), a windage item of the weather criterion (a deckhouse, mast, sail or deck cargo), or a compartment that can flood (a closed body, or the hull's inside cut by a box, with a permeability; **Damage cases with this compartment** puts it in the damage cases that you name, and new names make new cases; see [docs/damage.md](../docs/damage.md)). Before v0.9.0 these were 5 entries: `weight-item`, `tank`, `condition`, `windage-item` and `compartment` ([docs/entries-0.9.md](../docs/entries-0.9.md)). |
 | `damage-stability` (Damaged stability and floodable length) | **Analysis: damage case**: for one damage case (or one compartment) at a loading condition, the damaged equilibrium by lost buoyancy, the GM held upright, the GZ curve to the side of the list and the 46 CFR 42.20-12 checks. **Analysis: floodable length curve**: the floodable length at compartment centres, for one permeability. A note. A long job. |
 | `iso-12217` (ISO 12217 stability (small craft)) | ISO 12217-1:2015 (non-sailing boats) or ISO 12217-2:2013 (sailing monohulls, STIX) by calculation, as `shipshape iso12217`. **ISO 12217 inputs (JSON)**: the `iso12217` object (blank: the inputs kept in the design; `loading-data` also takes them). The result has the checks of each category and the design category given. A note. A long job. See [docs/iso12217.md](../docs/iso12217.md). |
-| `condition` (Loading condition) | Adds, changes or removes one loading condition: the items on board and the tank fills. |
 | `loading-data` (Loading data) | Shows all the loading data in a note. It can also add or replace the data from JSON, and set the downflooding points. |
-| `windage-item` (Windage item) | Adds, changes or removes one windage item of the weather criterion: a deckhouse, mast, sail or deck cargo. |
 | `weather-inputs` (Weather criterion settings) | Sets the other inputs of the IS Code 2.3 weather criterion in the loading data. **Windage from the assembly** uses the side silhouette of the assembly as the windage area. |
 | `drawing-units` (Drawing units) | Sets the units of the numbers on the Shipshape drawings: m or ft, t, kg or LT, and mm, cm, m, in or ft for offsets and plate thickness. The design keeps them. The entry dialogs use the same units for their numbers in m, t and m², and it sets the SolidCraft design units to match (**Design units**; [docs/dialogs.md](../docs/dialogs.md)). |
 | `lightship-estimate` (Lightship and KG estimate) | An early estimate of the structure weight from the plating areas of the hull, and the lightship with the lightship weight items: mass, LCG, KG, the floating position and the deadweight to the DWL. It can put the estimate in the loading data. A long job. |
@@ -46,10 +42,8 @@ The SolidCraft plugin with the id `shipshape`. Its solvers are ports of the Pyth
 | `propulsion` (Propulsion, power and range) | The resistance (as `resistance`), then a B-series propeller (single or twin screw) with Holtrop's w, t and ηR: J, η0, rpm, thrust, torque, PD, PS and PB at each speed, a Keller check, and the fuel use and range from the fuel tanks of the condition. A note, and a drawing with the power and range charts and the table. See [docs/propulsion.md](../docs/propulsion.md). A long job. |
 | `planing` (Planing hull resistance (Savitsky)) | Savitsky (1964) for a planing hull: the running trim, wetted lengths, RT and PE at each speed, from a loading condition or a given weight and G. The chine beam and the deadrise are measured at the LCG unless the form gives them. A note, and a drawing with the resistance and trim charts and the table. See [docs/planing.md](../docs/planing.md). |
 | `cfd` (OpenFOAM resistance (case and results)) | **Step** "Make the OpenFOAM case": an OpenFOAM case (openfoam.org 13, `incompressibleVoF`) of the hull at the draft or the loading condition: the meshes, one run for each speed, an optional mesh study, and `Allrun`. In a folder of the export folder. A note. **Step** "Read the results": reads the forces of the runs of a case folder: RT, CT, PE, the mesh study, and Holtrop at the same speeds; a note, and a drawing with the chart and the table. Before v0.5.0 these were two entries, `cfd-case` and `cfd-import`. See [docs/cfd.md](../docs/cfd.md). A long job. |
-| `assembly-role` (Assembly role) | Sets the role of one component of an assembly (the property `shipshape.role`), and the mass and centre of a mass item. See [docs/assembly.md](../docs/assembly.md). |
-| `assembly-weights` (Weights from assembly) | The lightship weight groups of an assembly (one for each top-level sub-assembly), the hull from the roles or an envelope made from plates, the floating position of the lightship, the radii of gyration and a roll period, and the compartments. It can put the groups in the loading data, and make the drawing "Shipshape assembly" (the weight table by group). An empty **Hull bodies** selection in any other entry takes the bodies with the role `envelope` or `appendage`. A long job. |
-| `baseline` (Baseline (save, import, export)) | Saves the inputs and results of the design (each loading condition: equilibrium, GZ, criteria) as a named baseline in the design. Also imports a baseline JSON, exports one to the export folder, removes one, or lists them. See [docs/assembly.md](../docs/assembly.md#baseline-and-compare-as-08-as-09). A long job. |
-| `baseline-compare` (Compare with baseline) | Runs the conditions of a baseline again on the assembly, with its weight groups in place of the baseline groups, and shows the changes and the flags. It can write the report (Markdown and JSON) to the export folder, and make the drawing "Shipshape compare". A long job. |
+| `assembly` (Assembly (roles and weights)) | **Action** "Weights": the lightship weight groups of an assembly (one for each top-level sub-assembly), the hull from the roles or an envelope made from plates, the floating position of the lightship, the radii of gyration and a roll period, and the compartments. It can put the groups in the loading data, and make the drawing "Shipshape assembly" (the weight table by group). An empty **Hull bodies** selection in any other entry takes the bodies with the role `envelope` or `appendage`. **Action** "Role": sets the role of one component of an assembly (the property `shipshape.role`), and the mass and centre of a mass item. Before v0.9.0 these were 2 entries, `assembly-weights` and `assembly-role`. See [docs/assembly.md](../docs/assembly.md). A long job. |
+| `baseline` (Baseline (save, import, export, compare)) | Saves the inputs and results of the design (each loading condition: equilibrium, GZ, criteria) as a named baseline in the design. Also imports a baseline JSON, exports one to the export folder, removes one, or lists them. **Action** "Compare" runs the conditions of a baseline again on the assembly, with its weight groups in place of the baseline groups, and shows the changes and the flags. It can write the report (Markdown and JSON) to the export folder, and make the drawing "Shipshape compare" (before v0.9.0, the entry `baseline-compare`). See [docs/assembly.md](../docs/assembly.md#baseline-and-compare-as-08-as-09). A long job. |
 | `kn-table` (KN cross curves) | KN at displacements in equal steps and at each heel. G is on the baseline at the upright LCB. A long job. |
 
 ### Hull setup and hull loft
@@ -143,7 +137,7 @@ The hull and frame fields are the same as for Hydrostatics.
   larger last heel to find the true maximum.
 - **Free trim**: on by default, as in the Python code.
 - **Criteria**: IS Code 2.2, IS Code 2.2 and 2.3 (weather), or none. 2.3 needs the GZ curve to
-  50°. It takes its inputs from the loading data (see **Windage item** and **Weather criterion settings**). With TCG = 0
+  50°. It takes its inputs from the loading data (see **Loading item**, **Windage item**, and **Weather criterion settings**). With TCG = 0
   the wind to port is the mirror of the wind to starboard; else the plugin also finds the GZ
   curve to port, so the run takes about twice as long. The worse side counts.
 - **Downflooding points**: one line of text, `name x y z` for each point, with `;` between
@@ -172,13 +166,15 @@ against heel for one displacement). **Drawing: table** puts the table in the dra
 The plugin keeps one set of loading data in the design file. It is the JSON of
 `shipshape.loading` (items, tanks, conditions, downflooding, weather). Each edit entry checks
 the data before it saves it, and writes the data in the note "Shipshape: loading data".
+The entry **Loading item** edits one item: **What to add, change or remove** selects the kind,
+and the dialog then shows the fields of that kind.
 
-- **Weight item**: **Name**, **Group** (lightship or deadweight), **Body** (optional), **Mass**
+- **Weight item** (Loading item): **Name**, **Group** (lightship or deadweight), **Body** (optional), **Mass**
   (t), **LCG from AP**, **TCG** (+ to port), **VCG above the baseline** (m). Without a body, give all four numbers.
   With a body, a typed mass replaces the mass from its material.
-- **Tank**: **Name**, **Tank body** or a box (**Box x from/to**, **y from/to**, **z from/to**,
+- **Tank** (Loading item): **Name**, **Body** or a box (**Box x from/to**, **y from/to**, **z from/to**,
   in m of the ship frame; leave out an axis for no cut), **Content density** (t/m³).
-- **Loading condition**: **Name**, **Items on board** (names with `,` between), **Tank fills**: a tank
+- **Loading condition** (Loading item): **Name**, **Items on board** (names with `,` between), **Tank fills**: a tank
   name and a fill in % or m³, with `;` between. For example: `FO 1P 98; FW 0.25 m3`.
 - **Remove it**: takes the entry of that name out. The data must still be correct: remove a
   condition before the items it names.
@@ -191,7 +187,7 @@ and **Write the files**. A tank
 level comes from the Illinois search on the tank volume, as in Python. The FSM of a tank is ρ·i
 of its free surface at that level.
 
-- **Windage item**: **Name** (for example Wheelhouse, Mast, Sail), **Lateral area above the
+- **Windage item** (Loading item): **Name** (for example Wheelhouse, Mast, Sail), **Lateral area above the
   water** (m², the side area seen from abeam), **Centre of the area above the baseline** (m).
   Run it once for each deckhouse, mast, sail or deck cargo. A name that is there changes that
   item; **Remove it** takes it out.
@@ -209,10 +205,10 @@ typed numbers are then not used.
 
 ### Damage fields (v0.5.0)
 
-SolidCraft allows 32 entries in a plugin. So the damage cases are a field of `compartment`, and
-the floodable length is an analysis of `damage-stability`.
+SolidCraft allows 32 entries in a plugin. So the damage cases are a field of the compartments
+(`loading-item`), and the floodable length is an analysis of `damage-stability`.
 
-- **Compartment**: **Name**, **Compartment body** (or a box: **Box x from** to **Box z to**, m),
+- **Compartment** (Loading item): **Name**, **Body** (or a box: **Box x from** to **Box z to**, m),
   **Permeability μ** (default 0.95), **Damage cases with this compartment**: names with `,`
   between. Blank: no change. `-`: in no case. A case with no compartments left is removed.
 - **Damaged stability**, analysis **Damage case**: **Loading condition**, **Damage case** (the
@@ -312,13 +308,17 @@ Not in the plan yet: the deck edge in the half-breadth plan, and diagonals.
 ### Tables export
 
 Each analysis entry (`hydro-table`, `stab-gz`, `kn-table`, `resistance`, `loading-report`,
-`tank-table`, `lightship-estimate`, `assembly-weights`, `baseline-compare` and the later
+`tank-table`, `lightship-estimate`, `assembly` (weights), `baseline` (compare) and the later
 analyses) keeps the tables of its last run in the design. A run with no note and no drawing
 does not change the design, so it keeps no tables. `export-tables` writes them in the
 plugin's export folder (see CFD export):
 
 - `<name>-<entry>.json`: all tables of the entry, each with its name, columns and rows.
 - `<name>-<entry>-<table>.csv`: one table, with a head line of column names.
+
+The tables of a merged entry keep the name of the former entry, so the files stay the same:
+`assembly-weights` (action Weights of `assembly`), `baseline-compare` (action Compare of `baseline`) and
+`cfd-import` (step Read the results of `cfd`).
 
 A table is a list of rows in the reply of the entry (for example the rows of `hydro-table`),
 the lists of one length side by side (for example the heels), or a matrix (for example KN: a
