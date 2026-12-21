@@ -375,3 +375,70 @@ def test_battery_energy_from_items(tmp_path):
     d = json.loads(out.read_text())
     assert d["power_source"] == "battery" and d["battery"]["energy"] == pytest.approx(12.0 * 150, rel=1e-12)
     assert "12 t × 150 Wh/kg = 1800 kWh" in d["battery_note"]
+
+
+# -- thrust and ventilation checks (v0.9.0) -------------------------------------------------------
+
+
+def test_drive_checks_by_hand():
+    """The trim from the thrust is T·(VCG − z) / (Δ·g·GMl); the tip immersion is T_AP − z − D/2."""
+    import math
+
+    from shipshape.propulsion import TIP_LIMIT, TRIM_LIMIT, drive_checks
+    from shipshape.resistance import G
+
+    # 1 t craft, 2 kN thrust 0.4 m below G, GMl = 0.3 + 5.0 - 0.5 = 4.8 m.
+    out, notes = drive_checks(2000.0, 0.1, 0.3, 0.6, 0.5, 1.0, 0.3, 5.0, vcg=0.5)
+    deg = math.degrees(2000.0 * 0.4 / (1000 * G * 4.8))
+    assert out["trim_deg"] == pytest.approx(deg, rel=1e-12) and deg < TRIM_LIMIT
+    assert out["tip_immersion"] == pytest.approx(0.35) and notes == []
+    assert out["thrust_weight"] == pytest.approx(2000.0 / (1000 * G))
+    # G at the waterline (no VCG) and a stronger thrust: the trim note.
+    out, notes = drive_checks(20000.0, 0.1, 0.3, 0.6, 0.5, 1.0, 0.3, 5.0, vcg=None)
+    assert out["g_from"] == "waterline" and out["trim_deg"] > TRIM_LIMIT
+    assert len(notes) == 1 and "bow-up" in notes[0]
+    # A shallow shaft: the ventilation note; the shaft height in the note gives TIP_LIMIT·D.
+    out, notes = drive_checks(200.0, 0.40, 0.3, 0.6, 0.5, 1.0, 0.3, 5.0, vcg=0.5)
+    assert out["tip_immersion_d"] == pytest.approx(0.05 / 0.3) and "ventilate" in notes[0]
+    assert f"{0.6 - TIP_LIMIT * 0.3 - 0.15:.3f} m" in notes[0]
+    # A planing hull: no trim estimate.
+    out, _ = drive_checks(2000.0, 0.1, 0.3, 0.6, 0.5, 1.0, 0.3, 5.0, vcg=0.5, trim=False)
+    assert out["trim_deg"] is None
+
+
+@pytest.mark.cad
+def test_thruster_checks_cli(tmp_path):
+    """The small USV with the thruster shaft height: the trim and the tip immersion from the run's
+    own numbers, and a ventilation note for a shallow shaft."""
+    import json
+    import math
+
+    from shipshape.cad import Cad
+    from shipshape.cli import main
+    from shipshape.resistance import G
+    from shipshape.testbodies import Wigley
+
+    design = tmp_path / "usv.sc"
+    with Cad.headless(allow_paths=[tmp_path]) as cad:
+        cad.insert_step(Wigley(L=2000, B=300, T=120, D=300).write_step(tmp_path / "usv.step"))
+        cad.save(design)
+    out = tmp_path / "usv.json"
+    base = ["propulsion", str(design), "--hull", "Wigley", "--forward", "+X", "--draft", "0.12", "--speeds", "1:3:1",
+            "--thruster", str(T200), "--thruster-count", "2", "--thruster-d", "0.076", "--out", str(out)]
+    assert main([*base, "--thruster-z", "0.04"]) == 0
+    data = json.loads(out.read_text())
+    c = data["drive_check"]
+    disp = data["used"]["volume"] * data["used"]["rho"] / 1000
+    assert c["thrust_n"] == pytest.approx(max(data["thruster"]["thrust"]) * 2)
+    assert c["weight_n"] == pytest.approx(disp * 1000 * G)
+    assert c["tip_immersion"] == pytest.approx(0.12 - 0.04 - 0.038)
+    assert 0 < c["trim_deg"] < 2 and not any("ventilate" in n or "bow-up" in n for n in data["notes"])
+    assert c["g_from"] == "waterline" and c["g_height"] == pytest.approx(0.12)
+    assert c["trim_deg"] == pytest.approx(math.degrees(c["thrust_n"] * (0.12 - 0.04) / (c["weight_n"] * c["gml"])))
+    assert main([*base, "--thruster-z", "0.07"]) == 0
+    data = json.loads(out.read_text())
+    assert any("ventilate" in n for n in data["notes"])
+    with pytest.raises(SystemExit, match="together"):
+        main([*base[:-4], "--out", str(out), "--thruster-z", "0.07"])
+    with pytest.raises(SystemExit, match="above the waterline"):
+        main([*base, "--thruster-z", "0.2"])

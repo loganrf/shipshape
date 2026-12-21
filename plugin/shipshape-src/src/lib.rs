@@ -607,7 +607,10 @@ fn planing_entry(p: &Value) -> Result<Value, PluginError> {
     };
     let inp = planing::Planing { displacement: disp, beam, deadrise: beta, lcg: lcg - x_t, vcg: if simple { None } else { vcg },
                                  f: p["f_m"].as_f64().unwrap_or(0.0), epsilon: p["epsilon_deg"].as_f64().unwrap_or(0.0),
-                                 rho, nu: 1.1883e-6, dcf: p["dcf"].as_f64().unwrap_or(0.0004) };
+                                 rho, nu: 1.1883e-6, dcf: p["dcf"].as_f64().unwrap_or(0.0004),
+                                 // The dynamic porpoising check: the given radius of gyration in
+                                 // pitch, or 0.25 of the hull length.
+                                 r_g: pos("r_g_m").or(measured["length"].as_f64().map(|l| 0.25 * l)) };
     if inp.lcg <= 0.0 || !(0.0..60.0).contains(&inp.deadrise) {
         return Err(invalid("lcg_m", "the LCG must be forward of the transom, and the deadrise from 0 to 60 degrees"));
     }
@@ -735,7 +738,7 @@ fn resistance_run(p: &Value) -> Result<ResistanceRun, PluginError> {
             deadrise: p["deadrise_deg"].as_f64().filter(|v| *v > 0.0).unwrap_or(host::num(&pm["deadrise"])),
             lcg: lcg - host::num(&pm["x_transom"]), vcg: if simple { None } else { p["vcg_m"].as_f64().filter(|v| *v > 0.0).or(kg) },
             f: p["f_m"].as_f64().unwrap_or(0.0), epsilon: p["epsilon_deg"].as_f64().unwrap_or(0.0),
-            rho: q.rho, nu: 1.1883e-6, dcf: 0.0004,
+            rho: q.rho, nu: 1.1883e-6, dcf: 0.0004, r_g: None,
         };
         planing_in = inp.to_json();
         let (rows, extra) = propulsion::planing_rows(&planing::savitsky(&inp, &speeds));
@@ -1024,6 +1027,12 @@ fn propulsion_after(p: &Value, prop: propulsion::Propeller, r: ResistanceRun, op
     };
     let wake = wake_of(p);
     let mut res = propulsion::propulsion(&r.used, &r.rows, &prop, opt("design_speed_kn"), fuel.as_ref(), max_power, wake)?;
+    let thrust = res["points"].as_array().map(|a| a.iter().map(|q| host::num(&q["thrust"])).fold(0.0, f64::max)).unwrap_or(0.0)
+        * 1e3 * prop.count as f64;
+    let (check, extra) = drive_checks(p, &r, thrust, prop.hub_height(), prop.d)?;
+    if let Some(a) = res["notes"].as_array_mut() {
+        a.extend(extra.into_iter().map(Value::from));
+    }
     let energy = match &battery {
         Some((b, d)) => Some(propulsion::add_battery(&mut res, b, d, prop.eta_g)?),
         None => None,
@@ -1035,7 +1044,7 @@ fn propulsion_after(p: &Value, prop: propulsion::Propeller, r: ResistanceRun, op
         "draft": r.out["draft"], "condition": r.out["condition"], "used": r.out["used"], "hull_speed_kn": r.out["hull_speed_kn"],
         "marked": resistance::marked_points(res["points"].as_array().map(|a| a.as_slice()).unwrap_or(&[]), &resistance::speed_marks(p),
                                             &["pe", "pd_kw", "pb_kw", "rpm", "fuel_kg_h", "range_nm"], &mut Vec::new()),
-        "fuel": fuel.as_ref().map(|f| f.to_json()), "propeller": prop.to_json(), "result": res,
+        "fuel": fuel.as_ref().map(|f| f.to_json()), "propeller": prop.to_json(), "drive_check": check, "result": res,
         "resistance": r.rows, "measured": r.out["measured"], "frame": r.out["frame"]});
     if let Some(e) = &energy {
         let mut ej = e.to_json();
@@ -1168,6 +1177,23 @@ fn sized_entry(p: &Value) -> Result<Value, PluginError> {
 }
 
 /// `propulsion` with `drive` "thruster": thrusters from a data sheet (EL2), as `shipshape propulsion --thruster`.
+/// `propulsion::drive_checks` for a propulsion run (as Python `cli._drive_checks`): KB and BMl at
+/// the mean draft, G at the VCG of the form or at the waterline.
+fn drive_checks(p: &Value, r: &ResistanceRun, thrust_n: f64, z_shaft: f64, d: f64) -> Result<(Value, Vec<String>), PluginError> {
+    let u = &r.used;
+    if z_shaft >= u.ta {
+        return Err(invalid("thruster_z_mm", format!("the shaft centre ({z_shaft:.3} m) is above the waterline at AP ({:.3} m)", u.ta)));
+    }
+    let savitsky = p["method"].as_str() == Some("savitsky");
+    let wp = if savitsky { None } else {
+        let rows = hydro::upright(&r.hull, &[u.t() * 1e3], |_| {})?;
+        let row = hydro::row(&rows[0], r.hull.density, r.hull.lpp);
+        Some((host::num(&row["kb"]), host::num(&row["bml"])))
+    };
+    Ok(propulsion::drive_checks(thrust_n, z_shaft, d, u.ta, u.t(), u.volume * u.rho / 1000.0, wp,
+                                p["vcg_m"].as_f64().filter(|v| *v > 0.0), !savitsky))
+}
+
 fn thruster_entry(p: &Value) -> Result<Value, PluginError> {
     if p["power_source"].as_str() != Some("battery") && p["fuel_t"].as_f64().is_some_and(|v| v > 0.0) {
         return Err(invalid("power_source", "thrusters are electrical: choose the power source Battery, not fuel"));
@@ -1179,9 +1205,21 @@ fn thruster_entry(p: &Value) -> Result<Value, PluginError> {
     })?;
     let (w, t) = (p["thruster_w"].as_f64().unwrap_or(0.0), p["thruster_t"].as_f64().unwrap_or(0.0));
     let margin = p["margin_pct"].as_f64().unwrap_or(15.0);
+    let (z, d) = (p["thruster_z_mm"].as_f64(), p["thruster_d_mm"].as_f64().filter(|v| *v > 0.0));
+    if z.is_some() != d.is_some() {
+        return Err(invalid(if z.is_some() { "thruster_d_mm" } else { "thruster_z_mm" },
+                           "give the shaft centre and the propeller diameter together (the checks of the thrust and the ventilation)"));
+    }
     let r = resistance_run(p)?;
     control::progress(0.8, "thrusters");
-    let (points, notes) = propulsion::thruster_run(&r.rows, &th, w, t, margin)?;
+    let (points, mut notes) = propulsion::thruster_run(&r.rows, &th, w, t, margin)?;
+    let mut check = Value::Null;
+    if let (Some(z), Some(d)) = (z, d) {
+        let thrust = th.thrust.iter().copied().fold(0.0, f64::max) * th.count as f64;
+        let (c, extra) = drive_checks(p, &r, thrust, z * 1e-3, d * 1e-3)?;
+        check = c;
+        notes.extend(extra);
+    }
     let mut res = json!({"points": points, "notes": notes});
     let battery = propulsion::battery_inputs(p)?;
     let energy = match &battery {
@@ -1194,7 +1232,7 @@ fn thruster_entry(p: &Value) -> Result<Value, PluginError> {
     };
     let marks = resistance::speed_marks(p);
     let mut out = json!({"power_source": if battery.is_some() { json!("battery") } else { Value::Null }, "drive": "thruster",
-        "thruster": th.to_json(), "wake": {"w": w, "t": t}, "margin_pct": margin,
+        "thruster": th.to_json(), "wake": {"w": w, "t": t}, "margin_pct": margin, "drive_check": check,
         "method": "thruster bollard data, thrust falls linearly to the pitch speed",
         "resistance_method": p["method"].as_str().unwrap_or("holtrop"),
         "draft": r.out["draft"], "condition": r.out["condition"], "used": r.out["used"], "hull_speed_kn": r.out["hull_speed_kn"],

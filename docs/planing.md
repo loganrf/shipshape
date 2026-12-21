@@ -1,4 +1,4 @@
-# Planing hull resistance (Savitsky 1964, Blount-Fox, porpoising), v0.5.0
+# Planing hull resistance (Savitsky 1964, Blount-Fox, porpoising), v0.5.0 and v0.9.0
 
 Shipshape calculates the calm-water resistance of a planing hull by the method of Savitsky (1964).
 At each speed, the method finds the running trim, the wetted lengths, the friction, the total
@@ -23,6 +23,7 @@ Results are not from approved software. Check them before design use.
 | Deadrise | **Deadrise** (0: measure) | `--deadrise` | The bottom slope at the LCG, from 3 % to 10 % of the beam above the keel |
 | Roughness allowance ΔCF | **Roughness allowance** | `--dcf` | 0.0004 (Savitsky) |
 | Speeds | **First speed**, **Last speed**, **Number of speeds** | `--speeds 10:40:5` | 10 to 40 kn |
+| Radius of gyration in pitch | **Radius of gyration in pitch** | `--r-g` | 0.25 of the hull length (with a hull). With no hull and no value: no dynamic porpoising check |
 | Marked speeds | **Cruise speed**, **Top speed** | `--cruise-speed`, `--top-speed` | None. Added to the speeds, given under `marked`, and called out on the resistance chart (RT and PE) |
 
 The LCG for the method is measured from the transom. Shipshape takes the transom at the aft end
@@ -73,8 +74,41 @@ limit τ lim and `porpoising` (true when τ is above τ lim, with a note).
 - √(CLβ/2) below 0.13 (fast) or deadrise above 20°: the limit is extrapolated (a note).
 - To stop porpoising, move G forward, add trim tabs, or add beam.
 
+## Dynamic porpoising check (v0.9.0)
+
+The Day and Haag limit is for prismatic hulls with G at a usual position. The dynamic check looks
+at the heave and pitch motions of the running hull itself (Faltinsen, "Hydrodynamics of
+High-Speed Marine Vehicles", 2005, section 9.4.1). The code follows OpenPlaning
+(E. Castro-Feliciano, MIT licence), with the Savitsky (1964) wetted lengths that Shipshape uses.
+
+1. At the running trim, Shipshape makes the 2 × 2 matrices of heave and pitch:
+   - Mass: the mass of the hull, the mass × r_g² in pitch, and the added mass of the bottom in the
+     region before the chines are wet and in the wet-chine region (wedge constant K, eq. 9.63).
+   - Damping: from the change of the lift with the trim (Savitsky) and the added mass in heave.
+   - Restoring: the change of the vertical force and of the moment about G when the hull moves up
+     or pitches a small amount (central differences of the same force model: lift, friction,
+     weight and the thrust that balances the drag).
+2. The 4 roots s of det(M s² + B s + C) = 0 are the heave-pitch modes. If a root has a real part
+   of 0 or more, a motion grows: the hull porpoises (`dyn_stable` false, with a note). Otherwise
+   `settling` = 3 / |Re s| of the slowest mode, in s.
+
+The check needs the VCG (it is not for the simple case), a deadrise from 4° to 40° (the range of
+the wedge constant) and wetted chines. Each case without the check gets a note.
+
+The two checks can disagree. For the published example below with G moved aft to 10 ft from the
+transom, at 40 kn the trim (2.58°) is below the Day and Haag limit (3.06°), but the dynamic check
+finds a mode that grows. Use the dynamic check when G or the hull is not like the prismatic test
+models.
+
+**Check:** the OpenPlaning README (v0.4.9) prints the running state and the matrices of the
+Savitsky (1976) example boat (13.07 m/s, 827 400 N, b 7.315 m, LCG 10.67 m, β 15°, r_g 6.095 m).
+From the same running state, Shipshape gives the same mass and damping matrices (to 1 in 10⁵).
+From the printed matrices, Shipshape gives the printed settling time of 7.098 s. The restoring
+matrix is not compared, because the README example has a trim flap and the Savitsky (1976)
+wetted lengths. `tests/test_planing.py` and the Rust tests check these values.
+
 **Outputs** for each speed: CV, CLβ, CL0, τ, λ, lp, LK, LC, the transom draft, Vm, Re, CF, the
-wetted area, Df, RT, PE and RT/Δ, then Fn∇, the porpoising limit and check, M, RT B-F and PE B-F. The plugin writes a note and, with the drawing boxes, a drawing
+wetted area, Df, RT, PE and RT/Δ, then Fn∇, the porpoising limit and check, the dynamic check (`dyn_stable`, `settling`), M, RT B-F and PE B-F. The plugin writes a note and, with the drawing boxes, a drawing
 with the resistance chart, the trim chart and the table.
 
 ## Limits
@@ -88,7 +122,7 @@ The method gives a note outside the range of its data:
 - If no trim from 0.2° to 25° balances the moments, the row has no result (the LCG is too far
   forward or aft for that speed).
 
-Not in this version: Fung's hump method, the dynamic (eigenvalue) porpoising check, spray rails,
+Not in this version: Fung's method, spray rails,
 steps, warped bottoms, flaps and trim tabs, and waves.
 
 ## Check: a published example

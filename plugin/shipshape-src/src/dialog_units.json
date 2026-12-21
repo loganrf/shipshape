@@ -97,7 +97,8 @@
       "length_unit": [
         "lcg_m",
         "vcg_m",
-        "f_m"
+        "f_m",
+        "r_g_m"
       ],
       "mass_unit": [
         "displacement_t"

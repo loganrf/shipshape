@@ -496,7 +496,7 @@ pub fn planing(p: &Value, out: &Value, hull: &str) -> Result<Option<Value>, Plug
         let c = |h: &str, k: &str, dp: usize| (h.to_string(), col(&rows, k, dp));
         table(&mut art, r, "Planing", &[
             c("V (kn)", "speed", 1), c("CV", "cv", 2), c("Fn vol", "fnv", 2), c("Trim (deg)", "tau", 2),
-            c("Porp. limit (deg)", "tau_crit", 2), c("Lambda", "lam", 2), (du.head("LK", Q::Len), du.col(&rows, "lk", Q::Len, 2)), c(&format!("Df ({fu})"), "df", 2),
+            c("Porp. limit (deg)", "tau_crit", 2), c("Settling (s)", "settling", 1), c("Lambda", "lam", 2), (du.head("LK", Q::Len), du.col(&rows, "lk", Q::Len, 2)), c(&format!("Df ({fu})"), "df", 2),
             c(&format!("RT ({fu})"), "rt", 2), c(&format!("RT B-F ({fu})"), "rt_bf", 2), c(&format!("PE ({pu})"), "pe", 1), c("RT/W", "rt_w", 3),
         ]);
     }

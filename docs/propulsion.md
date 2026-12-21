@@ -117,6 +117,8 @@ shipshape propulsion usv.sc --hull Hull --forward +X --draft 0.12 --speeds 1:5:0
   `thrust_kn`, and optional `rpm`. Other columns are not used. Rows with no forward thrust are not used.
 - `--thruster-count`: equal thrusters that push forward. `--thruster-vmax` (kn): advance speed of
   zero thrust at full power. `--thruster-wake w,t`: wake fraction and thrust deduction (default 0,0).
+- `--thruster-z` and `--thruster-d` (m): shaft centre above the keel and propeller diameter of
+  the thrusters, for the checks of the thrust and the ventilation (below).
 - `--thruster-speed-table`: a CSV with `speed_kn`, power and thrust at speed. Then it is used in
   place of the bollard model.
 - Do not give `--D` or fuel. The power is electrical, so the battery takes it with no motor or
@@ -129,6 +131,30 @@ and, with a battery, `battery`, `energy` and `best_range` as for EL1.
 
 Check: a 2 m Wigley hull with two Blue Robotics T200 at 16 V (`tests/data/t200-16v.csv`) needs
 13 W per thruster at 2 kn and 219 W at 4 kn, and cannot make 5 kn.
+
+## Thrust and ventilation checks (v0.9.0)
+
+Each `propulsion` run with a propeller, and each thruster run with `--thruster-z` and
+`--thruster-d` (plugin: **Shaft centre above the baseline** and **Propeller diameter of a
+thruster**, give the two together), has `drive_check` in the reply:
+
+- `thrust_n`: the largest thrust of all propellers (the largest thrust of the points) or of all
+  thrusters (the largest bollard thrust of the table × count). `thrust_weight`: that thrust / Δ·g.
+- `trim_deg`: the bow-up trim from that thrust, T·(zG − z) / (Δ·g·GMl), with GMl = KB + BMl − zG
+  from the hydrostatics at the mean draft. zG is `--vcg` (plugin: VCG, Savitsky only) or, with no
+  VCG, the mean draft (`g_from` `waterline`). This is a static, small-angle estimate. It is not
+  calculated for `--method savitsky`: Savitsky has the thrust moment in the planing equilibrium.
+- `tip_immersion` (m) and `tip_immersion_d` (/D): the waterline at AP − shaft centre − D/2.
+
+Notes: a trim above 2° ("… trims the craft … bow-up"), and a tip immersion from 0 to 0.25 D ("… it
+can ventilate …"). The two limits are engineering choices (`TRIM_LIMIT`, `TIP_LIMIT` in
+`shipshape.propulsion`), not limits from a standard. A propeller tip above the waterline has the
+older note. The checks use the static draft at AP; squat, trim at speed and waves change the
+immersion.
+
+Checks: `tests/test_propulsion.py` (the formulas by hand, and a 2 m USV with two T200 thrusters:
+shaft 70 mm above the keel, D 76 mm, tip immersion 0.16 D gives the ventilation note) and
+`tests/test_plugin_propulsion.py` (the plugin gives the numbers and notes of the CLI).
 
 ## Planing hulls (EL3)
 

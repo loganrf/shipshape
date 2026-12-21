@@ -92,6 +92,8 @@ to Rn approximately 5 × 10⁵ to 3 × 10⁶. Below 1 × 10⁶, a large laminar 
 | --- | --- |
 | SAPP is 0 | RT has no drag of shafts, struts, rudders or thruster bodies. Give the appendages |
 | PB above the installed power | At each speed: "the ship cannot make V kn". Python: `--max-power` (kW). Plugin: **Installed brake power of all engines or motors** (`max_power_kw`) |
+| Bow-up trim from the largest thrust above 2° (v0.9.0) | "at full thrust (… N, … of the weight) the thrust line … m below G trims the craft …° bow-up". Thrusters: give the shaft height and diameter. See [propulsion.md](propulsion.md#thrust-and-ventilation-checks-v090) |
+| Propeller tip less than 0.25 D below the waterline at AP (v0.9.0) | "the propeller tip is only … m (… D) below the waterline at AP: it can ventilate …", with the shaft height that gives 0.25 D |
 
 ## Small craft: the units
 
@@ -137,9 +139,8 @@ give these notes.
 
 ## Not checked
 
-- The thrust of a thruster against the weight of the craft (too much thrust can trim the craft
-  bow-up). The `propulsion` entry has B-series propellers only, with no thruster data.
-- Ventilation of a propeller or thruster near the surface. `propulsion` has a note only when
-  the propeller tip comes above the waterline at AP.
+- Ventilation at speed, in waves or in a turn: the tip immersion check uses the static draft at
+  AP, with no squat, trim at speed or wave.
+- The trim from the thrust of a planing hull in the propulsion run (Savitsky has the thrust moment).
 
 Tests: `tests/test_validity.py` (Python) and `cargo test --lib` in `plugin/shipshape-src`.

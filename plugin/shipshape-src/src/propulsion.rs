@@ -577,3 +577,62 @@ pub fn planing_rows(rows: &[Value]) -> (Vec<Value>, Vec<String>) {
     let notes = if none.is_empty() { vec![] } else { vec![format!("Savitsky gives no result at {} kn: no power there", none.join(", "))] };
     (out, notes)
 }
+
+/// Bow-up trim (degrees) from the largest thrust above which `drive_checks` gives a note (as Python).
+pub const TRIM_LIMIT: f64 = 2.0;
+/// Tip immersion (fraction of D) below which `drive_checks` gives a ventilation note (as Python).
+pub const TIP_LIMIT: f64 = 0.25;
+
+/// The thrust against the weight of the craft and the propeller tip immersion, as Python
+/// `drive_checks`: the trim is T·(VCG − z) / (Δ·g·GMl), GMl = KB + BMl − VCG; G at the mean draft
+/// when there is no VCG. `waterplane`: (KB, BMl) at the mean draft. `trim` false: planing hull.
+#[allow(clippy::too_many_arguments)]
+pub fn drive_checks(thrust_n: f64, z_shaft: f64, d: f64, draft_ap: f64, draft: f64, displacement_t: f64,
+                    waterplane: Option<(f64, f64)>, vcg: Option<f64>, trim: bool) -> (Value, Vec<String>) {
+    let weight = displacement_t * 1000.0 * G;
+    let zg = vcg.unwrap_or(draft);
+    let g_from = if vcg.is_none() { "waterline" } else { "VCG" };
+    let tip = draft_ap - z_shaft - d / 2.0;
+    let mut out = json!({"thrust_n": thrust_n, "weight_n": weight,
+        "thrust_weight": if weight > 0.0 { json!(thrust_n / weight) } else { Value::Null },
+        "shaft_height": z_shaft, "g_height": zg, "g_from": g_from, "gml": null, "trim_deg": null,
+        "tip_immersion": tip, "tip_immersion_d": tip / d});
+    let mut notes = Vec::new();
+    if (0.0..TIP_LIMIT * d).contains(&tip) {
+        notes.push(format!("the propeller tip is only {tip:.3} m ({:.2} D) below the waterline at AP: it can ventilate \
+                            at heavy loading (low speed, full power) or in waves; put the shaft deeper than {:.3} m above the keel",
+                           tip / d, draft_ap - TIP_LIMIT * d - d / 2.0));
+    }
+    if let (true, Some((kb, bml)), true) = (trim, waterplane, weight > 0.0) {
+        let gml = kb + bml - zg;
+        out["gml"] = json!(gml);
+        if gml > 0.0 {
+            let deg = (thrust_n * (zg - z_shaft) / (weight * gml)).to_degrees();
+            out["trim_deg"] = json!(deg);
+            if deg > TRIM_LIMIT {
+                notes.push(format!("at full thrust ({thrust_n:.0} N, {:.2} of the weight) the thrust line {:.3} m below G trims \
+                                    the craft {deg:.1}° bow-up (static estimate, G from the {g_from}): put the thrust line nearer \
+                                    to G, or limit the thrust", thrust_n / weight, zg - z_shaft));
+            }
+        }
+    }
+    (out, notes)
+}
+
+#[cfg(test)]
+mod drive_check_tests {
+    use super::*;
+
+    #[test]
+    fn drive_checks_by_hand() {
+        let (out, notes) = drive_checks(2000.0, 0.1, 0.3, 0.6, 0.5, 1.0, Some((0.3, 5.0)), Some(0.5), true);
+        let deg = (2000.0 * 0.4 / (1000.0 * G * 4.8)).to_degrees();
+        assert!((out["trim_deg"].as_f64().unwrap() - deg).abs() < 1e-12 && notes.is_empty());
+        let (out, notes) = drive_checks(20000.0, 0.1, 0.3, 0.6, 0.5, 1.0, Some((0.3, 5.0)), None, true);
+        assert!(out["trim_deg"].as_f64().unwrap() > TRIM_LIMIT && notes.len() == 1 && notes[0].contains("bow-up"));
+        let (_, notes) = drive_checks(200.0, 0.40, 0.3, 0.6, 0.5, 1.0, Some((0.3, 5.0)), Some(0.5), true);
+        assert!(notes[0].contains("ventilate") && notes[0].contains("0.375 m above the keel"));
+        let (out, _) = drive_checks(2000.0, 0.1, 0.3, 0.6, 0.5, 1.0, Some((0.3, 5.0)), Some(0.5), false);
+        assert!(out["trim_deg"].is_null());
+    }
+}

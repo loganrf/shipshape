@@ -102,3 +102,50 @@ def test_hump_and_porpoising_rows():
     aft = savitsky(Planing(displacement=10000 * LB, beam=7.8 * FT, deadrise=12.5, lcg=6.0 * FT, dcf=0.0), [40])[0]
     assert aft.tau > r40.tau and aft.porpoising is True
     assert any("porpoising limit" in n for n in aft.notes)
+
+
+# The dynamic porpoising check (v0.9.0): Faltinsen (2005), section 9.4.1, as coded in OpenPlaning.
+# OpenPlaning README (v0.4.9): the Savitsky (1976) example boat, 13.07 m/s, 827 400 N, b 7.315 m,
+# LCG 10.67 m, VCG b/7, r_g 6.095 m, β 15°, with its running geometry and its EOM matrices.
+OP_M = [[501800.8, 67648.82], [67648.82, 2.046024e+07]]
+OP_B = [[447299.8, -8182636], [3078703, 2.909537e+07]]
+OP_C = [[1325673, -2390482], [4940227, 5.375431e+07]]
+
+
+def test_modes_of_the_published_matrices():
+    from shipshape.planing import modes
+    roots = modes(OP_M, OP_B, OP_C)
+    worst = max(r.real for r in roots)
+    assert worst < 0
+    assert 3 / -worst == pytest.approx(7.097941, rel=1e-5)   # printed: settling time 7.097941 s
+    assert sorted(round(abs(r.imag), 6) for r in roots) == pytest.approx([0.830565, 0.830565, 2.504827, 2.504827], abs=1e-5)
+
+
+def test_added_mass_and_damping_of_the_published_example():
+    from shipshape.planing import Row, eom
+    p = Planing(displacement=827400 / 9.8066 / 1000, beam=7.315, deadrise=15, lcg=10.67, vcg=7.315 / 7, rho=1025.87,
+                r_g=6.095)
+    # The printed running state: τ 2.878945°, λ 3.199428, LK 28.69256 m, LC 17.67617 m.
+    row = Row(25.4, 0, 0, 0, 2.878945, 3.199428, None, 28.69256, 17.67617, *([None] * 9))
+    M, B, _ = eom(p, row, 13.07)
+    for got, want in ((M, OP_M), (B, OP_B)):
+        for i in range(2):
+            for j in range(2):
+                assert got[i][j] == pytest.approx(want[i][j], rel=1e-5), (i, j)
+
+
+def test_dynamic_check():
+    p = Planing(**{**example().as_dict(), "vcg": 0.6, "r_g": 0.25 * 32 * FT})
+    rows = savitsky(p, [20, 40, 60])
+    assert all(r.dyn_stable and r.settling > 0 for r in rows)
+    # G far aft: a heave-pitch mode grows at 40 kn, although the trim is below the Day-Haag limit.
+    aft = savitsky(Planing(**{**p.as_dict(), "lcg": 10 * FT}), [40])[0]
+    assert aft.dyn_stable is False and aft.settling is None and not aft.porpoising
+    assert any("grows" in n for n in aft.notes)
+    # No VCG (simple case) or a flat bottom: no check, with a note.
+    simple = savitsky(Planing(**{**example().as_dict(), "r_g": 2.4}), [40])[0]
+    assert simple.dyn_stable is None and any("give the VCG" in n for n in simple.notes)
+    flat = savitsky(Planing(**{**p.as_dict(), "deadrise": 2.0}), [40])[0]
+    assert flat.dyn_stable is None and any("outside 4° to 40°" in n for n in flat.notes)
+    # No radius of gyration: no check and no note.
+    assert savitsky(example(), [40])[0].dyn_stable is None

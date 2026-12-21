@@ -58,6 +58,7 @@ class Planing:
     rho: float = 1025.0
     nu: float = 1.1883e-6
     dcf: float = 0.0004        # roughness allowance ΔCF (Savitsky: 0.0004)
+    r_g: float | None = None   # m, radius of gyration in pitch; None: no dynamic porpoising check
 
     def __post_init__(self) -> None:
         if self.displacement <= 0 or self.beam <= 0 or self.lcg <= 0:
@@ -95,6 +96,8 @@ class Row:
     pe_bf: float | None = None  # kW, M × PE
     tau_crit: float | None = None  # degrees, the porpoising limit (Day and Haag, Savitsky 1964)
     porpoising: bool | None = None  # trim above the limit
+    dyn_stable: bool | None = None  # the dynamic check (Faltinsen 2005): all modes decay
+    settling: float | None = None   # s, the settling time of the slowest heave-pitch mode (3 / |Re s|)
     notes: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
@@ -102,7 +105,7 @@ class Row:
 
 
 COLUMNS = ["speed", "cv", "tau", "lam", "lk", "lc", "draft", "s", "df", "rt", "pe", "rt_w",
-           "fnv", "tau_crit", "porpoising", "m_bf", "rt_bf", "pe_bf"]
+           "fnv", "tau_crit", "porpoising", "dyn_stable", "settling", "m_bf", "rt_bf", "pe_bf"]
 
 #: Blount and Fox (1976): M is for Fn∇ from this value up.
 FNV_BF = 1.0
@@ -286,6 +289,168 @@ def extra(p: Planing, row: Row, v: float) -> None:
         row.notes.append(f"{kn:g} kn: trim {row.tau:.2f}° is above the porpoising limit {row.tau_crit:.2f}°")
     if x < PORPOISE_X[0]:
         row.notes.append(f"{kn:g} kn: √(CLβ/2) {x:.3f} is below 0.13: the porpoising limit is extrapolated")
+    dynamic_check(p, row, v)
+
+
+#: The deadrise range of the dynamic check (Faltinsen 2005, table 8.3 and the wedge constant K).
+DYN_BETA = (4.0, 40.0)
+
+
+def dynamic_check(p: Planing, row: Row, v: float) -> None:
+    """The dynamic porpoising check of a row: the heave and pitch modes of the running hull."""
+    kn = row.speed
+    if p.r_g is None or p.r_g <= 0:
+        return
+    if p.vcg is None:
+        row.notes.append(f"{kn:g} kn: no dynamic porpoising check: give the VCG (the general case)")
+        return
+    if not DYN_BETA[0] <= p.deadrise <= DYN_BETA[1]:
+        row.notes.append(f"{kn:g} kn: no dynamic porpoising check: deadrise {p.deadrise:g}° is outside 4° to 40°")
+        return
+    if row.lc is None or row.lc <= 0:
+        row.notes.append(f"{kn:g} kn: no dynamic porpoising check: the chines are dry")
+        return
+    m, b, c = eom(p, row, v)
+    roots = modes(m, b, c)
+    worst = max(r.real for r in roots)
+    row.dyn_stable = worst < 0
+    row.settling = 3 / -worst if worst < 0 else None
+    if not row.dyn_stable:
+        row.notes.append(f"{kn:g} kn: the dynamic check finds a heave-pitch mode that grows: porpoising")
+
+
+def gamma_fn(x: float) -> float:
+    return math.gamma(x)
+
+
+def wedge_k(beta: float) -> float:
+    """K of Faltinsen (2005), eq. 9.63: the 2D added mass of a wedge in heave is ρ K d² (β degrees)."""
+    br = math.radians(beta)
+    g = gamma_fn
+    return (math.pi / math.sin(br) * g(1.5 - beta / 180) / (g(1 - beta / 180) ** 2 * g(0.5 + beta / 180)) - 1) / math.tan(br)
+
+
+def forces(p: Planing, v: float, z_wl: float, tau: float, eta3: float, eta5: float) -> tuple[float, float]:
+    """The vertical force (N, + up) and the moment about G (N m, + bow up) on the hull at heave
+    eta3 (m, + up) and pitch eta5 (degrees) from the running state, with the thrust that
+    balances the horizontal forces (OpenPlaning, `get_forces`, with Savitsky 1964 wetted lengths)."""
+    b, beta, lcg, vcg = p.beam, p.deadrise, p.lcg, p.vcg
+    w = p.displacement * 1000 * G
+    t = tau + eta5
+    tr = math.radians(t)
+    lk = max(lcg + vcg / math.tan(tr) - (z_wl + eta3) / math.sin(tr), 0.0)
+    xs = b / math.pi * math.tan(math.radians(beta)) / math.tan(tr)
+    lc = lk - xs
+    if lc < 0:
+        lc, xs = 0.0, lk
+    lam = (lk + lc) / (2 * b)
+    cv = v / math.sqrt(G * b)
+    cl0 = t ** 1.1 * (0.012 * lam ** 0.5 + 0.0055 * lam ** 2.5 / cv ** 2)
+    clb = cl0 - 0.0065 * beta * cl0 ** 0.6
+    fz = clb * 0.5 * p.rho * v * v * b * b
+    fx = fz * math.tan(tr)
+    lp = lam * b * (0.75 - 1 / (5.21 * (cv / lam) ** 2 + 2.39))
+    m = -fz / math.cos(tr) * (lcg - lp)
+    # Friction on the bottom (Shipshape: at the mean bottom speed, as in `state`).
+    st = state(p, v, tau, cv, cl0)
+    alpha = math.atan(b / (2 * xs)) if xs > 0 else math.pi / 2
+    s1 = xs * xs * math.tan(alpha) / math.cos(math.radians(beta))
+    s2 = b * lc / math.cos(math.radians(beta))
+    rf = 0.5 * p.rho * st["vm"] ** 2 * (s1 + s2) * (st["cf"] + p.dcf)
+    lf = (b / 4 * math.tan(math.radians(beta)) * s2 + b / 6 * math.tan(math.radians(beta)) * s1) / (s1 + s2) if s1 + s2 > 0 else 0.0
+    fx += rf * math.cos(tr)
+    fz += -rf * math.sin(tr)
+    m += rf * (lf - vcg)
+    fz -= w
+    # The thrust: f below G, at ε to the keel.
+    e = math.radians(p.epsilon)
+    thrust = fx / math.cos(e + tr)
+    fz += thrust * math.sin(e + tr)
+    m += thrust * p.f
+    return fz, m
+
+
+def eom(p: Planing, row: Row, v: float) -> tuple[list, list, list]:
+    """The mass (with added mass), damping and restoring matrices of heave (m) and pitch (rad) at
+    the running state of ``row``: Faltinsen (2005), "Hydrodynamics of high-speed marine vehicles",
+    section 9.4.1, as coded in OpenPlaning (E. Castro-Feliciano, MIT licence)."""
+    b, beta, lcg, vcg, rho = p.beam, p.deadrise, p.lcg, p.vcg, p.rho
+    mass = p.displacement * 1000
+    tau = row.tau
+    tr = math.radians(tau)
+    lk, lc, lam = row.lk, row.lc, row.lam
+    xs = lk - lc
+    z_wl = (lcg + vcg / math.tan(tr) - lk) * math.sin(tr)
+    zmax = 0.5 * b * math.tan(math.radians(beta)) / (xs * tr) - 1
+    k = wedge_k(beta)
+    # Added mass: the region before the chines are wet, then the wet-chine region.
+    xg = lk - lcg
+    kappa = (1 + zmax) * tr
+    a33 = rho * kappa ** 2 * k * xs ** 3 / 3
+    a35 = a33 * (xg - xs * 3 / 4)
+    a55 = a33 * (xg ** 2 - 1.5 * xg * xs + 0.6 * xs ** 2)
+    c1 = 2 * math.tan(math.radians(beta)) ** 2 / math.pi * k
+    w33 = (rho * b ** 3) * c1 * math.pi / 8 * lc / b
+    w35 = (rho * b ** 4) * (-c1 * math.pi / 16 * ((lk / b) ** 2 - (xs / b) ** 2) + xg / b * w33 / (rho * b ** 3))
+    w55 = (rho * b ** 5) * (c1 * math.pi / 24 * ((lk / b) ** 3 - (xs / b) ** 3)
+                            - c1 / 8 * math.pi * (xg / b) * ((lk / b) ** 2 - (xs / b) ** 2) + (xg / b) ** 2 * w33 / (rho * b ** 3))
+    A33, A35, A55 = a33 + w33, a35 + w35, a55 + w55
+    M = [[A33 + mass, A35], [A35, A55 + mass * p.r_g ** 2]]
+    # Damping.
+    d = 0.5 * b * math.tan(math.radians(beta))
+    a2d = rho * d * d * k
+    cl0 = tau ** 1.1 * 0.012 * lam ** 0.5
+    dcl0 = (180 / math.pi) ** 1.1 * 0.0132 * tr ** 0.1 * lam ** 0.5
+    dclb = dcl0 * (1 - 0.0039 * beta * cl0 ** -0.4)
+    B33 = rho / 2 * v * b * b * dclb
+    B = [[B33, -v * (A33 + lcg * a2d)], [B33 * (0.75 * lam * b - lcg), v * lcg ** 2 * a2d]]
+    # Restoring: the change of the forces with heave and pitch (central differences).
+    h3, h5 = 1e-4 * b, 1e-3
+    def d(i3, i5):
+        fp, mp = forces(p, v, z_wl, tau, i3 * h3, i5 * h5)
+        fm, mm = forces(p, v, z_wl, tau, -i3 * h3, -i5 * h5)
+        return (fp - fm) / (2 * (h3 if i3 else h5)), (mp - mm) / (2 * (h3 if i3 else h5))
+    f3, m3 = d(1, 0)
+    f5, m5 = d(0, 1)
+    per_rad = 180 / math.pi
+    C = [[-f3, -f5 * per_rad], [-m3, -m5 * per_rad]]
+    return M, B, C
+
+
+def modes(M: list, B: list, C: list) -> list[complex]:
+    """The 4 roots s of det(M s² + B s + C) = 0: the heave and pitch modes."""
+    def poly(i, j):
+        return [M[i][j], B[i][j], C[i][j]]
+    def mul(a, b):
+        out = [0.0] * (len(a) + len(b) - 1)
+        for i, x in enumerate(a):
+            for j, y in enumerate(b):
+                out[i + j] += x * y
+        return out
+    pa, pb = mul(poly(0, 0), poly(1, 1)), mul(poly(0, 1), poly(1, 0))
+    return quartic_roots([x - y for x, y in zip(pa, pb)])
+
+
+def quartic_roots(c: list[float]) -> list[complex]:
+    """The roots of c[0] s⁴ + ... + c[4] (Durand-Kerner; the same code as the plugin)."""
+    a = [x / c[0] for x in c]
+    n = len(a) - 1
+    roots = [complex(0.4, 0.9) ** k for k in range(n)]
+    for _ in range(500):
+        done = True
+        for i in range(n):
+            num = sum(a[k] * roots[i] ** (n - k) for k in range(n + 1))
+            den = 1.0 + 0j
+            for j in range(n):
+                if j != i:
+                    den *= roots[i] - roots[j]
+            step = num / den
+            roots[i] -= step
+            if abs(step) > 1e-12 * (1 + abs(roots[i])):
+                done = False
+        if done:
+            break
+    return roots
 
 
 @dataclass
@@ -297,6 +462,7 @@ class Measured:
     deadrise: float            # at the LCG, from the half-breadths just above the keel
     keel: float                # height of the keel at the LCG
     notes: list[str] = field(default_factory=list)
+    length: float | None = None  # m, the length of the hull (x extent): r_g defaults to 0.25 of it
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -313,7 +479,7 @@ def measure(cad, hull, lcg: float) -> Measured:
     from .offsets import offsets
 
     whole = list(cad.measure(hull.bodies).values())
-    x0, _ = _ship_extent(hull.frame, whole, 0)
+    x0, x1 = _ship_extent(hull.frame, whole, 0)
     z_lo, z_hi = _ship_extent(hull.frame, whole, 2)
     x = lcg * 1000
     zs = np.linspace(z_lo, z_hi, 161)
@@ -331,4 +497,4 @@ def measure(cad, hull, lcg: float) -> Measured:
         notes.append("the bottom does not widen above the keel at the LCG: deadrise 0; give the deadrise")
     else:
         beta = math.degrees(math.atan2(h2 - h1, y2 - y1))
-    return Measured(x0 / 1000, beam / 1000, beta, keel / 1000, notes)
+    return Measured(x0 / 1000, beam / 1000, beta, keel / 1000, notes, (x1 - x0) / 1000)

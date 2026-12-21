@@ -481,6 +481,54 @@ def thruster_notes(thruster, points) -> list[str]:
     return notes
 
 
+# -- thrust and ventilation checks (v0.9.0) ----------------------------------------------------------
+
+#: Bow-up trim (degrees) from the largest thrust above which ``drive_checks`` gives a note. An
+#: engineering choice: a small displacement craft that trims more than this at full thrust has
+#: a thrust line that is too low, or too much thrust for its length.
+TRIM_LIMIT = 2.0
+#: Tip immersion (fraction of D) below which ``drive_checks`` gives a ventilation note. An
+#: engineering choice: there is no general ventilation limit; the risk increases at heavy loading
+#: (low speed, full power) and in waves.
+TIP_LIMIT = 0.25
+
+
+def drive_checks(thrust_n: float, z_shaft: float, D: float, draft_ap: float, draft: float,
+                 displacement_t: float, kb: float | None, bml: float | None, vcg: float | None,
+                 trim: bool = True) -> tuple[dict, list[str]]:
+    """The thrust against the weight of the craft and the propeller tip immersion.
+
+    ``thrust_n``: the largest thrust of all propellers or thrusters (N). ``z_shaft``: shaft centre
+    above the keel (m). ``draft_ap``: draft at AP; ``draft``: mean draft (m). ``kb``, ``bml``: at
+    the mean draft (m). ``vcg``: m above the keel; None: G at the waterline. ``trim``: False for a
+    planing hull (Savitsky has the thrust moment in the equilibrium).
+
+    The thrust T acts at the shaft height and G is at the VCG, so the moment T·(VCG − z) trims the
+    craft bow-up when the shaft is below G. The trim angle is that moment / (Δ·g·GMl), with
+    GMl = KB + BMl − VCG (small angles)."""
+    weight = displacement_t * 1000 * G
+    zg = draft if vcg is None else vcg
+    out = {"thrust_n": thrust_n, "weight_n": weight, "thrust_weight": thrust_n / weight if weight > 0 else None,
+           "shaft_height": z_shaft, "g_height": zg, "g_from": "waterline" if vcg is None else "VCG",
+           "gml": None, "trim_deg": None, "tip_immersion": draft_ap - z_shaft - D / 2, "tip_immersion_d": None}
+    notes: list[str] = []
+    out["tip_immersion_d"] = out["tip_immersion"] / D
+    if 0 <= out["tip_immersion"] < TIP_LIMIT * D:
+        notes.append(f"the propeller tip is only {out['tip_immersion']:.3f} m ({out['tip_immersion_d']:.2f} D) below the "
+                     f"waterline at AP: it can ventilate at heavy loading (low speed, full power) or in waves; "
+                     f"put the shaft deeper than {draft_ap - TIP_LIMIT * D - D / 2:.3f} m above the keel")
+    if trim and kb is not None and bml is not None and weight > 0:
+        gml = out["gml"] = kb + bml - zg
+        if gml > 0:
+            deg = math.degrees(thrust_n * (zg - z_shaft) / (weight * gml))
+            out["trim_deg"] = deg
+            if deg > TRIM_LIMIT:
+                notes.append(f"at full thrust ({thrust_n:.0f} N, {out['thrust_weight']:.2f} of the weight) the thrust line "
+                             f"{zg - z_shaft:.3f} m below G trims the craft {deg:.1f}° bow-up (static estimate, G from the "
+                             f"{out['g_from']}): put the thrust line nearer to G, or limit the thrust")
+    return out, notes
+
+
 # -- planing hulls (EL3) ---------------------------------------------------------------------------
 
 
