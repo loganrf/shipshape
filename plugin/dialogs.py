@@ -70,7 +70,7 @@ SIZING_KEYS = ["target_range_nm", "target_speed_kn", "specific_energy", "energy_
 # `propulsion` (EL3): the Savitsky inputs, with the method savitsky.
 PLANING_KEYS = ["beam_mm", "deadrise_deg", "vcg_m", "simple", "f_m", "epsilon_deg"]
 THRUSTER_KEYS = ["thruster_data", "thruster_file", "thruster_count", "thruster_vmax_kn", "thruster_volts",
-                 "thruster_w", "thruster_t"]
+                 "thruster_w", "thruster_t", "thruster_z_mm", "thruster_d_mm"]
 
 # entry: [(heading, [field, ...]), ...]. RESULTS and AXES are added for the fields they name.
 LAYOUT = {

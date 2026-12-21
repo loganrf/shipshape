@@ -453,6 +453,12 @@ def _resistance(args, fuel_tanks=None):
             m = measure(cad, hull, args.draft, **kw)
         planing = _planing_inputs(cad, hull, args, m) if getattr(args, "method", None) == "savitsky" else None
         m.planing = planing
+        m.waterplane = None
+        if getattr(args, "drive_check", False):
+            # KB and BMl at the mean draft, for the trim from the thrust (propulsion).
+            from .hydrostatics import upright
+
+            m.waterplane = upright(cad, hull, [fl.mean if fl else args.draft])[0]
         took = time.perf_counter() - t
     p = with_formulas(m.particulars, ie=args.ie_formula, s=args.s_formula)
     from .resistance import speed_marks, with_marks
@@ -766,6 +772,7 @@ def cmd_propulsion(args) -> int:
         return _thruster_propulsion(args, battery, drive)
     if args.D is None:
         raise SystemExit("give --D (propeller diameter) or --thruster (data sheet)")
+    args.drive_check = True
     m, p, rows, fl, fuel_mass, took = _resistance(args, fuel_tanks=False if battery else args.fuel_tanks)
     if args.fuel_mass is not None:
         fuel_mass = args.fuel_mass
@@ -780,6 +787,9 @@ def cmd_propulsion(args) -> int:
                          wake=wake)
     except ValueError as e:
         raise SystemExit(str(e))
+    check, extra = _drive_checks(args, m, p, max(q.thrust for q in res.points) * 1e3 * prop.count,
+                                 prop.hub_height, prop.D)
+    res.notes.extend(extra)
     energy = None
     if battery:
         energy = add_battery(res, battery, drive, args.eta_g)
@@ -806,6 +816,7 @@ def cmd_propulsion(args) -> int:
                          "marked": marked_points(res.points, marks,
                                                  ["pe", "pd_kw", "pb_kw", "rpm", "fuel_kg_h", "range_nm"]),
                          "fuel": fuel.__dict__ if fuel else None, "propeller": prop.__dict__,
+                         "drive_check": check,
                          "result": res.as_dict(), "resistance": [r.as_dict() for r in rows]})
     notes = list(dict.fromkeys((args.sizing["notes"] if args.sizing else [])
                                + ([args.battery_note] if getattr(args, "battery_note", None) else []) + m.notes + res.notes
@@ -849,6 +860,17 @@ def _power_at(args) -> tuple[float, bool]:
     return next(x for x in res.points if abs(x.speed - args.target_speed) < 1e-9).pb_kw, False
 
 
+def _drive_checks(args, m, p, thrust_n, z_shaft, D):
+    """``propulsion.drive_checks`` for a propulsion run: the shaft height and the largest thrust."""
+    from .propulsion import drive_checks
+
+    wp = m.waterplane
+    if z_shaft >= p.TA:
+        raise SystemExit(f"the shaft centre ({z_shaft:.3f} m) is above the waterline at AP ({p.TA:.3f} m)")
+    return drive_checks(thrust_n, z_shaft, D, p.TA, p.T, p.volume * p.rho / 1000, wp.kb if wp else None,
+                        wp.bml if wp else None, args.vcg, trim=args.method != "savitsky")
+
+
 def _thruster_propulsion(args, battery, drive) -> int:
     """``shipshape propulsion --thruster``: thrusters from a data sheet (EL2), with a battery or alone."""
     from marinekit.energy import COLUMNS as ECOLS, Drive
@@ -869,12 +891,19 @@ def _thruster_propulsion(args, battery, drive) -> int:
         thruster = thruster_inputs(args)
     except (OSError, ValueError) as e:
         raise SystemExit(f"thruster table: {e}")
+    if (args.thruster_z is None) != (args.thruster_d is None):
+        raise SystemExit("give --thruster-z and --thruster-d together (the checks of the thrust and the ventilation)")
+    args.drive_check = args.thruster_z is not None
     m, p, rows, fl, _, took = _resistance(args, fuel_tanks=False)
     try:
         points = thruster_points(rows, thruster, w=w, t=t, margin=args.margin)
     except ValueError as e:
         raise SystemExit(str(e))
     notes = thruster_notes(thruster, points)
+    check = None
+    if args.drive_check:
+        check, extra = _drive_checks(args, m, p, max(thruster.thrust) * thruster.count, args.thruster_z, args.thruster_d)
+        notes.extend(extra)
     energy = None
     if battery:
         # The data sheet power is electrical and the margin is already on the thrust.
@@ -891,6 +920,7 @@ def _thruster_propulsion(args, battery, drive) -> int:
         _dump(args.out, {"power_source": "battery" if battery else None, "drive": "thruster",
                          "sizing": getattr(args, "sizing", None), "battery_note": getattr(args, "battery_note", None),
                          "thruster": thruster.as_dict(), "wake": {"w": w, "t": t}, "margin_pct": args.margin,
+                         "drive_check": check,
                          **({"battery": energy.battery.as_dict(), "battery_drive": energy.drive.as_dict(),
                              "best_range": energy.best_range,
                              "energy": energy.as_dict() | {"marked": marked_points(
@@ -1316,6 +1346,9 @@ def main(argv: list[str] | None = None) -> int:
     h.add_argument("--thruster-vmax", type=float, default=7.0, help="kn, advance speed of zero thrust at full "
                    "power (pitch speed)")
     h.add_argument("--thruster-volts", type=float, help="V, the supply voltage of the data (for the record)")
+    h.add_argument("--thruster-z", type=float, help="m, shaft centre of the thrusters above the keel (with --thruster-d: "
+                   "checks of the thrust against the weight and of the ventilation)")
+    h.add_argument("--thruster-d", type=float, help="m, propeller diameter of the thrusters")
     h.add_argument("--thruster-wake", default="0,0", help="w,t: wake fraction and thrust deduction (default 0,0)")
     h.add_argument("--thruster-speed-table", help="CSV with speed_kn, power and thrust at speed: used in place "
                    "of the bollard model")

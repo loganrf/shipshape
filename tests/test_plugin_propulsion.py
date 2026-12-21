@@ -17,6 +17,7 @@ pytestmark = pytest.mark.cad
 DESIGN_100FT = Path(__file__).parent / "data" / "hull-100ft.sc"
 LOADING_100FT = Path(__file__).parents[1] / "examples" / "hull-100ft" / "loading.json"
 HULL = [{"type": "body", "name": "Hull"}]
+DRIVE_NOTES = ("the propeller tip is only", "at full thrust")
 
 
 def entry(cad, which, **params):
@@ -38,7 +39,8 @@ def particulars(used: dict) -> Particulars:
 def same(got: dict, want) -> None:
     for k in ("pd", "ear", "hub_immersion", "design_speed"):
         assert got[k] == pytest.approx(getattr(want, k), rel=1e-6, abs=1e-9), k
-    assert got["notes"] == want.notes
+    # The checks of the thrust and the ventilation (v0.9.0) are in the CLI, not in ``propulsion``.
+    assert [n for n in got["notes"] if not n.startswith(DRIVE_NOTES)] == want.notes
     for g, w in zip(got["points"], want.points, strict=True):
         for k in COLUMNS:
             if getattr(w, k) is None:
@@ -214,6 +216,39 @@ def test_thrusters_match_python(usv, tmp_path):
         assert g["range_nm"] == pytest.approx(w["range_nm"], rel=1e-6)
     assert set(got["notes"]) == set(want["notes"])
     assert got["drawing"]
+
+
+def test_drive_checks_match_python(hull100, usv, tmp_path):
+    """v0.9.0: the checks of the thrust and the ventilation give the numbers and notes of the CLI,
+    for a propeller (100 ft hull, twin screws) and for thrusters with a shaft height (USV)."""
+    from shipshape.cli import main
+
+    out = tmp_path / "p.json"
+    got = entry(hull100, "propulsion", hull=HULL, forward="+Y", draft_mm=1200.0, speed_first_kn=6, speed_last_kn=10,
+                speed_count=3, diameter_mm=900, hub_mm=550, screws="twin", fuel_t=8.0)
+    assert main(["propulsion", str(DESIGN_100FT), "--hull", "Hull", "--forward", "+Y", "--draft", "1.2",
+                 "--speeds", "6:10:2", "--D", "0.9", "--hub", "0.55", "--screws", "2", "--fuel-mass", "8",
+                 "--out", str(out)]) == 0
+    want = json.loads(out.read_text())
+    pairs = [(got["drive_check"], want["drive_check"], got["result"]["notes"], want["result"]["notes"])]
+    cad, design = usv
+    got = entry(cad, "propulsion", hull=[{"type": "body", "name": "Wigley"}], forward="+X", draft_mm=120.0,
+                speed_first_kn=1, speed_last_kn=3, speed_count=3, drive="thruster", thruster_count=2,
+                thruster_z_mm=70.0, thruster_d_mm=76.0)
+    assert main(["propulsion", str(design), "--hull", "Wigley", "--forward", "+X", "--draft", "0.12",
+                 "--speeds", "1:3:1", "--thruster", str(T200), "--thruster-count", "2", "--thruster-z", "0.07",
+                 "--thruster-d", "0.076", "--out", str(out)]) == 0
+    want = json.loads(out.read_text())
+    pairs.append((got["drive_check"], want["drive_check"], got["notes"], want["notes"]))
+    for g, w, gn, wn in pairs:
+        assert g.keys() == w.keys()
+        for k, v in w.items():
+            assert g[k] == (pytest.approx(v, rel=1e-6) if isinstance(v, float) else v), k
+        assert [n for n in gn if n.startswith(DRIVE_NOTES)] == [n for n in wn if n.startswith(DRIVE_NOTES)]
+    assert any("ventilate" in n for n in pairs[1][2])
+    with pytest.raises(Exception, match="together"):
+        entry(cad, "propulsion", hull=[{"type": "body", "name": "Wigley"}], forward="+X", draft_mm=120.0,
+              speed_first_kn=1, speed_last_kn=3, speed_count=3, drive="thruster", thruster_z_mm=70.0)
 
 
 def test_thruster_errors(usv):
