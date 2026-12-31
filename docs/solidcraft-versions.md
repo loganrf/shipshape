@@ -1,6 +1,6 @@
 # SolidCraft versions
 
-As of 21 Dec 2026 (Shipshape 0.8.1). Shipshape supports SolidCraft 0.62 and 0.68.
+As of 31 Dec 2026 (Shipshape 0.8.1). Shipshape supports SolidCraft 0.68, 0.75 and 0.79.
 
 SolidCraft makes a new release almost every day. Shipshape supports a small set of these
 versions. For each supported version, the release has one plugin package.
@@ -39,7 +39,8 @@ them. The packages are different in these two items:
   `plugin/build.sh <version>` builds the component with them. Put code that only one SolidCraft
   needs behind such a feature. Declare the feature in `plugin/shipshape-src/Cargo.toml`.
 
-In 0.4.1 no version needed a feature. 0.65 needs `host-0-65` (see "Test results for 0.65" below). The plugin WIT files
+No version needs a feature now. The packages for 0.65 to 0.68 had `host-0-65` until Shipshape 0.8.0
+(see "Test results for 0.65" and "Test results for 0.75 and 0.79" below). The plugin WIT files
 (`craft:plugin@0.2.0`, `craft:host@0.1.0`) are the same in 0.62.0, 0.63.0 and 0.64.0.
 
 `plugin/package.sh` with no version makes `plugin/dist/shipshape.zip`, with the manifest as it
@@ -66,7 +67,8 @@ with the Cargo features of the nearest supported version (`python3 plugin/hosts.
 <version>`: the newest version of `hosts.json` that is not newer), and runs its test cases. A failure in this job does not stop the workflow. The workflow also runs
 each Monday (05:17 UTC), so this job shows a new SolidCraft early.
 
-The spike (`spike/`) is tested only with the oldest version.
+The spike (`spike/`) is tested only with the newest version. Until 31 Dec 2026 this was the oldest
+version (see "Test results for 0.75 and 0.79").
 
 ## Each week: add a version, remove a version
 
@@ -162,3 +164,27 @@ package. No version came out in the week of 21 Dec before 21 Dec 21:00 UTC. On 2
 0.68 still refuses the inclined waterplane cut of the half hull: without `host-0-65`,
 `tests/test_plugin.py::test_100ft_hull_gz` fails with the same `BSplineCurve::trim` error as
 0.65. Thus the 0.68 package is also built with `host-0-65`.
+
+## Test results for 0.75 and 0.79
+
+31 Dec 2026, headless `solidcraft-cli` on Linux x86_64. 0.75.0 (27 Dec) is the newest version of the
+week of 21 Dec. 0.79.0 (31 Dec) is the newest version of the week of 28 Dec at that time. 0.62 (week
+of 7 Dec) left the window on 28 Dec. A user of SolidCraft 0.62 to 0.67 stays on Shipshape 0.8.0, or
+updates SolidCraft.
+
+| SolidCraft | Plugin test cases | pytest |
+| --- | --- | --- |
+| 0.68.0 | CI | CI |
+| 0.75.0 | 43 of 43 pass | CI |
+| 0.79.0 | 43 of 43 pass | CI |
+
+- **`host-0-65` is gone.** Only the 0.62 package cut the half hull in `stab-gz`, `kn-table` and
+  `damage-stability`. All packages now cut the whole hull, as the packages for 0.65 to 0.68 did.
+  `test_100ft_hull_gz` passes on 0.75 and 0.79.
+- **The spike moves to the newest version.** The spike and `hydro-table` cut the hull at midship
+  first. On the 100 ft hull, 0.68 and 0.75 refuse some upright cuts of these halves (the same
+  `BSplineCurve::trim` error as 0.65). Thus 3 of the 9 spike tests fail on 0.68. 0.79 takes the cuts,
+  and all 9 tests pass.
+- **Known problem on 0.68 and 0.75:** `hydro-table` on the 100 ft hull stops with
+  "solid.split_body failed" at a draft of 1.248 m. At 0.948 m and 1.0 m it gives a result, and 0.79
+  gives a result at all three. If this occurs, change the draft by a few mm or update SolidCraft.
