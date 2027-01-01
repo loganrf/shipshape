@@ -42,7 +42,8 @@ To work on both at once, point the pins at a local clone for the time of the wor
 `path = "../marinekit/crates/marinekit-host"`, `pip install -e ../marinekit[host]`), but never
 commit a path pin.
 
-The Cargo feature `host-0-65` of the plugin turns on the same feature of `marinekit-host` (the
-inclined cut of `stab`).
+No supported SolidCraft version needs a Cargo feature now. Until Shipshape 0.8.0, the feature
+`host-0-65` of the plugin turned on the same feature of `marinekit-host` (the whole-hull inclined
+cut of `stab`, which is now the only cut).
 
 `tests/test_marinekit.py` checks that the old Shipshape names are the marinekit objects.

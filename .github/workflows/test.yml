@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.hosts.outputs.matrix }}
-      oldest: ${{ steps.hosts.outputs.oldest }}
+      newest: ${{ steps.hosts.outputs.newest }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,7 +27,7 @@ jobs:
           python3 plugin/hosts.py check
           python3 plugin/hosts.py weeks
           echo "matrix=$(python3 plugin/hosts.py matrix)" >> "$GITHUB_OUTPUT"
-          echo "oldest=$(python3 plugin/hosts.py list | head -n 1 | cut -d. -f1,2).*" >> "$GITHUB_OUTPUT"
+          echo "newest=$(python3 plugin/hosts.py newest | cut -d. -f1,2).*" >> "$GITHUB_OUTPUT"
 
   pinned:
     name: tests (Python ${{ matrix.python }}, SolidCraft ${{ matrix.host.minor }})
@@ -62,7 +62,7 @@ jobs:
             gate2-report.md
 
   plugin-spike:
-    name: plugin spike (Rust component, oldest SolidCraft)
+    name: plugin spike (Rust component, newest SolidCraft)
     needs: hosts
     runs-on: ubuntu-latest
     steps:
@@ -73,13 +73,13 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/solidcraft
-          key: solidcraft-cli-${{ runner.os }}-spike-${{ needs.hosts.outputs.oldest }}
+          key: solidcraft-cli-${{ runner.os }}-spike-${{ needs.hosts.outputs.newest }}
       - run: rustup target add wasm32-unknown-unknown
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-tools
       - run: spike/build.sh
-      - run: pip install -e '.[test]' "solidcraft==${{ needs.hosts.outputs.oldest }}"
+      - run: pip install -e '.[test]' "solidcraft==${{ needs.hosts.outputs.newest }}"
       - run: python -m pytest -q tests/test_plugin_spike.py
 
   plugin:

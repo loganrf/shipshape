@@ -393,8 +393,9 @@ that fit and says how many lines are not shown.
   (docs/plugin-spike.md rule 8). The plugin always cuts the hull at midship first. On the
   100 ft hull this takes all the waterplane cuts that the kernel refuses on the whole hull.
 - One midship station for all drafts (see above).
-- `stab-gz` and `kn-table` cut the hull in two at the reference station first, then cut each
-  half with the inclined waterplane.
+- `stab-gz`, `kn-table` and `damage-stability` cut the whole hull with the inclined waterplane.
+  (Until Shipshape 0.8.0, the package for SolidCraft 0.62 cut the hull in two at the reference
+  station first.)
 - The deck edge points come from a cut at each of 11 stations, with no retries. On the 100 ft
   hull all the cuts work.
 
