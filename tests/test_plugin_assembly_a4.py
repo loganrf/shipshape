@@ -25,7 +25,7 @@ def entry(cad, which, **params):
 
 def test_inertia_agrees_with_python(cad, ship):
     asm, _ = ship
-    res = entry(cad, "assembly-weights", forward="+X")
+    res = entry(cad, "assembly", action="weights", forward="+X")
     got, want = res["assembly"]["inertia"], asm.inertia()
     assert got["mass"] == pytest.approx(want.mass, rel=1e-9)
     for i in range(3):
@@ -36,7 +36,7 @@ def test_inertia_agrees_with_python(cad, ship):
     assert got["point_masses"] == want.point_masses == []
     assert got["roll_period"] == pytest.approx(want.roll_period(res["floating"]["gmt"]), rel=1e-9)
     # The note in the design shows them (the app does not show the returned JSON).
-    entry(cad, "assembly-weights", forward="+X", note=True)
+    entry(cad, "assembly", action="weights", forward="+X", note=True)
     text = next(n["text"] for n in cad.call("note.list")["notes"] if "Radii of gyration" in n["text"])
     assert f"kxx {want.kxx:.3f}" in text and "roll period" in text
 

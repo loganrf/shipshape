@@ -1,10 +1,11 @@
 {
-  "entry": "condition",
+  "entry": "loading-item",
   "design": "barge-loading.sc",
   "params": {
-    "name": "Arrival",
-    "items": "Lightship",
-    "fills": "Hold 10",
+    "kind": "windage",
+    "name": "Wheelhouse",
+    "area_m2": 14.0,
+    "z_m": 5.2,
     "note": false
   },
   "expect": {

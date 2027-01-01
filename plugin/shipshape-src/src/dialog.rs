@@ -24,7 +24,7 @@ const DIALOGS: Dialogs = Dialogs {
     remember: &[
         "hull-setup", "hull-loft", "hydro-table", "stab-gz", "kn-table", "resistance", "propulsion", "planing",
         "cfd", "cfd-case", "cfd-import", "damage-stability", "iso-12217", "lightship-estimate", "loading-report", "export-cfd", "export-lines", "bonjean",
-        "lines-drawing", "arrangement-drawing", "tank-table", "assembly-weights", "baseline-compare",
+        "lines-drawing", "arrangement-drawing", "tank-table", "assembly", "baseline",
     ],
     edits: &["hull-setup", "hull-loft", "lines-drawing", "arrangement-drawing"],
     units_entry: "drawing-units",
@@ -35,9 +35,31 @@ pub fn remember(entry: &str, p: &Value, reply: &Value) -> Result<(), PluginError
     marinekit_host::dialog::remember(&DIALOGS, entry, p, reply)
 }
 
+/// The entries that v0.9.0 merged into another entry: (new entry, former entry). A design
+/// that has no kept inputs of the new entry gets those of the former entry as defaults.
+pub const FORMER: [(&str, &str); 2] = [("assembly", "assembly-weights"), ("baseline", "baseline-compare")];
+
 /// The dialog hook: unit defaults from Drawing units, and the inputs of the last run.
 pub fn update_fields(entry: &str, values: &str) -> Result<String, PluginError> {
-    marinekit_host::dialog::update_fields(&DIALOGS, entry, values)
+    let out = marinekit_host::dialog::update_fields(&DIALOGS, entry, values)?;
+    let Some((_, former)) = FORMER.iter().find(|(e, _)| *e == entry) else { return Ok(out) };
+    if kept(entry) || !kept(former) {
+        return Ok(out);
+    }
+    // The inputs of the former entry, as defaults of the fields that the new entry has not set.
+    let old: Value = serde_json::from_str(&marinekit_host::dialog::update_fields(&DIALOGS, former, values)?).unwrap_or_default();
+    let mut new: Value = serde_json::from_str(&out).unwrap_or_default();
+    if let (Some(n), Some(o)) = (new.as_object_mut(), old.as_object()) {
+        for (k, v) in o {
+            n.entry(k.clone()).or_insert_with(|| v.clone());
+        }
+    }
+    Ok(new.to_string())
+}
+
+/// True when the design keeps the inputs of a run of `entry`.
+fn kept(entry: &str) -> bool {
+    marinekit_host::craft::plugin::storage::get_blob(None, &format!("inputs/{entry}.json"), 0, 1).is_ok_and(|b| !b.is_empty())
 }
 
 /// The numbers of the run `p` of `entry` in m, t, m² and kW.

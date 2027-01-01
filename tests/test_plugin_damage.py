@@ -50,9 +50,9 @@ def stored(cad):
 
 def test_compartment_entry(cad, design):
     entry(cad, "loading-data", data=json.dumps({"items": [], "tanks": [], "conditions": []}), mode="replace")
-    entry(cad, "compartment", name="ER", box_x_from_m=8.0, box_x_to_m=12.0, permeability=0.85, cases="ER, ER and aft")
-    entry(cad, "compartment", name="Aft", box_x_from_m=0.0, box_x_to_m=2.0, cases="ER and aft")
-    entry(cad, "compartment", name="Tank", body=[{"type": "body", "name": "Tank"}])
+    entry(cad, "loading-item", kind="compartment", name="ER", box_x_from_m=8.0, box_x_to_m=12.0, permeability=0.85, cases="ER, ER and aft")
+    entry(cad, "loading-item", kind="compartment", name="Aft", box_x_from_m=0.0, box_x_to_m=2.0, cases="ER and aft")
+    entry(cad, "loading-item", kind="compartment", name="Tank", body=[{"type": "body", "name": "Tank"}])
     doc = stored(cad)
     assert doc["compartments"] == [
         {"name": "ER", "permeability": 0.85, "box": {"x": [8.0, 12.0]}},
@@ -61,12 +61,12 @@ def test_compartment_entry(cad, design):
     ]
     assert doc["damage_cases"] == [{"name": "ER", "compartments": ["ER"]},
                                    {"name": "ER and aft", "compartments": ["ER", "Aft"]}]
-    entry(cad, "compartment", name="ER", box_x_from_m=8.0, box_x_to_m=12.0, cases="-")
+    entry(cad, "loading-item", kind="compartment", name="ER", box_x_from_m=8.0, box_x_to_m=12.0, cases="-")
     assert stored(cad)["damage_cases"] == [{"name": "ER and aft", "compartments": ["Aft"]}]
-    entry(cad, "compartment", name="Aft", remove=True)
+    entry(cad, "loading-item", kind="compartment", name="Aft", remove=True)
     assert stored(cad)["damage_cases"] == []
     with pytest.raises(Exception, match="permeability|at most 1"):
-        entry(cad, "compartment", name="Bad", box_x_from_m=1.0, box_x_to_m=2.0, permeability=1.5)
+        entry(cad, "loading-item", kind="compartment", name="Bad", box_x_from_m=1.0, box_x_to_m=2.0, permeability=1.5)
 
 
 @pytest.mark.parametrize("case", ["Side P open", "Aft and tank"])

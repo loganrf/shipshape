@@ -40,9 +40,9 @@ def barge(cad):
     cad.call("component.activate.parent")
     cad.call("occurrence.move", occurrence=el["occurrence"], translate=[BATTERY_AT[0], 0.0, 0.0])
     cad.call("occurrence.copy", occurrence=el["occurrence"], translate=[BATTERY_AT[1] - BATTERY_AT[0], 0.0, 0.0])
-    entry(cad, "assembly-role", component="Hull form", role="envelope")
-    entry(cad, "assembly-role", component="Hull structure", role="weight")
-    r = entry(cad, "assembly-role", component="Electronics", role="mass-item", mass_kg=BATTERY_KG,
+    entry(cad, "assembly", action="role", component="Hull form", role="envelope")
+    entry(cad, "assembly", action="role", component="Hull structure", role="weight")
+    r = entry(cad, "assembly", action="role", component="Electronics", role="mass-item", mass_kg=BATTERY_KG,
               cg_mm=",".join(str(v) for v in BATTERY_CG))
     assert float(r["properties"]["shipshape.mass_kg"]) == BATTERY_KG
     return read(cad)
@@ -52,13 +52,13 @@ def test_role_entry_sets_the_property(cad, barge):
     md = cad.call("component.metadata", component="Electronics")["properties"]
     assert md["shipshape.role"] == "mass-item" and md["shipshape.cg_mm"] == "500.0,0.0,400.0"
     assert barge.warnings == []
-    with pytest.raises(Exception, match="unknown role"):
-        entry(cad, "assembly-role", component="Hull structure", role="ballast")
+    with pytest.raises(Exception, match="unknown role|must be one of"):
+        entry(cad, "assembly", action="role", component="Hull structure", role="ballast")
 
 
 def test_weights_agree_with_python(cad, barge):
     before = sorted(cad.measure())
-    res = entry(cad, "assembly-weights", forward="+X", note=False)
+    res = entry(cad, "assembly", action="weights", forward="+X", note=False)
     got = res["assembly"]
     want = {g.name: g for g in barge.groups()}
     assert [g["name"] for g in got["groups"]] == list(want)
@@ -76,7 +76,7 @@ def test_weights_agree_with_python(cad, barge):
 
 
 def test_weights_into_loading_data(cad, barge):
-    entry(cad, "assembly-weights", forward="+X", note=False, afloat=False, save_items=True)
+    entry(cad, "assembly", action="weights", forward="+X", note=False, afloat=False, save_items=True)
     doc = stored(cad)
     names = [i["name"] for i in doc["items"]]
     assert "Assembly: Hull structure" in names and "Assembly: Electronics" in names
@@ -99,7 +99,7 @@ def test_envelope_from_plates():
         cad.call("component.activate.parent")
         cad.call("component.metadata.set", component=st["component"], properties={"shipshape.role": "weight"})
         before = sorted(cad.measure())
-        res = entry(cad, "assembly-weights", envelope_from="Hull structure", forward="+X", note=False)
+        res = entry(cad, "assembly", action="weights", envelope_from="Hull structure", forward="+X", note=False)
         assert sorted(cad.measure()) == before            # nothing is kept
         with cad.scratch():
             want = make_envelope(cad, plates)
@@ -108,5 +108,5 @@ def test_envelope_from_plates():
         assert len(env["compartments"]) == len(want.compartments) == 2
         m = sum(s[0] * s[1] * s[2] * 1e-9 * 7.85 for s, _ in PLATES.values())
         assert res["floating"]["draft"] == pytest.approx(m / (1.025 * L * B * 1e-6), abs=1e-3)
-        res = entry(cad, "assembly-weights", envelope_from="Hull structure", keep_envelope=True, afloat=False, note=False)
+        res = entry(cad, "assembly", action="weights", envelope_from="Hull structure", keep_envelope=True, afloat=False, note=False)
         assert res["kept_envelope"] and "Envelope" in cad.measure()

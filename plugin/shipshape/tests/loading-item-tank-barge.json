@@ -1,7 +1,8 @@
 {
-  "entry": "tank",
+  "entry": "loading-item",
   "design": "barge-loading.sc",
   "params": {
+    "kind": "tank",
     "name": "Hold",
     "box_x_from_m": 2.0,
     "box_x_to_m": 4.0,

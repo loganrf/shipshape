@@ -10,8 +10,9 @@
 //!   2.2 criteria, and the 2.3 weather criterion with `is2008-general`, for one loading (HS-05,
 //!   ST-01, ST-03, ST-04).
 //! - `kn-table`: KN cross curves (ST-02).
-//! - `weight-item`, `tank`, `condition`, `loading-data`, `weather-inputs`, `windage-item`: the loading data kept in the design
-//!   (WT-01 to WT-06); `loading-report`: the weight and centre of each condition.
+//! - `loading-item` (kind weight, tank, condition, windage or compartment; before v0.9.0 five
+//!   entries), `loading-data`, `weather-inputs`: the loading data kept in the design (WT-01 to
+//!   WT-06); `loading-report`: the weight and centre of each condition.
 //! - `export-cfd`: the hull as STL with a sidecar JSON and an OpenFOAM case stub (EX-07 to EX-09).
 //! - `hull-setup`: the principal dimensions as parameters, the station, waterline and buttock
 //!   planes and the construction boxes (HF-01 to HF-07, HF-11, HF-12); `hull-loft`: the hull through
@@ -21,16 +22,18 @@
 //! - `propulsion`: propeller (B-series), delivered and brake power, fuel use and range (RP-05 to RP-08).
 //! - `resistance`: calm-water resistance and effective power at a range of speeds, Holtrop-Mennen
 //!   (1982) with the inputs measured on the B-rep, at a draft or a loading condition (RP-01 to RP-04).
-//! - `assembly-role`, `assembly-weights`: the roles of the components of an assembly, and the
+//! - `assembly` (actions role and weights; before v0.9.0 `assembly-role` and `assembly-weights`):
+//!   the roles of the components of an assembly, and the
 //!   lightship weight groups and the hull from them, with an envelope made from plates (phase 6,
 //!   AS-01 to AS-06, AS-11). An empty hull selection in any entry takes the envelope and
 //!   appendage bodies of the assembly.
-//! - `baseline`, `baseline-compare`: keep the inputs and results of a design as a baseline, and
+//! - `baseline` (actions save, import, export, remove, list and compare; the compare was the entry
+//!   `baseline-compare` before v0.9.0): keep the inputs and results of a design as a baseline, and
 //!   compare an assembly with it (phase 6, AS-08, AS-09).
 //! - `export-lines`: the lines plan and station sections as DXF, and the table of offsets (EX-01 to EX-04).
 //! - `bonjean`: Bonjean curves (section areas below each draft at each station) and their sheet (HS-04).
 //! - `export-tables`: the tables of the last run of each analysis entry as CSV and JSON (EX-10).
-//! - `compartment`: the compartments and the damage cases in the loading data (DS-01, DS-02);
+//! - `loading-item` (kind compartment): the compartments and the damage cases in the loading data (DS-01, DS-02);
 //!   `damage-stability`: the damaged equilibrium, GZ curve and the damage criteria of one damage
 //!   case at a loading condition (DS-03 to DS-05), or (analysis `floodable`) the margin line and
 //!   the floodable length curve (DS-06). SolidCraft allows 32 entries, so the damage cases and the
@@ -99,20 +102,25 @@ impl Guest for Plugin {
                 "import" => cfd_import_entry(&p)?,
                 _ => return Err(invalid("step", "use case or import")),
             },
-            "weight-item" => weight_item(&p)?,
-            "tank" => tank(&p)?,
-            "compartment" => compartment(&p)?,
+            // v0.9.0: one entry for the items of the loading data (before: weight-item, tank,
+            // condition, windage-item and compartment; docs/entries-0.9.md).
+            "loading-item" => match p["kind"].as_str().unwrap_or("weight") {
+                "weight" => weight_item(&p)?,
+                "tank" => tank(&p)?,
+                "condition" => condition(&p)?,
+                "windage" => windage_item(&p)?,
+                "compartment" => compartment(&p)?,
+                _ => return Err(invalid("kind", "use weight, tank, condition, windage or compartment")),
+            },
             "damage-stability" => match p["analysis"].as_str().unwrap_or("damage") {
                 "damage" => damage_stability(&p)?,
                 "floodable" => floodable_length(&p)?,
                 _ => return Err(invalid("analysis", "use damage or floodable")),
             },
             "iso-12217" => iso_12217(&p)?,
-            "condition" => condition(&p)?,
             "loading-data" => loading_data(&p)?,
             "weather-inputs" => weather_inputs(&p)?,
             "drawing-units" => drawing_units(&p)?,
-            "windage-item" => windage_item(&p)?,
             "loading-report" => loading_report(&p)?,
             "export-cfd" => export_cfd(&p)?,
             "export-lines" => export_lines(&p)?,
@@ -122,19 +130,31 @@ impl Guest for Plugin {
             "arrangement-drawing" => arrangement_drawing(&p)?,
             "tank-table" => tank_table(&p)?,
             "lightship-estimate" => lightship_estimate(&p)?,
-            "assembly-role" => assembly_role(&p)?,
-            "assembly-weights" => assembly_weights(&p)?,
-            "baseline" => baseline(&p)?,
-            "baseline-compare" => baseline_compare(&p)?,
+            // v0.9.0: before, assembly-role and assembly-weights.
+            "assembly" => match p["action"].as_str().unwrap_or("weights") {
+                "weights" => assembly_weights(&p)?,
+                "role" => assembly_role(&p)?,
+                _ => return Err(invalid("action", "use weights or role")),
+            },
+            // v0.9.0: the action compare was the entry baseline-compare.
+            "baseline" => match p["action"].as_str() {
+                Some("compare") => baseline_compare(&p)?,
+                _ => baseline(&p)?,
+            },
             "hull-setup" => hull::setup(&p, |f| control::progress(f as f32, "hull setup"))?,
             "hull-loft" => hull::loft(&p, |f| control::progress(f as f32, "hull loft"))?,
             _ => return Err(invalid("entry", format!("no entry `{entry}`"))),
         };
-        // The tables of the CFD results are kept as those of the former entry `cfd-import`.
-        let key = match (entry.as_str(), p["step"].as_str()) {
-            ("cfd", Some("import")) => "cfd-import",
-            ("cfd", _) => "cfd-case",
-            (e, _) => e,
+        // The tables keep the names of the former entries (`export-tables` and its files stay
+        // the same): the CFD results are those of `cfd-import` (v0.5.0), the assembly weights
+        // and the compare those of `assembly-weights` and `baseline-compare` (v0.9.0).
+        let key = match (entry.as_str(), p["step"].as_str(), p["action"].as_str()) {
+            ("cfd", Some("import"), _) => "cfd-import",
+            ("cfd", _, _) => "cfd-case",
+            ("assembly", _, Some("role")) => "assembly-role",
+            ("assembly", _, _) => "assembly-weights",
+            ("baseline", _, Some("compare")) => "baseline-compare",
+            (e, _, _) => e,
         };
         tables::keep(key, &p, &result)?;
         dialog::remember(&entry, &p, &result)?;
@@ -1238,7 +1258,7 @@ fn save_loading(p: &Value, mut doc: Value, what: String) -> Result<Value, Plugin
     Ok(json!({"done": what, "loading": doc}))
 }
 
-/// `weight-item`: adds, changes or removes a weight item (WT-01, WT-02).
+/// `loading-item`, kind weight: adds, changes or removes a weight item (WT-01, WT-02).
 fn weight_item(p: &Value) -> Result<Value, PluginError> {
     let name = name_field(p)?;
     let mut doc = loading::load()?;
@@ -1282,7 +1302,7 @@ fn weight_item(p: &Value) -> Result<Value, PluginError> {
     save_loading(p, doc, format!("item {name}"))
 }
 
-/// `tank`: adds, changes or removes a tank (WT-03): a body, or the hull's inside in a box.
+/// `loading-item`, kind tank: adds, changes or removes a tank (WT-03): a body, or the hull's inside in a box.
 fn tank(p: &Value) -> Result<Value, PluginError> {
     let name = name_field(p)?;
     let mut doc = loading::load()?;
@@ -1319,7 +1339,7 @@ fn tank(p: &Value) -> Result<Value, PluginError> {
     save_loading(p, doc, format!("tank {name}"))
 }
 
-/// `compartment`: adds, changes or removes a compartment that can flood (DS-01): a body, or the
+/// `loading-item`, kind compartment: adds, changes or removes a compartment that can flood (DS-01): a body, or the
 /// hull's inside in a box, with a permeability.
 fn compartment(p: &Value) -> Result<Value, PluginError> {
     let name = name_field(p)?;
@@ -1557,7 +1577,7 @@ fn floodable_length(p: &Value) -> Result<Value, PluginError> {
     Ok(out)
 }
 
-/// `condition`: adds, changes or removes a loading condition (WT-06).
+/// `loading-item`, kind condition: adds, changes or removes a loading condition (WT-06).
 fn condition(p: &Value) -> Result<Value, PluginError> {
     let name = name_field(p)?;
     let mut doc = loading::load()?;
@@ -1582,7 +1602,7 @@ fn condition(p: &Value) -> Result<Value, PluginError> {
 /// the `weather` entry of a Python loading file.
 fn weather_inputs(p: &Value) -> Result<Value, PluginError> {
     let mut doc = loading::load()?;
-    // The windage items stay as they are: the entry `windage-item` edits them.
+    // The windage items stay as they are: the entry `loading-item` (kind windage) edits them.
     let windage = doc["weather"]["windage"].as_array().cloned().unwrap_or_default();
     let mut w = json!({
         "windage": windage,
@@ -1628,7 +1648,7 @@ fn drawing_units(p: &Value) -> Result<Value, PluginError> {
                            "mct": u.name(units::Q::Mct), "moment": u.name(units::Q::Moment)}}))
 }
 
-/// `windage-item`: adds, changes or removes one windage item of the weather criterion: a
+/// `loading-item`, kind windage: adds, changes or removes one windage item of the weather criterion: a
 /// lateral area above the water that is not the hull (a deckhouse, a mast, a sail, deck cargo).
 fn windage_item(p: &Value) -> Result<Value, PluginError> {
     let name = name_field(p)?;
@@ -1839,7 +1859,7 @@ fn lightship_estimate(p: &Value) -> Result<Value, PluginError> {
     Ok(json!({"structure": est, "lightship": ls, "saved": save, "drawing": drawing, "frame": hull.frame.to_json()}))
 }
 
-/// `assembly-role`: sets the role of a component (AS-02), and the mass and centre of a mass item.
+/// `assembly`, action role: sets the role of a component (AS-02), and the mass and centre of a mass item.
 fn assembly_role(p: &Value) -> Result<Value, PluginError> {
     let component = p["component"].as_str().map(str::trim).filter(|s| !s.is_empty())
         .ok_or_else(|| invalid("component", "give the name of a component"))?;
@@ -1851,7 +1871,7 @@ fn assembly_role(p: &Value) -> Result<Value, PluginError> {
     assembly::set_role(component, role, mass, p["cg_mm"].as_str())
 }
 
-/// `assembly-weights`: the lightship weight groups of an assembly, the hull from the roles (or
+/// `assembly`, action weights: the lightship weight groups of an assembly, the hull from the roles (or
 /// an envelope made from plates), and the floating position of the lightship.
 fn assembly_weights(p: &Value) -> Result<Value, PluginError> {
     use std::collections::BTreeMap;
@@ -2014,7 +2034,7 @@ fn baseline(p: &Value) -> Result<Value, PluginError> {
     Ok(json!({"done": action, "baseline": base, "baselines": all}))
 }
 
-/// `baseline-compare`: compare the assembly with a baseline (AS-09).
+/// `baseline`, action compare: compare the assembly with a baseline (AS-09).
 fn baseline_compare(p: &Value) -> Result<Value, PluginError> {
     use std::collections::BTreeMap;
     let base = compare::get(p["baseline"].as_str().unwrap_or(""))?;

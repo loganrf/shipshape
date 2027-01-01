@@ -40,7 +40,7 @@ def test_booklet(home, package, tmp_path):  # noqa: F811
         plug = install(cad, package, out)
         before = cad.call("drawing.list")["drawings"]
         # EL4: a battery item in no condition (the stability does not change) goes in the cover's table.
-        plug.run("weight-item", name="Packs", group="lightship", battery=True, chemistry="lfp",
+        plug.run("loading-item", kind="weight", name="Packs", group="lightship", battery=True, chemistry="lfp",
                  energy_kwh=20.0, mass_t=0.2, lcg_m=5.0, tcg_m=0.0, vcg_m=0.4)
         res = plug.run("loading-report", hull=HULL, forward="+X", booklet=True, booklet_damage=True, name="barge-book",
                        standards="ABS Rules, Part 4, Chapter 8")
