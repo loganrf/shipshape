@@ -1,6 +1,6 @@
 # SolidCraft versions
 
-As of 17 Dec 2026 (Shipshape 0.8.0). Shipshape supports SolidCraft 0.62 and 0.66.
+As of 21 Dec 2026 (Shipshape 0.8.1). Shipshape supports SolidCraft 0.62 and 0.68.
 
 SolidCraft makes a new release almost every day. Shipshape supports a small set of these
 versions. For each supported version, the release has one plugin package.
@@ -145,3 +145,20 @@ package is also built with `host-0-65`. With the feature, the test passes.
 `marinekit.cad.SOLIDCRAFT_VERSIONS` is in marinekit since Shipshape 0.8.0, so a change of the
 supported versions also changes marinekit (the list, its `host` extra pin and its CI matrix).
 `tests/test_hosts.py` fails if marinekit and `hosts.json` do not agree.
+
+## Test results for 0.68
+
+21 Dec 2026, headless `solidcraft-cli` on Linux x86_64. SolidCraft 0.67.0 and 0.67.1 (17 Dec)
+and 0.68.0 (19 Dec) came out in the week of 14 Dec, after 0.66.0. Rule 2 keeps one version for
+each week, so the newest, 0.68, replaces 0.66. A SolidCraft 0.66 or 0.67 user installs the 0.62
+package. No version came out in the week of 21 Dec before 21 Dec 21:00 UTC. On 28 Dec, 0.62
+(week of 7 Dec) leaves the window.
+
+| SolidCraft | Plugin test cases | pytest |
+| --- | --- | --- |
+| 0.62.0 | CI | CI |
+| 0.68.0 | 43 of 43 pass (scheduled CI of 21 Dec, job `tests (latest SolidCraft)`) | 376 pass, 1 skip (same job) |
+
+0.68 still refuses the inclined waterplane cut of the half hull: without `host-0-65`,
+`tests/test_plugin.py::test_100ft_hull_gz` fails with the same `BSplineCurve::trim` error as
+0.65. Thus the 0.68 package is also built with `host-0-65`.
